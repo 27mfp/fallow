@@ -18,7 +18,7 @@ from lib import (reset_scene, mat, export_glb, box, cyl, cone, wedge,  # noqa: E
 # Auxiliares arquitetónicos (Lote 3 — edifícios rurais e hub)
 # ---------------------------------------------------------------------------
 def _append_box(verts, faces, cx, cy, cz, sx, sy, sz, skip_face=None):
-    """Acrescenta uma caixa (ou 5 faces se skip_face) às listas verts/faces."""
+    """Acrescenta uma caixa (omitindo skip_face: str ou tuplo/set de faces) às listas verts/faces."""
     hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
     b = len(verts)
     verts.extend([
@@ -35,8 +35,9 @@ def _append_box(verts, faces, cx, cy, cz, sx, sy, sz, skip_face=None):
         "+Y": (b + 2, b + 3, b + 7, b + 6),
         "-X": (b + 3, b + 0, b + 4, b + 7),
     }
+    skip = {skip_face} if isinstance(skip_face, str) else (set(skip_face) if skip_face else set())
     for k, q in quads.items():
-        if k != skip_face:
+        if k not in skip:
             faces.append(q)
 
 
@@ -436,68 +437,497 @@ def house_b():
 
 
 # ---------------------------------------------------------------------------
+# Auxiliares arquitetónicos (Lote 4 — edifícios urbanos / POIs da cidade)
+# ---------------------------------------------------------------------------
+def _append_quad(verts, faces, x, y, z, w, h, along, side):
+    """Acrescenta um quad exterior (2 tris) às listas verts/faces."""
+    hw, hh = w * 0.5, h * 0.5
+    b = len(verts)
+    if along == "X":
+        verts.extend([
+            (x - hw, y, z - hh), (x + hw, y, z - hh),
+            (x + hw, y, z + hh), (x - hw, y, z + hh),
+        ])
+        faces.append((b, b + 1, b + 2, b + 3) if side < 0 else (b, b + 3, b + 2, b + 1))
+    else:
+        verts.extend([
+            (x, y - hw, z - hh), (x, y + hw, z - hh),
+            (x, y + hw, z + hh), (x, y - hw, z + hh),
+        ])
+        faces.append((b, b + 1, b + 2, b + 3) if side > 0 else (b, b + 3, b + 2, b + 1))
+
+
+def parapet_roof(prefix, w, d, top_z, slab_t, par_h, par_t,
+                 roof_m, par_m, cop_m, center=(0.0, 0.0)):
+    """Laje de telhado plano + platibanda perimetral + remate superior (tudo com prefixo roof*)."""
+    cx, cy = center
+    flat_roof(prefix, w, d, slab_t, top_z, roof_m, loc=(cx, cy))
+    par_z = top_z + slab_t
+    hw, hd = w * 0.5, d * 0.5
+
+    pv, pf = [], []
+    # Frente e trás
+    _append_box(pv, pf, cx, cy + hd - par_t * 0.5, par_z + par_h * 0.5, w, par_t, par_h, skip_face="-Z")
+    _append_box(pv, pf, cx, cy - hd + par_t * 0.5, par_z + par_h * 0.5, w, par_t, par_h, skip_face="-Z")
+    # Laterais (entre frente e trás)
+    side_d = max(0.05, d - 2.0 * par_t)
+    _append_box(pv, pf, cx - hw + par_t * 0.5, cy, par_z + par_h * 0.5, par_t, side_d, par_h, skip_face="-Z")
+    _append_box(pv, pf, cx + hw - par_t * 0.5, cy, par_z + par_h * 0.5, par_t, side_d, par_h, skip_face="-Z")
+    make_mesh(f"{prefix}_parapet", pv, pf, mat_ref=par_m)
+
+    # Remate superior (coping)
+    cop_h = 0.08
+    cop_t = par_t + 0.07
+    cz = par_z + par_h + cop_h * 0.5
+    cv, cf = [], []
+    _append_box(cv, cf, cx, cy + hd - par_t * 0.5, cz, w + 0.08, cop_t, cop_h, skip_face="-Z")
+    _append_box(cv, cf, cx, cy - hd + par_t * 0.5, cz, w + 0.08, cop_t, cop_h, skip_face="-Z")
+    _append_box(cv, cf, cx - hw + par_t * 0.5, cy, cz, cop_t, side_d, cop_h, skip_face="-Z")
+    _append_box(cv, cf, cx + hw - par_t * 0.5, cy, cz, cop_t, side_d, cop_h, skip_face="-Z")
+    make_mesh(f"{prefix}_coping", cv, cf, mat_ref=cop_m)
+
+    return par_z, par_z + par_h + cop_h
+
+
+def rooftop_hvac(prefix, x, y, z_base, w, d, h, body_m, trim_m,
+                 duct_dir=None, duct_len=0.0, twin_fans=False):
+    """Unidade HVAC/AC detalhada para telhado (nome começa por roof* / rooftop_*)."""
+    curb_h = 0.10
+    box(f"{prefix}_curb", (w * 0.92, d * 0.92, curb_h),
+        (x, y, z_base + curb_h * 0.5), trim_m)
+    zb = z_base + curb_h
+    box(f"{prefix}_body", (w, d, h), (x, y, zb + h * 0.5), body_m)
+    # Grelha lateral e tampo
+    box(f"{prefix}_grill", (w * 0.72, 0.05, h * 0.52),
+        (x, y + d * 0.5 + 0.015, zb + h * 0.52), trim_m)
+    if twin_fans:
+        r = min(w * 0.20, d * 0.36)
+        for tag, sx in (("l", -0.25), ("r", 0.25)):
+            cyl(f"{prefix}_fan_{tag}", r, 0.08,
+                (x + sx * w, y, zb + h + 0.04), trim_m, verts=6)
+    else:
+        r = min(w, d) * 0.34
+        cyl(f"{prefix}_fan", r, 0.08, (x, y, zb + h + 0.04), trim_m, verts=6)
+        box(f"{prefix}_fan_bar", (r * 1.9, 0.05, 0.03),
+            (x, y, zb + h + 0.09), trim_m)
+    if duct_dir and duct_len > 0.1:
+        dx, dy = duct_dir
+        dw = 0.32 if dy != 0 else duct_len
+        dd = duct_len if dy != 0 else 0.32
+        cx = x + dx * (w * 0.5 + duct_len * 0.5)
+        cy = y + dy * (d * 0.5 + duct_len * 0.5)
+        box(f"{prefix}_duct", (dw, dd, 0.30), (cx, cy, zb + h * 0.45), body_m)
+        ex = x + dx * (w * 0.5 + duct_len - 0.16)
+        ey = y + dy * (d * 0.5 + duct_len - 0.16)
+        box(f"{prefix}_duct_drop", (0.34, 0.34, zb + h * 0.45 - z_base),
+            (ex, ey, z_base + (zb + h * 0.45 - z_base) * 0.5), trim_m)
+
+
+def storefront_bay(prefix, x, y_face, z_center, w, h, side,
+                   glass_m, frame_m, mullions=2, transom_h=0.0):
+    """Montra comercial com vidro recuado, caixilho saliente e divisórias metálicas."""
+    wall_quad(f"{prefix}_glass", x, y_face + side * 0.022, z_center, w, h, "X", side, glass_m)
+    fv, ff = [], []
+    back_f = "-Y" if side > 0 else "+Y"
+    t = 0.08
+    # Moldura exterior (topo, base, lados)
+    _append_box(fv, ff, x, y_face + side * 0.045, z_center + h * 0.5 + t * 0.5,
+                w + 2 * t, 0.09, t, skip_face=back_f)
+    _append_box(fv, ff, x, y_face + side * 0.055, z_center - h * 0.5 - t * 0.5,
+                w + 2 * t + 0.06, 0.11, t + 0.02, skip_face=back_f)
+    for sgn in (-1.0, 1.0):
+        _append_box(fv, ff, x + sgn * (w * 0.5 + t * 0.5), y_face + side * 0.045, z_center,
+                    t, 0.09, h, skip_face=back_f)
+    # Montantes verticais (mullions)
+    if mullions > 0:
+        for i in range(1, mullions + 1):
+            mx = x - w * 0.5 + w * i / (mullions + 1)
+            _append_box(fv, ff, mx, y_face + side * 0.036, z_center,
+                        0.055, 0.055, h, skip_face=back_f)
+    if transom_h > 0.05:
+        tz = z_center + h * 0.5 - transom_h
+        _append_box(fv, ff, x, y_face + side * 0.038, tz, w, 0.06, 0.055, skip_face=back_f)
+    make_mesh(f"{prefix}_frame", fv, ff, mat_ref=frame_m)
+
+
+def double_glass_door(prefix, x, y_face, base_z, w, h, side,
+                      glass_m, frame_m, handle_m, kick_h=0.34, transom_h=0.38):
+    """Entrada comercial envidraçada dupla centrada em x com puxadores/barras."""
+    door_h = h - transom_h if transom_h > 0.05 else h
+    wall_quad(f"{prefix}_glass", x, y_face + side * 0.012, base_z + h * 0.5,
+              w - 0.06, h - 0.06, "X", side, glass_m)
+    fv, ff = [], []
+    back_f = "-Y" if side > 0 else "+Y"
+    jt = 0.09
+    # Ombreiras e verga
+    for sgn in (-1.0, 1.0):
+        _append_box(fv, ff, x + sgn * (w * 0.5 + jt * 0.5), y_face + side * 0.035,
+                    base_z + h * 0.5, jt, 0.11, h, skip_face=back_f)
+    _append_box(fv, ff, x, y_face + side * 0.04, base_z + h + 0.05,
+                w + 2 * jt + 0.08, 0.12, 0.10, skip_face=back_f)
+    # Travessa central das duas folhas + rodapé metálico (kickplate) + travessa superior
+    _append_box(fv, ff, x, y_face + side * 0.028, base_z + door_h * 0.5,
+                0.08, 0.06, door_h, skip_face=back_f)
+    _append_box(fv, ff, x, y_face + side * 0.026, base_z + kick_h * 0.5,
+                w, 0.06, kick_h, skip_face=back_f)
+    if transom_h > 0.05:
+        _append_box(fv, ff, x, y_face + side * 0.032, base_z + door_h,
+                    w, 0.08, 0.075, skip_face=back_f)
+    make_mesh(f"{prefix}_frame", fv, ff, mat_ref=frame_m)
+
+    # Puxadores / barras horizontais cromadas nas 2 folhas
+    hv, hf = [], []
+    leaf_w = w * 0.5
+    for sgn in (-1.0, 1.0):
+        # Barra horizontal + puxador vertical junto ao centro
+        _append_box(hv, hf, x + sgn * (leaf_w * 0.5), y_face + side * 0.052,
+                    base_z + 1.02, leaf_w * 0.62, 0.045, 0.05, skip_face=back_f)
+        _append_box(hv, hf, x + sgn * 0.14, y_face + side * 0.062,
+                    base_z + 1.12, 0.04, 0.05, 0.42, skip_face=back_f)
+    make_mesh(f"{prefix}_handles", hv, hf, mat_ref=handle_m)
+
+
+def sloped_awning(prefix, x, y_wall, z_top, w, proj, drop,
+                  fabric_m, stripe_m, frame_m, brackets=4):
+    """Toldo comercial inclinado com pala frontal, faixa e suportes metálicos."""
+    y0 = y_wall
+    y1 = y_wall + proj
+    z0 = z_top
+    z1 = z_top - drop
+    t = 0.08
+    # Corpo inclinado + aba vertical frontal via profile_x
+    pts = [
+        (y0, z0),
+        (y1, z1),
+        (y1, z1 - 0.24),
+        (y1 - 0.07, z1 - 0.24),
+        (y1 - 0.07, z1 - t),
+        (y0, z0 - t),
+    ]
+    profile_x(f"{prefix}_body", pts, w, x_center=x, mat_ref=fabric_m)
+    # Faixa contrastante na aba frontal
+    box(f"{prefix}_valance", (w + 0.02, 0.03, 0.11),
+        (x, y1 + 0.012, z1 - 0.14), stripe_m)
+    # Estrutura superior e suportes metálicos ancorados na parede
+    box(f"{prefix}_bar", (w + 0.06, 0.07, 0.08), (x, y0 + 0.035, z0 - 0.02), frame_m)
+    if brackets > 0:
+        for i in range(brackets):
+            bx = x - w * 0.44 + (w * 0.88) * i / max(1, brackets - 1)
+            rbox(f"{prefix}_brace_{i}", (0.055, proj * 0.82, 0.055),
+                 (bx, y0 + proj * 0.38, z1 - 0.22),
+                 frame_m, rot=(math.radians(24.0), 0.0, 0.0))
+
+
+def cctv_camera(prefix, x, y, z, mount_m, body_m, lens_m, rot_z=0.0):
+    """Câmara CCTV compacta de parede (~36 tris)."""
+    box(f"{prefix}_plate", (0.14, 0.05, 0.18), (x, y, z), mount_m)
+    rbox(f"{prefix}_arm", (0.05, 0.24, 0.05), (x, y + 0.12, z - 0.02),
+         mount_m, rot=(-math.radians(12.0), 0.0, rot_z))
+    rbox(f"{prefix}_body", (0.15, 0.30, 0.14), (x, y + 0.26, z - 0.08),
+         body_m, rot=(-math.radians(22.0), 0.0, rot_z))
+    rbox(f"{prefix}_lens", (0.11, 0.06, 0.10), (x, y + 0.40, z - 0.14),
+         lens_m, rot=(-math.radians(22.0), 0.0, rot_z))
+
+
+def cross_3d(prefix, x, y, z, arm_len, arm_w, depth, side, mat_ref):
+    """Cruz 3D sem sobreposição coplanar (1 barra vertical + 2 braços laterais, zero z-fighting)."""
+    v, f = [], []
+    bf = "-Y" if side > 0 else "+Y"
+    # Barra vertical contínua
+    _append_box(v, f, x, y, z, arm_w, depth, arm_len, skip_face=bf)
+    # Braço esquerdo e braço direito (sem cruzar o centro!)
+    wing = (arm_len - arm_w) * 0.5
+    off = arm_w * 0.5 + wing * 0.5
+    _append_box(v, f, x - off, y, z, wing, depth, arm_w, skip_face=(bf, "+X"))
+    _append_box(v, f, x + off, y, z, wing, depth, arm_w, skip_face=(bf, "-X"))
+    return make_mesh(prefix, v, f, mat_ref=mat_ref)
+
+
+def framed_door(prefix, x, y_face, base_z, w, h, side, leaf_m, frame_m,
+                handle_m=None, bars=0, double_split=False):
+    """Porta sólida com ombreiras/verga reais em U (sem z-fighting com a folha)."""
+    bf = "-Y" if side > 0 else "+Y"
+    jt = 0.09
+    fv, ff = [], []
+    for sgn in (-1.0, 1.0):
+        _append_box(fv, ff, x + sgn * (w * 0.5 + jt * 0.5), y_face + side * 0.045,
+                    base_z + h * 0.5, jt, 0.11, h, skip_face=(bf, "-Z"))
+    _append_box(fv, ff, x, y_face + side * 0.05, base_z + h + jt * 0.5,
+                w + 2 * jt + 0.04, 0.12, jt, skip_face=bf)
+    if double_split:
+        _append_box(fv, ff, x, y_face + side * 0.05, base_z + h * 0.5,
+                    0.05, 0.06, h, skip_face=(bf, "-Z"))
+    if bars > 0:
+        for i in range(bars):
+            bz = base_z + h * (0.30 + 0.42 * i / max(1, bars - 1)) if bars > 1 else base_z + h * 0.52
+            _append_box(fv, ff, x, y_face + side * 0.065, bz, w - 0.04, 0.06, 0.14, skip_face=bf)
+    make_mesh(f"{prefix}_frame", fv, ff, mat_ref=frame_m)
+    lv, lf = [], []
+    _append_box(lv, lf, x, y_face + side * 0.01, base_z + h * 0.5, w, 0.08, h, skip_face=(bf, "-Z"))
+    make_mesh(f"{prefix}_leaf", lv, lf, mat_ref=leaf_m)
+    if handle_m:
+        box(f"{prefix}_handle", (0.05, 0.08, 0.16),
+            (x + w * 0.36, y_face + side * 0.075, base_z + 1.02), handle_m)
+
+
+def interior_shelf(prefix, x, y, z_base, w, d, h, frame_m, shelf_m,
+                   stock_m1=None, stock_m2=None):
+    """Estante interior para leitura no cutaway (moldura + prateleiras + caixas)."""
+    fv, ff = [], []
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            _append_box(fv, ff, x + sx * (w * 0.5 - 0.03), y + sy * (d * 0.5 - 0.03),
+                        z_base + h * 0.5, 0.06, 0.06, h, skip_face="-Z")
+    make_mesh(f"{prefix}_frame", fv, ff, mat_ref=frame_m)
+    sv, sf = [], []
+    levels = (0.12, h * 0.54, h - 0.03)
+    for lz in levels:
+        _append_box(sv, sf, x, y, z_base + lz, w - 0.04, d - 0.04, 0.05, skip_face="-Z")
+    make_mesh(f"{prefix}_boards", sv, sf, mat_ref=shelf_m)
+    if stock_m1:
+        b1v, b1f = [], []
+        _append_box(b1v, b1f, x - w * 0.22, y, z_base + h * 0.54 + 0.16,
+                    w * 0.34, d * 0.70, 0.26, skip_face="-Z")
+        _append_box(b1v, b1f, x + w * 0.24, y, z_base + h + 0.10,
+                    w * 0.30, d * 0.68, 0.22, skip_face="-Z")
+        make_mesh(f"{prefix}_stock1", b1v, b1f, mat_ref=stock_m1)
+    if stock_m2:
+        b2v, b2f = [], []
+        _append_box(b2v, b2f, x + w * 0.20, y, z_base + h * 0.54 + 0.14,
+                    w * 0.28, d * 0.65, 0.22, skip_face="-Z")
+        _append_box(b2v, b2f, x - w * 0.18, y, z_base + h + 0.10,
+                    w * 0.36, d * 0.66, 0.22, skip_face="-Z")
+        make_mesh(f"{prefix}_stock2", b2v, b2f, mat_ref=stock_m2)
+
+
+# ---------------------------------------------------------------------------
 def shop_small():
     reset_scene()
     wall = mat("concrete", "concrete")
-    conc = mat("concrete_dark", "concrete_dark")
+    conc_d = mat("concrete_dark", "concrete_dark")
     roof = mat("roof_gray", "roof_gray")
-    glass = mat("glass", "glass", rough=0.3)
-    metal = mat("metal_dark", "metal_dark")
+    glass = mat("glass", "glass", rough=0.25)
+    glass_lit = mat("glass_lit", "glass_lit", rough=0.25)
+    metal = mat("metal_dark", "metal_dark", rough=0.5, metal=0.55)
+    metal_l = mat("metal", "metal", rough=0.5, metal=0.55)
+    chrome = mat("chrome", "chrome_worn", rough=0.35, metal=0.8)
     sign = mat("sign", "white_off")
     accent = mat("accent", "yellow_faded")
-    door_m = mat("door", "wood_dark")
-    W, D, H = 10, 8, 3.3
-    box("slab", (10.4, 8.4, 0.2), (0, 0, 0.1), conc)
-    wall_front("wall_front", W, 0.3, H, 0.2, wall, 3.85, 2.4, 2.55, 0.0)
-    box("wall_back", (W, 0.3, H), (0, -3.85, 0.2 + H / 2), wall)
-    box("wall_l", (0.3, 7.7, H), (-4.85, 0, 0.2 + H / 2), wall)
-    box("wall_r", (0.3, 7.7, H), (4.85, 0, 0.2 + H / 2), wall)
-    for x in (-3.3, 3.3):
-        box(f"storefront_frame_{x}", (2.9, 0.12, 2.45), (x, 3.9, 1.65), metal)
-        box(f"storefront_glass_{x}", (2.6, 0.14, 2.15), (x, 3.9, 1.65), glass)
-    box("door_frame", (2.5, 0.1, 2.6), (0, 3.9, 1.5), metal)
-    box("door_glass", (2.25, 0.14, 2.5), (0, 3.9, 1.47), glass)
-    # toldo + letreiro
-    box("awning", (9.2, 1.5, 0.12), (0, 4.55, 2.9), accent)
-    box("sign_board", (5.2, 0.28, 0.85), (0, 4.15, 3.9), sign)
-    box("sign_stripe", (5.26, 0.06, 0.18), (0, 4.31, 3.9), accent)
-    flat_roof("roof_shop_small", 10.4, 8.4, 0.3, 3.5, roof)
-    box("rooftop_unit", (1.4, 1.0, 0.7), (3.0, -2.2, 4.15), metal)
+    wood = mat("wood", "wood")
+    wood_d = mat("wood_dark", "wood_dark")
+    amber = mat("amber", "amber", rough=0.35)
+    tarp = mat("tarp", "tarp")
+    brick = mat("brick", "brick")
+
+    # Pegada sem roof* estritamente <= 10.4 x 9.5 m (usado no hub em src/world.ts!)
+    W, D, H = 10.0, 8.0, 3.35
+    base_z = 0.22
+    top_z = base_z + H
+    hw, hd = W * 0.5, D * 0.5
+
+    # Soco / passeio + pavimento interior limpo (cutaway)
+    box("slab", (10.40, 8.40, base_z), (0, 0, base_z * 0.5), conc_d)
+    box("floor_shop", (W - 0.36, D - 0.36, 0.04), (0, 0, base_z + 0.02), sign)
+    # Interior legível no cutaway: balcão de caixa + 2 estantes de corredor
+    box("counter_base", (2.40, 0.72, 0.94), (-2.85, 1.45, base_z + 0.47), wood_d)
+    box("counter_top", (2.50, 0.80, 0.08), (-2.85, 1.45, base_z + 0.98), wall)
+    box("counter_reg", (0.42, 0.36, 0.28), (-2.35, 1.45, base_z + 1.16), metal)
+    interior_shelf("shelf_a", 1.35, -0.95, base_z + 0.04, 2.75, 0.62, 1.72,
+                   metal, wood, stock_m1=accent, stock_m2=tarp)
+    interior_shelf("shelf_b", -1.95, -2.25, base_z + 0.04, 2.75, 0.62, 1.72,
+                   metal, wood, stock_m1=brick, stock_m2=accent)
+
+    # Paredes principais (vão de porta central x=0, frente +Y)
+    wall_front("wall_front", W, 0.30, H, base_z, wall, hd - 0.15, 2.24, 2.52, 0.0)
+    box("wall_back", (W, 0.30, H), (0, -(hd - 0.15), base_z + H * 0.5), wall)
+    box("wall_l", (0.30, D - 0.60, H), (-(hw - 0.15), 0, base_z + H * 0.5), wall)
+    box("wall_r", (0.30, D - 0.60, H), (hw - 0.15, 0, base_z + H * 0.5), wall)
+
+    # Embasamento escuro sob as montras + pilastras de canto + friso superior
+    dv, df = [], []
+    for sx in (-1.0, 1.0):
+        _append_box(dv, df, sx * 3.15, hd + 0.025, base_z + 0.31, 3.65, 0.07, 0.62, skip_face="-Y")
+        for sy in (-1.0, 1.0):
+            _append_box(dv, df, sx * (hw - 0.04), sy * (hd - 0.04), base_z + H * 0.5,
+                        0.26, 0.26, H, skip_face="-Z")
+    _append_box(dv, df, 0, -(hd + 0.02), base_z + 0.24, W + 0.06, 0.06, 0.48, skip_face="+Y")
+    for sx in (-1.0, 1.0):
+        _append_box(dv, df, sx * (hw + 0.02), 0, base_z + 0.24, 0.06, D + 0.06, 0.48,
+                    skip_face="-X" if sx > 0 else "+X")
+    make_mesh("facade_dado", dv, df, mat_ref=conc_d)
+
+    # Entrada central envidraçada dupla (x=0) com puxadores/barras
+    double_glass_door("door", 0.0, hd, base_z, 2.20, 2.50, +1.0,
+                      glass_lit, metal, chrome, kick_h=0.34, transom_h=0.36)
+    # Montras amplas com divisórias metálicas (mullions)
+    for tag, sx in (("l", -1.0), ("r", 1.0)):
+        storefront_bay(f"storefront_{tag}", sx * 3.22, hd, base_z + 1.62,
+                       2.88, 1.88, +1.0, glass, metal, mullions=2, transom_h=0.36)
+
+    # Toldo inclinado amarelo desbotado com faixa e suportes (y_max = 4.0 + 1.12 = 5.12 -> prof <= 9.35 <= 9.5 m!)
+    sloped_awning("awning", 0.0, hd, base_z + 2.86, 9.20, 1.12, 0.34,
+                  accent, sign, metal, brackets=4)
+
+    # Porta de serviço nas traseiras + pala compacta (dentro de y >= -4.20) + quadro elétrico + janelas altas laterais
+    box("back_door_frame", (1.18, 0.10, 2.16), (-2.55, -(hd + 0.02), base_z + 1.08), metal)
+    box("back_door_leaf", (1.02, 0.08, 2.08), (-2.55, -(hd + 0.04), base_z + 1.04), metal_l)
+    box("back_door_handle", (0.04, 0.07, 0.14), (-2.18, -(hd + 0.09), base_z + 1.00), chrome)
+    rbox("back_door_hood", (1.38, 0.22, 0.06), (-2.55, -(hd + 0.09), base_z + 2.24),
+         metal, rot=(math.radians(14.0), 0.0, 0.0))
+    box("elec_box", (0.48, 0.14, 0.66), (2.85, -(hd + 0.07), base_z + 1.50), metal_l)
+    # Pequenas janelas altas laterais (dentro da pegada X <= 5.12)
+    detailed_window("win_side_l", -hw, -1.65, base_z + 2.28, 1.55, 0.66, "Y", -1.0,
+                    glass, metal, sill_m=conc_d, lintel_m=conc_d, muntins="v")
+    detailed_window("win_side_r", hw, -1.65, base_z + 2.28, 1.55, 0.66, "Y", +1.0,
+                    glass, metal, sill_m=conc_d, lintel_m=conc_d, muntins="v")
+
+    # Telhado plano com platibanda + remate (tudo prefixado com roof*)
+    par_z, cop_top = parapet_roof(
+        "roof_shop_small", 10.32, 8.32, top_z, slab_t=0.24, par_h=0.44, par_t=0.22,
+        roof_m=roof, par_m=wall, cop_m=metal,
+    )
+    # Letreiro emoldurado sobre a platibanda frontal + 3 apliques de luz (prefixo roof* para cutaway limpo!)
+    sz = par_z + 0.56
+    sy = hd + 0.16
+    box("roof_shop_small_sign_frame", (5.56, 0.24, 0.96), (0, sy, sz), metal)
+    box("roof_shop_small_sign_board", (5.32, 0.28, 0.78), (0, sy + 0.01, sz), sign)
+    wall_quad("roof_shop_small_sign_band", 0, sy + 0.16, sz - 0.14, 5.12, 0.20, "X", +1.0, accent)
+    wall_quad("roof_shop_small_sign_text", 0, sy + 0.16, sz + 0.14, 3.80, 0.16, "X", +1.0, metal)
+    for lx in (-2.0, 0.0, 2.0):
+        box(f"roof_shop_small_lamp_arm_{lx:.1f}", (0.06, 0.34, 0.06), (lx, sy + 0.20, sz + 0.54), metal)
+        box(f"roof_shop_small_lamp_head_{lx:.1f}", (0.20, 0.16, 0.09), (lx, sy + 0.34, sz + 0.49), metal)
+        box(f"roof_shop_small_lamp_glow_{lx:.1f}", (0.16, 0.12, 0.04), (lx, sy + 0.34, sz + 0.44), amber)
+
+    # Unidade AC com ventilador + tubagem no telhado (prefixo rooftop_ -> some no cutaway)
+    rooftop_hvac("rooftop_ac", 2.75, -1.75, par_z, 1.50, 1.08, 0.68,
+                 metal_l, metal, duct_dir=(-1.0, 0.0), duct_len=1.35)
+    cyl("rooftop_vent", 0.24, 0.42, (-3.15, -2.10, par_z + 0.21), metal_l, verts=8)
+    cone("rooftop_vent_cap", 0.34, 0.04, 0.18, (-3.15, -2.10, par_z + 0.50), metal, verts=8)
+
     export_glb("shop_small")
 
 
 # ---------------------------------------------------------------------------
 def pharmacy():
     reset_scene()
-    wall = mat("concrete", "concrete")
-    conc = mat("concrete_dark", "concrete_dark")
+    wall = mat("wall", "white_off")
+    conc = mat("concrete", "concrete")
+    conc_d = mat("concrete_dark", "concrete_dark")
     roof = mat("roof_gray", "roof_gray")
-    glass = mat("glass", "glass", rough=0.3)
-    metal = mat("metal_dark", "metal_dark")
-    white = mat("white", "white_off")
+    glass = mat("glass", "glass", rough=0.25)
+    glass_lit = mat("glass_lit", "glass_lit", rough=0.25)
+    metal = mat("metal_dark", "metal_dark", rough=0.5, metal=0.55)
+    metal_l = mat("metal", "metal", rough=0.5, metal=0.55)
+    chrome = mat("chrome", "chrome_worn", rough=0.35, metal=0.8)
     cross = mat("green_cross", "green_cross")
     moss = mat("moss", "moss")
-    W, D, H = 12, 10, 3.6
-    box("slab", (12.4, 10.4, 0.2), (0, 0, 0.1), conc)
-    wall_front("wall_front", W, 0.3, H, 0.2, wall, 4.85, 2.2, 2.6, 0.0)
-    box("wall_back", (W, 0.3, H), (0, -4.85, 0.2 + H / 2), wall)
-    box("wall_l", (0.3, 9.7, H), (-5.85, 0, 0.2 + H / 2), wall)
-    box("wall_r", (0.3, 9.7, H), (5.85, 0, 0.2 + H / 2), wall)
-    for x in (-3.6, 3.6):
-        box(f"storefront_frame_{x}", (3.5, 0.12, 2.35), (x, 4.9, 1.65), metal)
-        box(f"storefront_glass_{x}", (3.2, 0.14, 2.05), (x, 4.9, 1.65), glass)
-    box("door_frame", (2.3, 0.1, 2.65), (0, 4.9, 1.52), metal)
-    box("door_glass", (2.05, 0.14, 2.5), (0, 4.9, 1.48), glass)
-    box("awning", (11.2, 1.4, 0.14), (0, 5.6, 3.05), moss)
-    # tabuleiro com cruz verde por cima da entrada
-    box("sign_board", (2.6, 0.3, 2.0), (0, 5.1, 4.85), white)
-    box("cross_v", (0.42, 0.12, 1.35), (0, 5.29, 4.85), cross)
-    box("cross_h", (1.35, 0.12, 0.42), (0, 5.29, 4.85), cross)
-    box("sign_post_l", (0.18, 0.18, 1.0), (-1.0, 5.1, 3.95), conc)
-    box("sign_post_r", (0.18, 0.18, 1.0), (1.0, 5.1, 3.95), conc)
-    flat_roof("roof_pharmacy", 12.4, 10.4, 0.3, 3.8, roof)
-    box("rooftop_unit", (1.6, 1.1, 0.8), (-3.5, -2.5, 4.5), metal)
-    box("rooftop_unit_b", (1.2, 1.1, 0.8), (3.5, -2.5, 4.5), metal)
+    wood_d = mat("wood_dark", "wood_dark")
+
+    W, D, H = 12.0, 10.0, 3.60
+    base_z = 0.22
+    top_z = base_z + H
+    hw, hd = W * 0.5, D * 0.5
+
+    # Soco + pavimento limpo + interior de farmácia (cutaway)
+    box("slab", (12.40, 10.40, base_z), (0, 0, base_z * 0.5), conc_d)
+    box("floor_pharmacy", (W - 0.36, D - 0.36, 0.04), (0, 0, base_z + 0.02), conc)
+    # Balcão de farmácia ao fundo + prateleiras de medicamentos
+    box("rx_counter", (5.40, 0.78, 1.00), (0.0, -2.25, base_z + 0.50), wall)
+    box("rx_counter_top", (5.52, 0.88, 0.08), (0.0, -2.25, base_z + 1.04), moss)
+    wall_quad("rx_divider", 0.0, -1.88, base_z + 1.34, 2.20, 0.52, "X", +1.0, glass_lit)
+    interior_shelf("rx_back_shelf", 0.0, -4.35, base_z + 0.04, 5.20, 0.54, 2.05,
+                   metal, wall, stock_m1=cross, stock_m2=wall)
+    interior_shelf("rx_aisle_l", -3.45, 0.95, base_z + 0.04, 2.60, 0.60, 1.65,
+                   metal, wall, stock_m1=moss)
+    interior_shelf("rx_aisle_r", 3.45, 0.95, base_z + 0.04, 2.60, 0.60, 1.65,
+                   metal, wall, stock_m1=cross)
+
+    # Paredes claras de betão (vão central x=0, frente +Y)
+    wall_front("wall_front", W, 0.30, H, base_z, wall, hd - 0.15, 2.26, 2.58, 0.0)
+    box("wall_back", (W, 0.30, H), (0, -(hd - 0.15), base_z + H * 0.5), wall)
+    box("wall_l", (0.30, D - 0.60, H), (-(hw - 0.15), 0, base_z + H * 0.5), wall)
+    box("wall_r", (0.30, D - 0.60, H), (hw - 0.15, 0, base_z + H * 0.5), wall)
+
+    # Pilastras de canto + embasamento escuro + faixa horizontal verde-musgo médica
+    pv, pf = [], []
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            _append_box(pv, pf, sx * (hw - 0.02), sy * (hd - 0.02), base_z + H * 0.5,
+                        0.34, 0.34, H, skip_face="-Z")
+        _append_box(pv, pf, sx * 3.65, hd + 0.03, base_z + 0.32, 4.35, 0.08, 0.64, skip_face="-Y")
+    make_mesh("pilasters_dado", pv, pf, mat_ref=conc_d)
+
+    # Faixa horizontal verde-musgo à volta da fachada superior (abaixo de top_z)
+    bv, bf = [], []
+    bz = base_z + 3.24
+    _append_box(bv, bf, 0, hd + 0.035, bz, W + 0.24, 0.08, 0.38, skip_face="-Y")
+    _append_box(bv, bf, 0, -(hd + 0.035), bz, W + 0.24, 0.08, 0.38, skip_face="+Y")
+    _append_box(bv, bf, -(hw + 0.035), 0, bz, 0.08, D + 0.24, 0.38, skip_face="+X")
+    _append_box(bv, bf, hw + 0.035, 0, bz, 0.08, D + 0.24, 0.38, skip_face="-X")
+    make_mesh("medical_band", bv, bf, mat_ref=moss)
+
+    # Entrada dupla central envidraçada (x=0) + montras amplas com mullions
+    double_glass_door("door", 0.0, hd, base_z, 2.22, 2.54, +1.0,
+                      glass_lit, metal, chrome, kick_h=0.34, transom_h=0.38)
+    for tag, sx in (("l", -1.0), ("r", 1.0)):
+        storefront_bay(f"storefront_{tag}", sx * 3.68, hd, base_z + 1.66,
+                       3.52, 1.94, +1.0, glass, metal, mullions=2, transom_h=0.38)
+
+    # Toldo inclinado verde-musgo com suportes metálicos
+    sloped_awning("awning", 0.0, hd, base_z + 2.94, 11.10, 1.24, 0.36,
+                  moss, wall, metal, brackets=4)
+
+    # Pequena placa lateral saliente em bandeira com cruz verde no canto frontal direito (visível em isométrica!)
+    fx, fy, fz = hw + 0.50, hd - 0.35, base_z + 2.62
+    box("flag_frame", (0.78, 0.14, 0.78), (fx, fy, fz), metal)
+    box("flag_panel", (0.68, 0.16, 0.68), (fx, fy, fz), wall)
+    box("flag_bracket_t", (0.34, 0.06, 0.06), (hw + 0.14, fy, fz + 0.26), metal)
+    box("flag_bracket_b", (0.34, 0.06, 0.06), (hw + 0.14, fy, fz - 0.26), metal)
+    cross_3d("flag_cross_f", fx, fy + 0.095, fz, 0.46, 0.16, 0.05, +1.0, cross)
+    cross_3d("flag_cross_b", fx, fy - 0.095, fz, 0.46, 0.16, 0.05, -1.0, cross)
+
+    # Traseira: porta metálica de entregas com pala + janela gradeada + janelas altas laterais
+    framed_door("back_door", -2.65, -hd, base_z, 1.20, 2.16, -1.0, metal_l, metal, chrome)
+    rbox("back_door_canopy", (1.85, 0.68, 0.08), (-2.65, -(hd + 0.34), base_z + 2.42),
+         metal, rot=(math.radians(14.0), 0.0, 0.0))
+    detailed_window("win_back", 2.65, -hd, base_z + 1.85, 1.65, 1.05, "X", -1.0,
+                    glass, metal, sill_m=conc_d, lintel_m=conc_d, muntins="v")
+    gv, gf = [], []
+    for i in range(4):
+        bx = 2.65 - 0.54 + i * 0.36
+        _append_box(gv, gf, bx, -(hd + 0.09), base_z + 1.85, 0.045, 0.045, 1.10, skip_face=("+Y", "-Z"))
+    _append_box(gv, gf, 2.65, -(hd + 0.09), base_z + 1.85, 1.68, 0.05, 0.05, skip_face=("+Y", "-Z"))
+    make_mesh("win_back_bars", gv, gf, mat_ref=metal)
+
+    for tag, sx in (("l", -1.0), ("r", 1.0)):
+        detailed_window(f"win_side_{tag}", sx * hw, -1.85, base_z + 2.25, 1.60, 0.78, "Y", sx,
+                        glass, metal, sill_m=conc_d, lintel_m=conc_d, muntins="v")
+
+    # Telhado com platibanda + remate (tudo prefixado com roof*)
+    par_z, cop_top = parapet_roof(
+        "roof_pharmacy", 12.36, 10.36, top_z, slab_t=0.26, par_h=0.46, par_t=0.24,
+        roof_m=roof, par_m=wall, cop_m=metal,
+    )
+
+    # Grande placa branca emoldurada com CRUZ VERDE 3D sobre a fachada (prefixo roof* para cutaway!)
+    sy = hd - 0.05
+    sz = cop_top + 1.18
+    for tag, sx in (("l", -1.0), ("r", 1.0)):
+        box(f"roof_pharmacy_sign_post_{tag}", (0.20, 0.22, 0.56), (sx * 1.05, sy, cop_top + 0.24), conc_d)
+        rbox(f"roof_pharmacy_sign_strut_{tag}", (0.09, 1.30, 0.09),
+             (sx * 1.05, sy - 0.65, cop_top + 0.58), metal, rot=(math.radians(40.0), 0.0, 0.0))
+    box("roof_pharmacy_sign_frame", (2.92, 0.28, 2.12), (0, sy, sz), metal)
+    box("roof_pharmacy_sign_board", (2.70, 0.34, 1.90), (0, sy, sz), wall)
+    cross_3d("roof_pharmacy_cross_f", 0, sy + 0.20, sz, 1.38, 0.44, 0.12, +1.0, cross)
+    cross_3d("roof_pharmacy_cross_b", 0, sy - 0.20, sz, 1.38, 0.44, 0.12, -1.0, cross)
+
+    # 2 unidades HVAC com condutas no telhado + alçapão técnico (prefixo rooftop_*)
+    rooftop_hvac("rooftop_hvac_l", -3.45, -2.05, par_z, 1.65, 1.15, 0.76,
+                 metal_l, metal, duct_dir=(1.0, 0.0), duct_len=1.55)
+    rooftop_hvac("rooftop_hvac_r", 3.45, -2.05, par_z, 1.35, 1.05, 0.72,
+                 metal_l, metal, duct_dir=(0.0, 1.0), duct_len=1.20)
+    box("rooftop_hatch", (1.05, 1.05, 0.26), (0.0, -3.20, par_z + 0.13), metal)
+
     export_glb("pharmacy")
 
 
@@ -507,29 +937,136 @@ def electronics_shop():
     wall = mat("concrete_dark", "concrete_dark")
     conc = mat("concrete", "concrete")
     roof = mat("roof_gray", "roof_gray")
-    glass = mat("glass", "glass", rough=0.25)
-    metal = mat("metal_dark", "metal_dark")
+    glass = mat("glass", "glass", rough=0.22)
+    glass_lit = mat("glass_lit", "glass_lit", rough=0.22)
+    metal = mat("metal_dark", "metal_dark", rough=0.45, metal=0.6)
+    metal_l = mat("metal", "metal", rough=0.45, metal=0.6)
+    chrome = mat("chrome", "chrome_worn", rough=0.3, metal=0.85)
     blue = mat("sign_blue", "sign_blue")
     white = mat("white", "white_off")
-    W, D, H = 12, 10, 3.8
-    box("slab", (12.4, 10.4, 0.2), (0, 0, 0.1), conc)
-    wall_front("wall_front", W, 0.3, H, 0.2, wall, 4.85, 2.4, 2.6, 0.0)
-    box("wall_back", (W, 0.3, H), (0, -4.85, 0.2 + H / 2), wall)
-    box("wall_l", (0.3, 9.7, H), (-5.85, 0, 0.2 + H / 2), wall)
-    box("wall_r", (0.3, 9.7, H), (5.85, 0, 0.2 + H / 2), wall)
-    for x in (-3.5, 3.5):
-        box(f"storefront_frame_{x}", (3.6, 0.12, 2.4), (x, 4.9, 1.65), metal)
-        box(f"storefront_glass_{x}", (3.3, 0.14, 2.1), (x, 4.9, 1.65), glass)
-    box("door_frame", (2.5, 0.1, 2.65), (0, 4.9, 1.52), metal)
-    box("door_glass", (2.25, 0.14, 2.5), (0, 4.9, 1.48), glass)
-    # faixa luminosa azul sobre a montra
-    box("sign_band", (10.5, 0.28, 0.95), (0, 4.95, 3.6), blue)
-    box("sign_stripe", (10.56, 0.08, 0.16), (0, 5.1, 3.6), white)
-    flat_roof("roof_electronics_shop", 12.4, 10.4, 0.3, 4.0, roof)
-    for x in (-3.5, 3.5):
-        box(f"ac_{x}", (1.5, 1.1, 0.8), (x, -2.5, 4.7), conc)
-        cyl(f"ac_fan_{x}", 0.38, 0.08, (x, -2.5, 5.14), metal, verts=8)
-    box("sat_dish", (0.9, 0.9, 0.25), (0.5, -3.2, 4.35), white)
+    black = mat("black", "black_matte")
+    amber = mat("amber", "amber", rough=0.35)
+
+    W, D, H = 12.0, 10.0, 3.80
+    base_z = 0.22
+    top_z = base_z + H
+    hw, hd = W * 0.5, D * 0.5
+
+    # Laje + chão interior + mesas de exposição e balcão de hardware (cutaway)
+    box("slab", (12.40, 10.40, base_z), (0, 0, base_z * 0.5), conc)
+    box("floor_elec", (W - 0.36, D - 0.36, 0.04), (0, 0, base_z + 0.02), conc)
+    # 2 mesas de exposição com monitores/portáteis
+    for tag, sx in (("l", -2.75), ("r", 2.75)):
+        box(f"display_table_{tag}", (2.40, 0.96, 0.84), (sx, 1.35, base_z + 0.42), white)
+        box(f"display_top_{tag}", (2.46, 1.02, 0.07), (sx, 1.35, base_z + 0.86), metal)
+        for dx in (-0.65, 0.0, 0.65):
+            rbox(f"display_screen_{tag}_{dx:.2f}", (0.42, 0.06, 0.30),
+                 (sx + dx, 1.30, base_z + 1.05), black, rot=(-math.radians(14.0), 0.0, 0.0))
+    # Balcão de atendimento e estante de hardware ao fundo
+    box("hw_counter", (4.40, 0.74, 0.98), (0.0, -2.10, base_z + 0.49), metal)
+    box("hw_counter_top", (4.50, 0.82, 0.07), (0.0, -2.10, base_z + 1.01), blue)
+    interior_shelf("hw_rack", -3.20, -4.25, base_z + 0.04, 3.60, 0.58, 2.00,
+                   metal, metal_l, stock_m1=blue, stock_m2=black)
+
+    # Paredes ardósia/cinzento-escuro (vão de porta central x=0)
+    wall_front("wall_front", W, 0.30, H, base_z, wall, hd - 0.15, 2.46, 2.60, 0.0)
+    box("wall_back", (W, 0.30, H), (0, -(hd - 0.15), base_z + H * 0.5), wall)
+    box("wall_l", (0.30, D - 0.60, H), (-(hw - 0.15), 0, base_z + H * 0.5), wall)
+    box("wall_r", (0.30, D - 0.60, H), (hw - 0.15, 0, base_z + H * 0.5), wall)
+
+    # Aletas verticais modernas nos cantos frontais + frisos metálicos
+    fv, ff = [], []
+    for sx in (-1.0, 1.0):
+        for off in (0.0, 0.28, 0.56):
+            _append_box(fv, ff, sx * (hw - 0.08 - off), hd + 0.09, base_z + H * 0.5,
+                        0.09, 0.18, H, skip_face="-Y")
+        for off in (0.12, 0.42):
+            _append_box(fv, ff, sx * (hw + 0.06), hd - 0.10 - off, base_z + H * 0.5,
+                        0.12, 0.09, H, skip_face="-X" if sx > 0 else "+X")
+        # Embasamento metálico sob montras
+        _append_box(fv, ff, sx * 3.58, hd + 0.03, base_z + 0.26, 3.74, 0.08, 0.52, skip_face="-Y")
+    make_mesh("facade_fins", fv, ff, mat_ref=metal)
+
+    # Porta deslizante dupla central (x=0) + montras amplas com caixilhos metálicos
+    double_glass_door("door", 0.0, hd, base_z, 2.40, 2.52, +1.0,
+                      glass_lit, metal, chrome, kick_h=0.28, transom_h=0.34)
+    box("door_sensor", (0.68, 0.10, 0.09), (0.0, hd + 0.08, base_z + 2.60), black)
+    for tag, sx in (("l", -1.0), ("r", 1.0)):
+        storefront_bay(f"storefront_{tag}", sx * 3.58, hd, base_z + 1.56,
+                       3.58, 1.98, +1.0, glass, metal, mullions=2, transom_h=0.34)
+
+    # Caixas de grade / estore metálico enrolado por cima das montras e porta
+    sv, sf = [], []
+    for sx in (-3.58, 3.58):
+        _append_box(sv, sf, sx, hd + 0.14, base_z + 2.74, 3.84, 0.28, 0.30, skip_face="-Y")
+    _append_box(sv, sf, 0.0, hd + 0.14, base_z + 2.74, 2.64, 0.28, 0.30, skip_face="-Y")
+    make_mesh("shutter_boxes", sv, sf, mat_ref=metal_l)
+
+    # Faixa luminosa azul com friso branco sobre a fachada (montada na parede abaixo de top_z!)
+    sz = base_z + 3.36
+    box("sign_band", (10.50, 0.24, 0.78), (0.0, hd + 0.11, sz), blue)
+    box("sign_trim_top", (10.60, 0.28, 0.08), (0.0, hd + 0.12, sz + 0.42), white)
+    box("sign_trim_bot", (10.60, 0.28, 0.08), (0.0, hd + 0.12, sz - 0.42), white)
+    wall_quad("sign_stripe_l", -3.00, hd + 0.24, sz, 3.20, 0.14, "X", +1.0, white)
+    wall_quad("sign_stripe_r", 3.00, hd + 0.24, sz, 3.20, 0.14, "X", +1.0, white)
+    wall_quad("sign_logo_dot", 0.0, hd + 0.24, sz, 0.65, 0.32, "X", +1.0, amber)
+
+    # Câmara CCTV no canto frontal direito
+    cctv_camera("cctv_r", 5.20, hd + 0.02, base_z + 2.86, metal, white, black, rot_z=math.radians(22.0))
+
+    # Traseira: porta dupla de carga + grelhas de ventilação laterais
+    framed_door("cargo_door", 2.25, -hd, base_z, 2.36, 2.38, -1.0, metal_l, metal, double_split=True)
+    rbox("cargo_hood", (2.80, 0.56, 0.08), (2.25, -(hd + 0.28), base_z + 2.60),
+         metal, rot=(math.radians(14.0), 0.0, 0.0))
+    for tag, sx in (("l", -1.0), ("r", 1.0)):
+        box(f"side_vent_{tag}", (0.08, 1.45, 0.72), (sx * (hw + 0.03), -2.20, base_z + 2.45), metal_l)
+
+    # Telhado com platibanda + remate (tudo prefixado com roof*)
+    par_z, cop_top = parapet_roof(
+        "roof_electronics_shop", 12.36, 10.36, top_z, slab_t=0.26, par_h=0.44, par_t=0.22,
+        roof_m=roof, par_m=wall, cop_m=metal_l,
+    )
+
+    # 2 condensadores AC detalhados com ventiladores e tubagens (rooftop_*)
+    rooftop_hvac("rooftop_ac_l", -3.45, -1.85, par_z, 1.62, 1.18, 0.78,
+                 conc, metal, duct_dir=(1.0, 0.0), duct_len=1.35)
+    rooftop_hvac("rooftop_ac_r", 3.45, -1.85, par_z, 1.62, 1.18, 0.78,
+                 conc, metal, duct_dir=(-1.0, 0.0), duct_len=1.35)
+
+    # Antena parabólica inclinada em tripé (rooftop_dish_*)
+    dx, dy = 0.25, -2.55
+    box("rooftop_dish_pad", (1.20, 1.20, 0.14), (dx, dy, par_z + 0.07), conc)
+    for i in range(3):
+        ang = i * (2.0 * math.pi / 3.0) + 0.35
+        lx = dx + 0.34 * math.cos(ang)
+        ly = dy + 0.34 * math.sin(ang)
+        rbox(f"rooftop_dish_leg_{i}", (0.06, 0.06, 0.92),
+             (lx, ly, par_z + 0.48), metal,
+             rot=(0.30 * math.sin(ang), -0.30 * math.cos(ang), 0.0))
+    cyl("rooftop_dish_post", 0.06, 0.96, (dx, dy, par_z + 0.62), metal, verts=6)
+    # Antena parabólica inclinada apontando limpo para (+Y, +Z) a 48°
+    tilt_d = math.radians(-48.0)
+    dish_c = (dx, dy + 0.06, par_z + 1.22)
+    ny_d, nz_d = -math.sin(tilt_d), math.cos(tilt_d)  # direção +Z local após rot_x(tilt_d)
+    cone("rooftop_dish_bowl", 0.16, 0.88, 0.28, dish_c,
+         white, verts=10, rot=(tilt_d, 0.0, 0.0))
+    rbox("rooftop_dish_arm", (0.045, 0.045, 0.68),
+         (dish_c[0], dish_c[1] + ny_d * 0.34, dish_c[2] + nz_d * 0.34),
+         chrome, rot=(tilt_d, 0.0, 0.0))
+    rbox("rooftop_dish_lnb", (0.14, 0.14, 0.16),
+         (dish_c[0], dish_c[1] + ny_d * 0.68, dish_c[2] + nz_d * 0.68),
+         metal, rot=(tilt_d, 0.0, 0.0))
+
+    # Mastro / antena de telecomunicações (rooftop_mast_*)
+    mx, my = -4.25, 2.55
+    box("rooftop_mast_base", (0.72, 0.72, 0.20), (mx, my, par_z + 0.10), conc)
+    cyl("rooftop_mast_pole", 0.065, 2.65, (mx, my, par_z + 0.20 + 1.325), metal_l, verts=6)
+    for tz, span in ((1.85, 1.10), (2.30, 0.82), (2.68, 0.56)):
+        box(f"rooftop_mast_cross_{tz:.2f}", (span, 0.05, 0.05), (mx, my, par_z + tz), chrome)
+    for sx in (-0.22, 0.22):
+        box(f"rooftop_mast_panel_{sx:.2f}", (0.14, 0.08, 0.64), (mx + sx, my + 0.14, par_z + 1.55), white)
+    box("rooftop_mast_tip", (0.10, 0.10, 0.14), (mx, my, par_z + 2.90), amber)
+
     export_glb("electronics_shop")
 
 
@@ -539,29 +1076,126 @@ def gun_shop():
     wall = mat("concrete_dark", "concrete_dark")
     conc = mat("concrete", "concrete")
     roof = mat("roof_gray", "roof_gray")
-    glass = mat("glass", "glass", rough=0.2)
-    metal = mat("metal_dark", "metal_dark")
+    glass = mat("glass", "glass", rough=0.22)
+    metal = mat("metal_dark", "metal_dark", rough=0.45, metal=0.65)
+    metal_l = mat("metal", "metal", rough=0.5, metal=0.6)
     black = mat("black", "black_matte")
     accent = mat("accent", "yellow_faded")
-    door_m = mat("door", "metal_rust", metal=0.3)
-    W, D, H = 10, 8, 3.4
-    box("slab", (10.4, 8.4, 0.2), (0, 0, 0.1), conc)
-    wall_front("wall_front", W, 0.3, H, 0.2, wall, 3.85, 1.3, 2.25, 0.0)
-    box("wall_back", (W, 0.3, H), (0, -3.85, 0.2 + H / 2), wall)
-    box("wall_l", (0.3, 7.7, H), (-4.85, 0, 0.2 + H / 2), wall)
-    box("wall_r", (0.3, 7.7, H), (4.85, 0, 0.2 + H / 2), wall)
-    door("door", 0, 3.9, 1.15, 2.15, door_m, thick=0.14)
-    box("door_band", (1.2, 0.18, 0.25), (0, 3.9, 1.6), metal)
-    for x in (-2.9, 2.9):
-        window(f"win_{x}", x, 3.92, 1.85, 1.7, 1.0, "X", glass, metal)
+    door_m = mat("door", "metal_rust", rough=0.65, metal=0.4)
+    wood_d = mat("wood_dark", "wood_dark")
+    amber = mat("amber", "amber", rough=0.35)
+    chrome = mat("chrome", "chrome_worn", rough=0.35, metal=0.8)
+
+    W, D, H = 10.0, 8.0, 3.45
+    base_z = 0.22
+    top_z = base_z + H
+    hw, hd = W * 0.5, D * 0.5
+
+    # Laje + interior fortificado para cutaway (balcão + expositores de parede + cofre)
+    box("slab", (10.40, 8.40, base_z), (0, 0, base_z * 0.5), conc)
+    box("floor_gun", (W - 0.36, D - 0.36, 0.04), (0, 0, base_z + 0.02), wall)
+    box("gun_counter", (4.20, 0.78, 1.00), (0.0, -0.55, base_z + 0.50), wood_d)
+    box("gun_counter_top", (4.30, 0.84, 0.08), (0.0, -0.55, base_z + 1.04), glass)
+    # Expositores de parede (traseira e lateral esquerda)
+    box("gun_rack_back", (4.80, 0.16, 1.75), (-0.80, -(hd - 0.42), base_z + 1.15), wood_d)
+    rv, rf = [], []
+    for rz in (0.75, 1.25, 1.75):
+        _append_box(rv, rf, -0.80, -(hd - 0.54), base_z + rz, 4.40, 0.08, 0.06, skip_face="-Y")
+    make_mesh("gun_rack_rails", rv, rf, mat_ref=metal)
+    box("gun_rack_side", (0.16, 3.20, 1.65), (-(hw - 0.42), -0.60, base_z + 1.15), wood_d)
+    box("gun_safe", (1.10, 0.88, 1.68), (3.45, -(hd - 0.86), base_z + 0.84), metal)
+
+    # Paredes de betão escuro espesso (vão central x=0)
+    wall_front("wall_front", W, 0.34, H, base_z, wall, hd - 0.17, 1.34, 2.26, 0.0)
+    box("wall_back", (W, 0.34, H), (0, -(hd - 0.17), base_z + H * 0.5), wall)
+    box("wall_l", (0.34, D - 0.68, H), (-(hw - 0.17), 0, base_z + H * 0.5), wall)
+    box("wall_r", (0.34, D - 0.68, H), (hw - 0.17, 0, base_z + H * 0.5), wall)
+
+    # Pilastras grossas em betão + reforços metálicos laterais
+    pv, pf = [], []
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            _append_box(pv, pf, sx * (hw - 0.02), sy * (hd - 0.02), base_z + H * 0.5,
+                        0.42, 0.42, H, skip_face="-Z")
+        _append_box(pv, pf, sx * 1.18, hd + 0.02, base_z + H * 0.5,
+                    0.34, 0.14, H, skip_face="-Y")
+    make_mesh("fort_pilasters", pv, pf, mat_ref=conc)
+
+    # Reforços metálicos laterais nos cantos e paredes
+    av, af = [], []
+    for sx in (-1.0, 1.0):
+        for z_b in (base_z + 0.75, base_z + 2.55):
+            _append_box(av, af, sx * (hw + 0.04), 0.0, z_b, 0.08, D - 0.70, 0.16,
+                        skip_face="-X" if sx > 0 else "+X")
+        for sy in (-1.0, 1.0):
+            for z_b in (base_z + 0.85, base_z + 2.60):
+                _append_box(av, af, sx * (hw + 0.06), sy * (hd - 0.12), z_b,
+                            0.18, 0.36, 0.24)
+    make_mesh("side_armor", av, af, mat_ref=metal)
+
+    # Porta metálica blindada central (x=0) com barras de reforço e teclado/fechadura
+    framed_door("door", 0.0, hd, base_z, 1.22, 2.20, +1.0, door_m, metal, chrome, bars=2)
+    box("door_peep", (0.28, 0.06, 0.12), (0, hd + 0.07, base_z + 1.86), metal)
+    box("door_keypad", (0.18, 0.08, 0.28), (0.84, hd + 0.05, base_z + 1.32), metal)
+    wall_quad("door_keypad_led", 0.84, hd + 0.096, base_z + 1.39, 0.09, 0.06, "X", +1.0, amber)
+
+    # Janelas laterais pequenas com peitoril grosso + grades verticais e barra horizontal de aço
+    gv, gf = [], []
+    for sx in (-3.05, 3.05):
+        detailed_window(f"win_{sx:.1f}", sx, hd, base_z + 1.72, 1.62, 0.92, "X", +1.0,
+                        glass, metal, sill_m=conc, lintel_m=conc, muntins="v")
         for i in range(5):
-            bx = x - 0.64 + i * 0.32
-            box(f"bar_{x}_{i}", (0.05, 0.06, 1.15), (bx, 4.06, 1.85), metal)
-    box("sign_board", (4.4, 0.3, 0.8), (0, 4.1, 3.85), black)
-    box("sign_stripe", (4.46, 0.08, 0.16), (0, 4.26, 3.85), accent)
-    box("sign_stripe2", (4.46, 0.08, 0.08), (0, 4.26, 3.65), accent)
-    flat_roof("roof_gun_shop", 10.4, 8.4, 0.3, 3.6, roof)
-    box("camera", (0.18, 0.35, 0.18), (3.8, 4.1, 3.15), metal)
+            bx = sx - 0.64 + i * 0.32
+            _append_box(gv, gf, bx, hd + 0.105, base_z + 1.72, 0.048, 0.048, 1.04, skip_face="-Y")
+        _append_box(gv, gf, sx, hd + 0.115, base_z + 1.72, 1.70, 0.055, 0.055, skip_face="-Y")
+    make_mesh("window_bars", gv, gf, mat_ref=metal)
+
+    # Pilaretes anti-intrusão em betão frente à fachada (deixam entrada x=0 livre!)
+    for bx in (-3.85, -1.85, 1.85, 3.85):
+        cyl(f"bollard_{bx:.2f}", 0.16, 0.88, (bx, hd + 0.44, 0.44), conc, verts=8)
+        ring_band(f"bollard_band_{bx:.2f}", 0.166, 0.14, (bx, hd + 0.44, 0.72), accent, verts=8)
+
+    # Foco exterior sobre a porta + câmara CCTV no canto frontal direito
+    box("flood_bracket", (0.14, 0.24, 0.10), (0.0, hd + 0.12, base_z + 2.86), metal)
+    rbox("flood_housing", (0.44, 0.20, 0.22), (0.0, hd + 0.24, base_z + 2.78),
+         metal, rot=(-math.radians(28.0), 0.0, 0.0))
+    rbox("flood_lens", (0.36, 0.05, 0.15), (0.0, hd + 0.31, base_z + 2.73),
+         amber, rot=(-math.radians(28.0), 0.0, 0.0))
+    cctv_camera("cctv_r", 4.18, hd + 0.02, base_z + 2.92, metal, metal_l, black, rot_z=math.radians(24.0))
+
+    # Porta traseira blindada + pequena fresta gradeada
+    framed_door("back_door", 0.0, -hd, base_z, 1.14, 2.12, -1.0, door_m, metal, chrome, bars=1)
+    detailed_window("win_back", -2.95, -hd, base_z + 2.38, 1.20, 0.46, "X", -1.0,
+                    glass, metal, sill_m=conc, lintel_m=conc, muntins=None)
+
+    # Telhado com platibanda espessa + letreiro preto/amarelo com alvo + AC/exaustor (tudo roof*)
+    par_z, cop_top = parapet_roof(
+        "roof_gun_shop", 10.36, 8.36, top_z, slab_t=0.26, par_h=0.52, par_t=0.30,
+        roof_m=roof, par_m=wall, cop_m=conc,
+    )
+    # Letreiro preto com moldura/faixas amarelas e símbolo geométrico de alvo/mira (roof_gun_shop_sign*)
+    sy = hd + 0.14
+    sz = par_z + 0.62
+    box("roof_gun_shop_sign_frame", (5.10, 0.24, 1.04), (0.0, sy, sz), metal)
+    box("roof_gun_shop_sign_board", (4.86, 0.30, 0.88), (0.0, sy, sz), black)
+    wall_quad("roof_gun_shop_sign_st1", 0.32, sy + 0.16, sz + 0.24, 3.30, 0.14, "X", +1.0, accent)
+    wall_quad("roof_gun_shop_sign_st2", 0.32, sy + 0.16, sz - 0.22, 3.30, 0.10, "X", +1.0, accent)
+    wall_quad("roof_gun_shop_sign_bar", 0.32, sy + 0.16, sz + 0.01, 2.70, 0.14, "X", +1.0, conc)
+    # Símbolo geométrico de alvo / mira à esquerda do letreiro
+    tx = -1.78
+    cyl("roof_gun_shop_target_ring", 0.30, 0.05, (tx, sy + 0.16, sz),
+        accent, verts=8, rot=(math.pi * 0.5, 0.0, 0.0))
+    cyl("roof_gun_shop_target_in", 0.21, 0.06, (tx, sy + 0.165, sz),
+        black, verts=8, rot=(math.pi * 0.5, 0.0, 0.0))
+    box("roof_gun_shop_target_h", (0.72, 0.05, 0.055), (tx, sy + 0.18, sz), accent)
+    box("roof_gun_shop_target_v", (0.055, 0.05, 0.72), (tx, sy + 0.18, sz), accent)
+
+    # Unidade AC e exaustor no telhado (rooftop_*)
+    rooftop_hvac("rooftop_ac", 2.55, -1.65, par_z, 1.38, 1.02, 0.66, conc, metal)
+    box("rooftop_exhaust_base", (0.76, 0.76, 0.44), (-2.75, -1.95, par_z + 0.22), metal_l)
+    tbox("rooftop_exhaust_hood", (0.84, 0.84), (0.58, 0.58), 0.34,
+         (-2.75, -1.95, par_z + 0.44), metal)
+
     export_glb("gun_shop")
 
 
@@ -569,42 +1203,235 @@ def gun_shop():
 def hospital_block():
     reset_scene()
     wall = mat("concrete", "concrete")
-    conc = mat("concrete_dark", "concrete_dark")
+    wall_l = mat("white", "white_off")
+    conc_d = mat("concrete_dark", "concrete_dark")
     roof = mat("roof_gray", "roof_gray")
-    glass = mat("glass", "glass", rough=0.25)
-    glass_lit = mat("glass_lit", "glass_lit", rough=0.25)
+    glass = mat("glass", "glass", rough=0.22)
+    glass_lit = mat("glass_lit", "glass_lit", rough=0.22)
+    metal = mat("metal_dark", "metal_dark", rough=0.45, metal=0.6)
+    metal_l = mat("metal", "metal", rough=0.5, metal=0.55)
+    chrome = mat("chrome", "chrome_worn", rough=0.35, metal=0.8)
     red = mat("red_cross", "red_cross")
-    white = mat("white", "white_off")
-    W, D, FH, NF = 20, 15, 3.0, 4
-    H = FH * NF - 0.4  # 11.6
-    top = 0.2 + H
-    box("slab", (20.5, 15.5, 0.2), (0, 0, 0.1), conc)
-    wall_front("wall_front", W, 0.35, H, 0.2, wall, 7.325, 3.0, 2.6, 0.0)
-    box("wall_back", (W, 0.35, H), (0, -7.325, 0.2 + H / 2), wall)
-    box("wall_l", (0.35, 14.65, H), (-9.825, 0, 0.2 + H / 2), wall)
-    box("wall_r", (0.35, 14.65, H), (9.825, 0, 0.2 + H / 2), wall)
-    box("door_glass", (2.9, 0.14, 2.5), (0, 7.42, 1.45), glass_lit)
-    box("door_frame", (3.2, 0.12, 2.65), (0, 7.38, 1.5), conc)
-    # janelas (4 pisos)
-    for f in range(NF):
-        z = 0.2 + f * FH + 1.75
-        for x in (-4.5, -8.0, 4.5, 8.0):
-            window(f"win_f_{f}_{x}", x, 7.55, z, 1.4, 1.1, "X", glass)
-            window(f"win_b_{f}_{x}", x, -7.55, z, 1.4, 1.1, "X", glass)
-        for y in (-4.5, 4.5):
-            window(f"win_l_{f}_{y}", -10.05, y, z, 1.4, 1.1, "Y", glass)
-            window(f"win_r_{f}_{y}", 10.05, y, z, 1.4, 1.1, "Y", glass)
-    # cruz vermelha na fachada
-    box("sign_back", (3.6, 0.18, 3.6), (0, 7.56, 9.6), white)
-    box("cross_v", (0.75, 0.16, 2.4), (0, 7.68, 9.6), red)
-    box("cross_h", (2.4, 0.16, 0.75), (0, 7.68, 9.6), red)
-    # entrada: pala + pilares
-    box("entrance_canopy", (6.5, 2.4, 0.25), (0, 8.6, 3.0), conc)
-    box("entrance_step", (6.5, 2.2, 0.25), (0, 8.5, 0.125), conc)
-    for x in (-2.8, 2.8):
-        box(f"entrance_pillar_{x}", (0.3, 0.3, 2.7), (x, 9.5, 1.35), conc)
-    flat_roof("roof_hospital_block", 20.6, 15.6, 0.35, top, roof)
-    box("roof_stairwell", (4.0, 3.0, 2.2), (-5.0, -3.0, top + 1.45), conc)
+    yellow = mat("yellow", "yellow_faded")
+    amber = mat("amber", "amber", rough=0.35)
+    wood_d = mat("wood_dark", "wood_dark")
+
+    W, D, FH, NF = 20.0, 15.0, 3.0, 4
+    H = FH * NF - 0.4  # 11.6 m
+    base_z = 0.22
+    top_z = base_z + H  # 11.82 m
+    hw, hd = W * 0.5, D * 0.5
+
+    # Laje + piso térreo com balcão de receção visível no cutaway
+    box("slab", (20.60, 15.60, base_z), (0, 0, base_z * 0.5), conc_d)
+    box("floor_hospital", (W - 0.44, D - 0.44, 0.04), (0, 0, base_z + 0.02), wall_l)
+    box("floor_er_lane", (2.40, 8.60, 0.016), (0.0, 2.20, base_z + 0.048), red)
+    # Balcão de receção + bancos de espera no piso térreo
+    box("reception_base", (5.40, 0.90, 1.02), (-1.20, -2.20, base_z + 0.51), wall)
+    box("reception_top", (5.56, 1.02, 0.09), (-1.20, -2.20, base_z + 1.06), wall_l)
+    wall_quad("reception_band", -1.20, -1.73, base_z + 0.56, 5.40, 0.24, "X", +1.0, red)
+    wb_v, wb_f = [], []
+    for sx in (-6.00, 4.60):
+        _append_box(wb_v, wb_f, sx, -4.60, base_z + 0.24, 2.60, 0.58, 0.48, skip_face="-Z")
+    make_mesh("wait_benches", wb_v, wb_f, mat_ref=wood_d)
+
+    # Paredes institucionais 4 pisos (vão ER centrado em x=0, frente +Y)
+    wall_front("wall_front", W, 0.36, H, base_z, wall, hd - 0.18, 3.10, 2.66, 0.0)
+    box("wall_back", (W, 0.36, H), (0, -(hd - 0.18), base_z + H * 0.5), wall)
+    box("wall_l", (0.36, D - 0.72, H), (-(hw - 0.18), 0, base_z + H * 0.5), wall)
+    box("wall_r", (0.36, D - 0.72, H), (hw - 0.18, 0, base_z + H * 0.5), wall)
+
+    # Soco, pilastras verticais entre vãos e faixas horizontais de piso (malha unificada!)
+    sv, sf = [], []
+    # Soco perimetral
+    _append_box(sv, sf, 0.0, -(hd + 0.03), base_z + 0.35, W + 0.16, 0.08, 0.70, skip_face=("+Y", "-Z"))
+    for sx in (-1.0, 1.0):
+        _append_box(sv, sf, sx * 6.05, hd + 0.03, base_z + 0.35, 7.90, 0.08, 0.70, skip_face=("-Y", "-Z"))
+        _append_box(sv, sf, sx * (hw + 0.03), 0.0, base_z + 0.35, 0.08, D + 0.16, 0.70,
+                    skip_face=("-X" if sx > 0 else "+X", "-Z"))
+    # Pilastras de canto unificadas + pilastras intermédias
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            _append_box(sv, sf, sx * (hw - 0.02), sy * (hd - 0.02), base_z + H * 0.5,
+                        0.42, 0.42, H, skip_face="-Z")
+    for px in (-6.20, -2.55, 2.55, 6.20):
+        _append_box(sv, sf, px, hd + 0.05, base_z + H * 0.5, 0.34, 0.14, H, skip_face=("-Y", "-Z"))
+        _append_box(sv, sf, px, -(hd + 0.05), base_z + H * 0.5, 0.34, 0.14, H, skip_face=("+Y", "-Z"))
+    for py in (-2.45, 2.45):
+        _append_box(sv, sf, -(hw + 0.05), py, base_z + H * 0.5, 0.14, 0.34, H, skip_face=("+X", "-Z"))
+        _append_box(sv, sf, hw + 0.05, py, base_z + H * 0.5, 0.14, 0.34, H, skip_face=("-X", "-Z"))
+    # Faixas horizontais de piso (4 níveis)
+    for fz in (base_z + 2.98, base_z + 5.98, base_z + 8.98, top_z - 0.14):
+        _append_box(sv, sf, 0.0, hd + 0.07, fz, W + 0.28, 0.16, 0.22, skip_face=("-Y", "-Z"))
+        _append_box(sv, sf, 0.0, -(hd + 0.07), fz, W + 0.28, 0.16, 0.22, skip_face=("+Y", "-Z"))
+        _append_box(sv, sf, -(hw + 0.07), 0.0, fz, 0.16, D + 0.28, 0.22, skip_face=("+X", "-Z"))
+        _append_box(sv, sf, hw + 0.07, 0.0, fz, 0.16, D + 0.28, 0.22, skip_face=("-X", "-Z"))
+    make_mesh("facade_structure", sv, sf, mat_ref=conc_d)
+
+    # 4 pisos de janelas emolduradas com peitoris (alternando glass e glass_lit para atmosfera)
+    gd_v, gd_f = [], []
+    gl_v, gl_f = [], []
+    wf_v, wf_f = [], []
+    ws_v, ws_f = [], []
+    lit_pattern = {(0, 1), (1, 0), (1, 3), (2, 1), (2, 2), (3, 0), (3, 2)}
+
+    def add_hosp_win(x, y, z, w, h, along, side, is_lit):
+        back_f = ("-Y" if side > 0 else "+Y") if along == "X" else ("-X" if side > 0 else "+X")
+        gv, gf = (gl_v, gl_f) if is_lit else (gd_v, gd_f)
+        # Moldura envolvente (1 quad atrás do vidro) + vidro + divisória central + peitoril 3D
+        if along == "X":
+            _append_quad(wf_v, wf_f, x, y + side * 0.016, z, w + 0.16, h + 0.16, "X", side)
+            _append_quad(gv, gf, x, y + side * 0.025, z, w, h, "X", side)
+            _append_quad(wf_v, wf_f, x, y + side * 0.034, z, 0.055, h, "X", side)
+            _append_box(ws_v, ws_f, x, y + side * 0.06, z - h * 0.5 - 0.05,
+                        w + 0.22, 0.12, 0.10, skip_face=(back_f, "-Z"))
+        else:
+            _append_quad(wf_v, wf_f, x + side * 0.016, y, z, w + 0.16, h + 0.16, "Y", side)
+            _append_quad(gv, gf, x + side * 0.025, y, z, w, h, "Y", side)
+            _append_quad(wf_v, wf_f, x + side * 0.034, y, z, 0.055, h, "Y", side)
+            _append_box(ws_v, ws_f, x + side * 0.06, y, z - h * 0.5 - 0.05,
+                        0.12, w + 0.22, 0.10, skip_face=(back_f, "-Z"))
+
+    for fl in range(NF):
+        z = base_z + fl * FH + 1.62
+        for idx, x in enumerate((-8.05, -4.38, 4.38, 8.05)):
+            add_hosp_win(x, hd, z, 1.85, 1.24, "X", +1.0, (fl, idx) in lit_pattern)
+        for idx, x in enumerate((-7.00, 0.0, 7.00)):
+            add_hosp_win(x, -hd, z, 2.10, 1.24, "X", -1.0, ((fl + 1) % 4, idx) in lit_pattern)
+        if fl == 1:
+            add_hosp_win(0.0, hd, z, 2.10, 1.24, "X", +1.0, True)
+        # Laterais: +X tem 2 vãos amplos + centro nos pisos superiores; -X deixa o vão traseiro para a escada
+        for j, y in enumerate((-4.90, 4.90)):
+            add_hosp_win(hw, y, z, 2.15, 1.24, "Y", +1.0, (fl, j) in lit_pattern)
+        if fl >= 1:
+            add_hosp_win(hw, 0.0, z, 2.15, 1.24, "Y", +1.0, fl == 2)
+        for j, y in enumerate((0.0, 4.90)):
+            add_hosp_win(-hw, y, z, 1.85, 1.24, "Y", -1.0, (fl, (j + 1) % 4) in lit_pattern)
+
+    make_mesh("windows_glass", gd_v, gd_f, mat_ref=glass)
+    make_mesh("windows_glass_lit", gl_v, gl_f, mat_ref=glass_lit)
+    make_mesh("windows_frames", wf_v, wf_f, mat_ref=metal)
+    make_mesh("windows_sills", ws_v, ws_f, mat_ref=wall_l)
+
+    # Portas automáticas duplas de urgências (x=0) + porta traseira de serviço
+    double_glass_door("er_doors", 0.0, hd, base_z, 2.96, 2.56, +1.0,
+                      glass_lit, metal, chrome, kick_h=0.30, transom_h=0.38)
+    framed_door("back_er_door", 0.0, -hd, base_z, 2.24, 2.30, -1.0, metal_l, metal, double_split=True)
+    rbox("back_er_hood", (2.80, 0.65, 0.10), (0.0, -(hd + 0.34), base_z + 2.52),
+         conc_d, rot=(math.radians(10.0), 0.0, 0.0))
+
+    # Grande PÓRTICO DE URGÊNCIAS / AMBULÂNCIAS (x=0, apoiado em pilares até z=0!)
+    box("er_pad", (7.40, 2.15, base_z), (0.0, hd + 1.075, base_z * 0.5), conc_d)
+    box("er_step", (3.60, 0.30, 0.11), (0.0, hd + 2.15, 0.055), wall)
+    # Rampa lateral de macas/ambulâncias no lado esquerdo do pórtico
+    profile_y("er_ramp", [(-3.70, 0.0), (-3.70, base_z), (-5.10, 0.0)],
+              1.35, y_center=hd + 1.35, mat_ref=wall)
+    # Pala cantilevered espessa com faixa vermelha de emergência e luzes sob a pala
+    box("er_canopy", (7.60, 2.35, 0.50), (0.0, hd + 1.175, 3.25), wall_l)
+    box("er_canopy_band", (7.70, 2.42, 0.22), (0.0, hd + 1.19, 3.25), red)
+    lv_c, lf_c = [], []
+    for lx in (-1.65, 1.65):
+        _append_box(lv_c, lf_c, lx, hd + 1.20, 2.97, 1.50, 0.48, 0.05, skip_face="+Z")
+    make_mesh("er_canopy_lights", lv_c, lf_c, mat_ref=wall_l)
+    # Pilares com bases de proteção + pilaretes vermelhos
+    pb_v, pb_f = [], []
+    pp_v, pp_f = [], []
+    for sx in (-3.15, 3.15):
+        _append_box(pb_v, pb_f, sx, hd + 1.98, base_z + 0.26, 0.62, 0.62, 0.52, skip_face="-Z")
+        _append_box(pp_v, pp_f, sx, hd + 1.98, base_z + 0.52 + 1.24, 0.38, 0.38, 2.48, skip_face=("-Z", "+Z"))
+        cyl(f"er_bollard_{sx:.2f}", 0.10, 0.82, (sx, hd + 2.35, 0.41), red, verts=6)
+    make_mesh("er_pillar_bases", pb_v, pb_f, mat_ref=conc_d)
+    make_mesh("er_pillars", pp_v, pp_f, mat_ref=wall_l)
+    # Cruz vermelha mais pequena sobre a pala de urgências (sem z-fighting)
+    box("er_cross_back", (1.16, 0.14, 1.16), (0.0, hd + 2.34, 3.55), wall_l)
+    cross_3d("er_cross", 0.0, hd + 2.43, 3.55, 0.78, 0.24, 0.08, +1.0, red)
+
+    # CRUZ VERMELHA PROEMINENTE na fachada superior (montada na parede abaixo de top_z!)
+    box("main_cross_frame", (3.86, 0.16, 3.86), (0.0, hd + 0.06, 9.15), conc_d)
+    box("main_cross_back", (3.62, 0.20, 3.62), (0.0, hd + 0.09, 9.15), wall_l)
+    cross_3d("main_cross", 0.0, hd + 0.22, 9.15, 2.48, 0.76, 0.16, +1.0, red)
+
+    # Grelhas técnicas e escada de emergência estilizada na lateral esquerda (-X)
+    fe_v, fe_f = [], []
+    fx = -(hw + 0.48)
+    for fl in range(1, NF):
+        lz = base_z + fl * FH
+        _append_box(fe_v, fe_f, fx, -4.90, lz, 0.94, 2.80, 0.10, skip_face="+X")
+        _append_box(fe_v, fe_f, fx - 0.44, -4.90, lz + 0.48, 0.06, 2.80, 0.08, skip_face="-Z")
+        for dy in (-1.35, 1.35):
+            _append_box(fe_v, fe_f, fx - 0.44, -4.90 + dy, lz + 0.26, 0.06, 0.06, 0.50, skip_face="-Z")
+    # Grelhas técnicas empilhadas junto à escada
+    for fl in range(NF):
+        _append_box(fe_v, fe_f, -(hw + 0.04), -2.90, base_z + fl * FH + 1.60,
+                    0.08, 0.85, 1.10, skip_face=("+X", "-Z"))
+    make_mesh("fire_escape_landings", fe_v, fe_f, mat_ref=metal)
+    # Lanços inclinados zig-zag entre pisos
+    for fl in range(NF - 1):
+        z_mid = base_z + (fl + 0.5) * FH + 0.05
+        sgn = 1.0 if fl % 2 == 0 else -1.0
+        rbox(f"fire_escape_run_{fl}", (0.48, 3.25, 0.10),
+             (fx - 0.08, -4.90, z_mid), metal, rot=(sgn * math.radians(46.0), 0.0, 0.0))
+
+    # TELHADO HOSPITALAR (TODOS os objetos começam por roof* / rooftop_*)
+    par_z, cop_top = parapet_roof(
+        "roof_hospital_block", 20.56, 15.56, top_z, slab_t=0.34, par_h=0.58, par_t=0.28,
+        roof_m=roof, par_m=wall, cop_m=conc_d,
+    )
+
+    # Casa de escadas / elevadores (roof_stairwell*)
+    sx, sy = -5.80, -3.35
+    box("roof_stairwell", (4.30, 3.30, 2.50), (sx, sy, par_z + 1.25), wall)
+    box("roof_stairwell_cap", (4.54, 3.54, 0.18), (sx, sy, par_z + 2.59), conc_d)
+    box("roof_stairwell_door", (1.10, 0.08, 2.10), (sx + 1.05, sy + 1.67, par_z + 1.05), metal)
+    box("roof_stairwell_vent", (0.08, 1.50, 0.72), (sx + 2.17, sy, par_z + 1.65), metal)
+
+    # Heliporto marcado com anel geométrico e "H" (roof_helipad*)
+    hx, hy = 3.55, 0.35
+    box("roof_helipad_pad", (6.90, 6.90, 0.18), (hx, hy, par_z + 0.09), conc_d)
+    hz = par_z + 0.20
+    # Anel circular (12 segmentos) em amarelo desbotado
+    rv, rf = [], []
+    segs = 12
+    r_in, r_out = 2.48, 2.88
+    for i in range(segs):
+        a0 = 2.0 * math.pi * i / segs
+        a1 = 2.0 * math.pi * (i + 1) / segs
+        b = len(rv)
+        rv.extend([
+            (hx + r_in * math.cos(a0), hy + r_in * math.sin(a0), hz),
+            (hx + r_out * math.cos(a0), hy + r_out * math.sin(a0), hz),
+            (hx + r_out * math.cos(a1), hy + r_out * math.sin(a1), hz),
+            (hx + r_in * math.cos(a1), hy + r_in * math.sin(a1), hz),
+        ])
+        rf.append((b, b + 1, b + 2, b + 3))
+    make_mesh("roof_helipad_ring", rv, rf, mat_ref=yellow)
+    # "H" geométrico centrado no heliporto
+    hv, hf = [], []
+    _append_box(hv, hf, hx - 0.92, hy, hz + 0.015, 0.44, 2.80, 0.04, skip_face="-Z")
+    _append_box(hv, hf, hx + 0.92, hy, hz + 0.015, 0.44, 2.80, 0.04, skip_face="-Z")
+    _append_box(hv, hf, hx, hy, hz + 0.015, 1.48, 0.44, 0.04, skip_face="-Z")
+    make_mesh("roof_helipad_h", hv, hf, mat_ref=wall_l)
+    # 4 luzes balizadoras de canto no heliporto
+    lv, lf = [], []
+    for ox in (-3.25, 3.25):
+        for oy in (-3.25, 3.25):
+            _append_box(lv, lf, hx + ox, hy + oy, par_z + 0.28, 0.22, 0.22, 0.20, skip_face="-Z")
+    make_mesh("roof_helipad_lights", lv, lf, mat_ref=amber)
+
+    # Bateria de unidades HVAC no telhado (rooftop_hvac_*)
+    rooftop_hvac("rooftop_hvac_a", -5.50, 3.15, par_z, 2.80, 1.55, 0.95,
+                 metal_l, metal, duct_dir=(1.0, 0.0), duct_len=1.50, twin_fans=True)
+    rooftop_hvac("rooftop_hvac_b", -5.50, 0.85, par_z, 2.20, 1.30, 0.85,
+                 metal_l, metal, twin_fans=False)
+
+    # Mastro de comunicações sobre a casa das escadas (rooftop_mast_*)
+    mx, my = sx - 1.25, sy - 0.85
+    mz = par_z + 2.68
+    cyl("rooftop_mast", 0.08, 3.00, (mx, my, mz + 1.50), metal_l, verts=6)
+    box("rooftop_mast_arm1", (1.20, 0.06, 0.06), (mx, my, mz + 2.15), chrome)
+    box("rooftop_mast_arm2", (0.80, 0.06, 0.06), (mx, my, mz + 2.62), chrome)
+    box("rooftop_mast_beacon", (0.18, 0.18, 0.22), (mx, my, mz + 3.08), red)
+
     export_glb("hospital_block")
 
 
@@ -612,35 +1439,200 @@ def hospital_block():
 def factory_warehouse():
     reset_scene()
     wall = mat("concrete", "concrete")
-    conc = mat("concrete_dark", "concrete_dark")
-    metal = mat("metal", "metal")
-    metal_d = mat("metal_dark", "metal_dark")
-    rust = mat("metal_rust", "metal_rust")
+    conc_d = mat("concrete_dark", "concrete_dark")
+    metal = mat("metal", "metal", rough=0.5, metal=0.6)
+    metal_d = mat("metal_dark", "metal_dark", rough=0.45, metal=0.65)
+    rust = mat("metal_rust", "metal_rust", rough=0.72, metal=0.35)
+    rust_d = mat("rust_dark", "rust_dark", rough=0.75, metal=0.35)
     roof = mat("roof_gray", "roof_gray")
-    glass = mat("glass", "glass", rough=0.3)
-    W, D, H = 20, 30, 8.0
-    box("slab", (20.6, 30.6, 0.2), (0, 0, 0.1), conc)
-    wall_front("wall_front", W, 0.4, H, 0.2, wall, 14.8, 6.0, 5.5, 0.0)
-    box("wall_back", (W, 0.4, H), (0, -14.8, 0.2 + H / 2), wall)
-    box("wall_l", (0.4, 29.6, H), (-9.8, 0, 0.2 + H / 2), wall)
-    box("wall_r", (0.4, 29.6, H), (9.8, 0, 0.2 + H / 2), wall)
-    # portão de enrolar
-    box("roller_door", (5.9, 0.14, 5.4), (0, 15.0, 2.9), metal_d)
-    box("roller_door_top", (6.2, 0.3, 0.4), (0, 15.05, 5.75), metal)
-    # janelas altas laterais
-    for y in (-10, -3.5, 3.5, 10):
-        window(f"win_l_{y}", -10.05, y, 6.3, 2.6, 0.9, "Y", glass)
-        window(f"win_r_{y}", 10.05, y, 6.3, 2.6, 0.9, "Y", glass)
-    # porta secundária
-    box("side_door", (1.1, 0.12, 2.1), (7.0, 15.0, 1.25), metal_d)
-    # cais de carga
-    box("loading_dock", (9.0, 2.2, 0.5), (0, 16.3, 0.25), conc)
-    wedge("roof_factory_warehouse", (21.0, 31.0, 3.4), (0, 0, 0.2 + H), roof)
-    # chaminés + tanques exteriores
-    for y in (4.0, 9.5):
-        cyl(f"chimney_{y}", 0.65, 12.5, (-11.3, y, 6.25), rust, verts=8)
-    for y in (-9.0, -5.5):
-        cyl(f"tank_{y}", 1.3, 3.0, (11.9, y, 1.5), metal, verts=10)
+    glass = mat("glass", "glass", rough=0.28)
+    glass_lit = mat("glass_lit", "glass_lit", rough=0.28)
+    yellow = mat("yellow", "yellow_faded")
+    amber = mat("amber", "amber", rough=0.35)
+    black = mat("black", "black_matte")
+    wood = mat("wood", "wood")
+    wood_d = mat("wood_dark", "wood_dark")
+
+    W, D, H = 20.0, 30.0, 8.0
+    base_z = 0.24
+    top_z = base_z + H  # 8.24 m
+    hw, hd = W * 0.5, D * 0.5
+
+    # Laje + piso interior industrial + pilares + 2 pilhas simples de caixotes/paletes (cutaway)
+    box("slab", (20.60, 30.60, base_z), (0, 0, base_z * 0.5), conc_d)
+    box("floor_factory", (W - 0.50, D - 0.50, 0.04), (0, 0, base_z + 0.02), conc_d)
+    # 6 pilares metálicos interiores
+    ic_v, ic_f = [], []
+    for ix in (-5.60, 5.60):
+        for iy in (-8.50, 0.0, 8.50):
+            _append_box(ic_v, ic_f, ix, iy, base_z + 3.85, 0.44, 0.44, 7.70, skip_face="-Z")
+    make_mesh("interior_columns", ic_v, ic_f, mat_ref=metal_d)
+    # 2 pilhas simples de paletes e caixotes (visíveis no cutaway)
+    pv, pf = [], []
+    cv, cf = [], []
+    for px, py in ((-6.60, -9.80), (6.40, 5.40)):
+        _append_box(pv, pf, px, py, base_z + 0.12, 2.80, 2.40, 0.16, skip_face="-Z")
+        _append_box(cv, cf, px - 0.65, py - 0.45, base_z + 0.72, 1.15, 1.10, 1.04, skip_face="-Z")
+        _append_box(cv, cf, px + 0.65, py - 0.40, base_z + 0.68, 1.10, 1.05, 0.96, skip_face="-Z")
+        _append_box(cv, cf, px - 0.15, py + 0.55, base_z + 0.70, 1.25, 0.95, 1.00, skip_face="-Z")
+        _append_box(cv, cf, px - 0.20, py - 0.35, base_z + 1.66, 1.05, 1.00, 0.88, skip_face="-Z")
+    make_mesh("interior_pallets", pv, pf, mat_ref=wood_d)
+    make_mesh("interior_crates", cv, cf, mat_ref=wood)
+
+    # Paredes principais (vão central do portão x=0, frente +Y)
+    wall_front("wall_front", W, 0.40, H, base_z, wall, hd - 0.20, 6.00, 5.50, 0.0)
+    box("wall_back", (W, 0.40, H), (0, -(hd - 0.20), base_z + H * 0.5), wall)
+    box("wall_l", (0.40, D - 0.80, H), (-(hw - 0.20), 0, base_z + H * 0.5), wall)
+    box("wall_r", (0.40, D - 0.80, H), (hw - 0.20, 0, base_z + H * 0.5), wall)
+
+    # Base em betão escuro (embasamento industrial) + nervuras horizontais
+    dv, df = [], []
+    dado_h = 2.10
+    _append_box(dv, df, 0.0, -(hd + 0.04), base_z + dado_h * 0.5, W + 0.16, 0.10, dado_h, skip_face="+Y")
+    for sx in (-1.0, 1.0):
+        _append_box(dv, df, sx * 6.50, hd + 0.04, base_z + dado_h * 0.5, 7.00, 0.10, dado_h, skip_face="-Y")
+        _append_box(dv, df, sx * (hw + 0.04), 0.0, base_z + dado_h * 0.5, 0.10, D + 0.16, dado_h,
+                    skip_face="-X" if sx > 0 else "+X")
+    make_mesh("industrial_base", dv, df, mat_ref=conc_d)
+
+    # Pilares metálicos exteriores (contrafuertes / vigas I) rítmicos ao longo das paredes + nervuras
+    bv, bf = [], []
+    for py in (-12.5, -6.25, 0.0, 6.25, 12.5):
+        for sx in (-1.0, 1.0):
+            _append_box(bv, bf, sx * (hw + 0.16), py, base_z + H * 0.5,
+                        0.32, 0.30, H, skip_face=("-X" if sx > 0 else "+X", "-Z"))
+    for px in (-9.85, -3.55, 3.55, 9.85):
+        _append_box(bv, bf, px, hd + 0.12, base_z + H * 0.5, 0.28, 0.26, H, skip_face=("-Y", "-Z"))
+        _append_box(bv, bf, px, -(hd + 0.12), base_z + H * 0.5, 0.28, 0.26, H, skip_face=("+Y", "-Z"))
+    # Faixas/nervuras metálicas horizontais
+    for rz in (base_z + 4.45, top_z - 0.18):
+        for sx in (-1.0, 1.0):
+            _append_box(bv, bf, sx * (hw + 0.06), 0.0, rz, 0.12, D + 0.12, 0.18,
+                        skip_face=("-X" if sx > 0 else "+X", "-Z"))
+    make_mesh("exterior_buttresses", bv, bf, mat_ref=metal)
+
+    # Cais de carga em betão + degraus laterais + faixas de segurança + para-choques
+    dock_h = 0.68
+    box("loading_dock", (9.60, 2.20, dock_h), (0.0, hd + 1.10, dock_h * 0.5), conc_d)
+    box("dock_safety_stripe", (9.66, 0.14, 0.16), (0.0, hd + 2.18, dock_h - 0.08), yellow)
+    for bx in (-2.40, 2.40):
+        box(f"dock_bumper_{bx:.1f}", (0.48, 0.18, 0.42), (bx, hd + 2.26, dock_h - 0.22), black)
+    # Degraus laterais no lado direito do cais
+    for i in range(3):
+        sh = dock_h * (3 - i) / 3.0
+        box(f"dock_step_{i}", (0.42, 1.35, sh), (5.01 + i * 0.42, hd + 1.45, sh * 0.5), wall)
+
+    # Grande portão de enrolar nervurado (x=0) + caixa superior + luzes de cais
+    box("roller_frame_l", (0.22, 0.24, 5.55), (-3.05, hd + 0.06, base_z + 2.775), metal)
+    box("roller_frame_r", (0.22, 0.24, 5.55), (3.05, hd + 0.06, base_z + 2.775), metal)
+    box("roller_door", (5.92, 0.14, 5.42), (0.0, hd - 0.02, base_z + 2.71), metal_d)
+    rr_v, rr_f = [], []
+    for rz in (0.95, 1.65, 2.35, 3.05, 3.75, 4.45, 5.15):
+        _append_box(rr_v, rr_f, 0.0, hd + 0.075, base_z + rz, 5.86, 0.07, 0.12, skip_face="-Y")
+    make_mesh("roller_ribs", rr_v, rr_f, mat_ref=metal)
+    box("roller_box", (6.45, 0.44, 0.54), (0.0, hd + 0.18, base_z + 5.78), metal)
+    for lx in (-2.25, 2.25):
+        box(f"dock_lamp_arm_{lx:.2f}", (0.14, 0.34, 0.12), (lx, hd + 0.24, base_z + 6.45), metal_d)
+        box(f"dock_lamp_glow_{lx:.2f}", (0.36, 0.22, 0.12), (lx, hd + 0.38, base_z + 6.38), amber)
+
+    # Porta secundária metálica com pala (+Y direita) + porta traseira industrial
+    box("side_door_frame", (1.32, 0.14, 2.26), (7.10, hd + 0.03, base_z + 1.13), metal)
+    box("side_door_leaf", (1.14, 0.10, 2.16), (7.10, hd + 0.01, base_z + 1.08), metal_d)
+    rbox("side_door_canopy", (1.76, 0.72, 0.09), (7.10, hd + 0.36, base_z + 2.46),
+         metal, rot=(-math.radians(14.0), 0.0, 0.0))
+    box("back_cargo_door", (4.20, 0.14, 4.20), (0.0, -(hd + 0.02), base_z + 2.10), metal_d)
+    box("back_cargo_box", (4.50, 0.32, 0.40), (0.0, -(hd + 0.12), base_z + 4.40), metal)
+
+    # Janelas industriais altas com divisórias ao longo das laterais e fachadas
+    wg_v, wg_f = [], []
+    wf_v, wf_f = [], []
+
+    def add_ind_win(x, y, z, w, h, along, side):
+        back_f = ("-Y" if side > 0 else "+Y") if along == "X" else ("-X" if side > 0 else "+X")
+        if along == "X":
+            _append_quad(wf_v, wf_f, x, y + side * 0.018, z, w + 0.16, h + 0.16, "X", side)
+            _append_quad(wg_v, wg_f, x, y + side * 0.026, z, w, h, "X", side)
+            _append_box(wf_v, wf_f, x, y + side * 0.055, z - h * 0.5 - 0.05,
+                        w + 0.20, 0.11, 0.10, skip_face=(back_f, "-Z"))
+            for off in (-w * 0.22, w * 0.22):
+                _append_quad(wf_v, wf_f, x + off, y + side * 0.036, z, 0.06, h, "X", side)
+        else:
+            _append_quad(wf_v, wf_f, x + side * 0.018, y, z, w + 0.16, h + 0.16, "Y", side)
+            _append_quad(wg_v, wg_f, x + side * 0.026, y, z, w, h, "Y", side)
+            _append_box(wf_v, wf_f, x + side * 0.055, y, z - h * 0.5 - 0.05,
+                        0.11, w + 0.20, 0.10, skip_face=(back_f, "-Z"))
+            for off in (-w * 0.22, w * 0.22):
+                _append_quad(wf_v, wf_f, x + side * 0.036, y + off, z, 0.06, h, "Y", side)
+
+    for py in (-9.35, -3.12, 3.12, 9.35):
+        add_ind_win(-hw, py, base_z + 6.35, 4.10, 1.12, "Y", -1.0)
+        add_ind_win(hw, py, base_z + 6.35, 4.10, 1.12, "Y", +1.0)
+    for px in (-6.70, 6.70):
+        add_ind_win(px, hd, base_z + 6.35, 3.20, 1.12, "X", +1.0)
+        add_ind_win(px, -hd, base_z + 6.35, 3.20, 1.12, "X", -1.0)
+    make_mesh("ind_windows_glass", wg_v, wg_f, mat_ref=glass)
+    make_mesh("ind_windows_frame", wf_v, wf_f, mat_ref=metal_d)
+
+    # TELHADO DE DUAS ÁGUAS + LANTERNIM/CLARABOIA ELEVADA + VENTILADORES ROTATIVOS (tudo roof*)
+    _, z_ridge_out = gable_roof(
+        "roof_factory_warehouse", W, D, top_z, peak_h=3.35,
+        overhang_x=0.55, overhang_y=0.52, thick=0.22,
+        roof_m=roof, gable_m=wall, trim_m=metal_d,
+    )
+    # Lanternim / claraboia elevada ao longo da cumeeira (roof_factory_monitor*)
+    mon_w, mon_d, mon_h = 3.50, 21.60, 1.24
+    mon_z0 = z_ridge_out - 0.56
+    box("roof_factory_monitor_f", (mon_w, 0.22, mon_h), (0.0, mon_d * 0.5, mon_z0 + mon_h * 0.5), metal)
+    box("roof_factory_monitor_b", (mon_w, 0.22, mon_h), (0.0, -mon_d * 0.5, mon_z0 + mon_h * 0.5), metal)
+    box("roof_factory_monitor_body", (mon_w - 0.12, mon_d - 0.12, mon_h * 0.92),
+        (0.0, 0.0, mon_z0 + mon_h * 0.46), glass_lit)
+    # Divisórias verticais ao longo das janelas do lanternim
+    mv, mf = [], []
+    for my in (-7.2, -2.4, 2.4, 7.2):
+        for sx in (-1.0, 1.0):
+            _append_box(mv, mf, sx * (mon_w * 0.5 - 0.02), my, mon_z0 + mon_h * 0.5,
+                        0.12, 0.14, mon_h, skip_face=("-X" if sx > 0 else "+X", "-Z"))
+    make_mesh("roof_factory_monitor_ribs", mv, mf, mat_ref=metal_d)
+    gable_roof(
+        "roof_factory_monitor_cap", mon_w + 0.10, mon_d + 0.20, mon_z0 + mon_h - 0.04,
+        peak_h=0.58, overhang_x=0.28, overhang_y=0.24, thick=0.12,
+        roof_m=roof, gable_m=metal, trim_m=metal_d,
+    )
+    # 4 ventiladores rotativos no telhado (rooftop_vent_*)
+    for vy in (-8.5, -2.8, 2.8, 8.5):
+        vx = 5.40 if vy > 0 else -5.40
+        vz = top_z + 3.35 * (1.0 - abs(vx) / hw) + 0.28
+        cyl(f"rooftop_vent_base_{vy:.1f}", 0.36, 0.52, (vx, vy, vz + 0.22), metal, verts=6)
+        cone(f"rooftop_vent_turb_{vy:.1f}", 0.52, 0.38, 0.34, (vx, vy, vz + 0.62), metal_d, verts=6)
+        cone(f"rooftop_vent_cap_{vy:.1f}", 0.54, 0.08, 0.20, (vx, vy, vz + 0.88), metal, verts=6)
+
+    # DUAS CHAMINÉS METÁLICAS ENFERRUJADAS ALTAS com anéis de reforço e condutas (-X)
+    for idx, cy in enumerate((4.20, 9.80)):
+        cx = -11.45
+        box(f"chimney_base_{idx}", (1.56, 1.56, 0.90), (cx, cy, 0.45), conc_d)
+        cyl(f"chimney_shaft_{idx}", 0.64, 11.90, (cx, cy, 0.90 + 5.95), rust, verts=8)
+        for bz in (3.20, 6.80, 10.40):
+            ring_band(f"chimney_ring_{idx}_{bz:.0f}", 0.71, 0.22, (cx, cy, bz), rust_d, verts=8)
+        cone(f"chimney_cap_{idx}", 0.84, 0.16, 0.38, (cx, cy, 13.15), metal_d, verts=8)
+        # Conduta horizontal de ligação à parede da fábrica
+        box(f"chimney_flue_{idx}", (1.65, 0.66, 0.66), (-10.62, cy, 5.10), rust_d)
+
+    # DOIS TANQUES INDUSTRIAIS EXTERIORES ligados à parede por tubagens elevadas (+X)
+    for idx, ty in enumerate((-9.20, -5.60)):
+        tx = 11.85
+        box(f"tank_pad_{idx}", (2.70, 2.70, 0.34), (tx, ty, 0.17), conc_d)
+        cyl(f"tank_body_{idx}", 1.24, 3.25, (tx, ty, 0.34 + 1.625), metal, verts=8)
+        for rz in (1.15, 2.65):
+            ring_band(f"tank_ring_{idx}_{rz:.1f}", 1.29, 0.14, (tx, ty, rz), metal_d, verts=8)
+        cone(f"tank_dome_{idx}", 1.26, 0.32, 0.56, (tx, ty, 3.59 + 0.28), metal, verts=8)
+        # Tubagem elevada do topo do tanque até à parede +X
+        cyl(f"tank_riser_{idx}", 0.14, 0.95, (tx - 0.55, ty, 4.10), rust, verts=6)
+        box(f"tank_pipe_{idx}", (1.55, 0.28, 0.28), (10.68, ty, 4.52), rust)
+        box(f"tank_flange_{idx}", (0.14, 0.44, 0.44), (hw + 0.06, ty, 4.52), metal_d)
+    # Tubo de ligação entre os dois tanques
+    cyl("tank_bridge_pipe", 0.12, 3.60, (11.85, -7.40, 2.65), metal_d,
+        verts=6, rot=(math.pi * 0.5, 0.0, 0.0))
+
     export_glb("factory_warehouse")
 
 
@@ -652,35 +1644,144 @@ def mall_entrance():
     roof = mat("roof_gray", "roof_gray")
     glass = mat("glass", "glass", rough=0.2)
     glass_lit = mat("glass_lit", "glass_lit", rough=0.2)
-    metal = mat("metal_dark", "metal_dark")
+    metal = mat("metal_dark", "metal_dark", rough=0.45, metal=0.6)
+    metal_l = mat("metal", "metal", rough=0.45, metal=0.6)
+    chrome = mat("chrome", "chrome_worn", rough=0.3, metal=0.85)
     blue = mat("sign_blue", "sign_blue")
     accent = mat("accent", "yellow_faded")
-    W, D, H = 15, 10, 6.6
-    box("slab", (15.5, 10.5, 0.2), (0, 0, 0.1), conc)
-    wall_front("wall_front", W, 0.35, H, 0.2, wall, 4.825, 4.0, 3.2, 0.0)
-    box("wall_back", (W, 0.35, H), (0, -4.825, 0.2 + H / 2), wall)
-    box("wall_l", (0.35, 9.65, H), (-7.325, 0, 0.2 + H / 2), wall)
-    box("wall_r", (0.35, 9.65, H), (7.325, 0, 0.2 + H / 2), wall)
-    # fachada de vidro
-    for x in (-4.6, 4.6):
-        box(f"glass_{x}", (4.4, 0.14, 4.8), (x, 4.95, 2.7), glass)
-    for x in (-2.25, 2.25, -6.8, 6.8):
-        box(f"mullion_{x}", (0.18, 0.26, 6.2), (x, 4.95, 3.3), metal)
-    box("door_glass", (3.9, 0.16, 3.1), (0, 4.95, 1.75), glass_lit)
-    box("door_frame_top", (4.3, 0.3, 0.2), (0, 4.95, 3.3), metal)
-    box("upper_glass", (13.4, 0.14, 1.5), (0, 4.95, 5.65), glass_lit)
-    # pala de entrada
-    box("canopy", (10.0, 2.6, 0.25), (0, 6.2, 3.7), conc)
-    for x in (-4.6, 4.6):
-        box(f"canopy_pillar_{x}", (0.3, 0.3, 3.5), (x, 7.3, 1.9), metal)
-    # letreiro
-    box("sign_board", (9.0, 0.35, 1.25), (0, 5.15, 7.35), blue)
-    box("sign_stripe", (9.06, 0.1, 0.22), (0, 5.36, 7.35), accent)
-    # pilares interiores (visíveis no cutaway)
-    for x in (-4.0, 4.0):
-        for y in (-2.0, 2.0):
-            box(f"column_{x}_{y}", (0.6, 0.6, 6.4), (x, y, 3.4), conc)
-    flat_roof("roof_mall_entrance", 15.6, 10.6, 0.35, 0.2 + H, roof)
+    white = mat("white", "white_off")
+    wood_d = mat("wood_dark", "wood_dark")
+    red = mat("red", "red_cross")
+
+    W, D, H = 15.0, 10.0, 6.60
+    base_z = 0.22
+    top_z = base_z + H  # 6.82 m
+    hw, hd = W * 0.5, D * 0.5
+
+    # Laje + pavimento de átrio + 4 pilares estruturais + quiosque central (cutaway)
+    box("slab", (15.60, 10.60, base_z), (0, 0, base_z * 0.5), conc)
+    box("floor_mall", (W - 0.44, D - 0.44, 0.04), (0, 0, base_z + 0.02), white)
+    box("floor_walkway", (4.20, 7.20, 0.016), (0.0, 1.0, base_z + 0.048), conc)
+    cv, cf = [], []
+    cb_v, cb_f = [], []
+    for ix in (-4.10, 4.10):
+        for iy in (-2.05, 2.05):
+            _append_box(cb_v, cb_f, ix, iy, base_z + 0.24, 0.78, 0.78, 0.48, skip_face="-Z")
+            _append_box(cv, cf, ix, iy, base_z + 3.30, 0.58, 0.58, 6.12, skip_face="-Z")
+    make_mesh("interior_col_bases", cb_v, cb_f, mat_ref=wall)
+    make_mesh("interior_columns", cv, cf, mat_ref=conc)
+    # Quiosque / balcão central de informações (cutaway)
+    box("info_kiosk_base", (2.80, 1.60, 1.02), (0.0, -0.75, base_z + 0.51), wood_d)
+    box("info_kiosk_top", (2.96, 1.76, 0.10), (0.0, -0.75, base_z + 1.06), conc)
+    box("info_kiosk_panel", (2.20, 0.06, 0.56), (0.0, 0.07, base_z + 0.58), blue)
+    box("info_kiosk_screen", (0.85, 0.10, 0.46), (0.0, -0.75, base_z + 1.34), metal)
+
+    # Paredes principais (vão central x=0 de portas automáticas)
+    wall_front("wall_front", W, 0.36, H, base_z, wall, hd - 0.18, 4.08, 3.20, 0.0)
+    box("wall_back", (W, 0.36, H), (0, -(hd - 0.18), base_z + H * 0.5), wall)
+    box("wall_l", (0.36, D - 0.72, H), (-(hw - 0.18), 0, base_z + H * 0.5), wall)
+    box("wall_r", (0.36, D - 0.72, H), (hw - 0.18, 0, base_z + H * 0.5), wall)
+
+    # Grande parede-cortina em vidro com grelha estrutural de montantes metálicos
+    for tag, sx in (("l", -1.0), ("r", 1.0)):
+        wall_quad(f"curtain_lo_{tag}", sx * 3.85, hd + 0.025, base_z + 1.75, 3.45, 2.95, "X", +1.0, glass)
+        wall_quad(f"curtain_hi_{tag}", sx * 3.85, hd + 0.025, base_z + 4.88, 3.45, 2.65, "X", +1.0, glass_lit)
+    wall_quad("curtain_center_hi", 0.0, hd + 0.025, base_z + 4.88, 4.00, 2.65, "X", +1.0, glass_lit)
+
+    mv, mf = [], []
+    # Montantes verticais da parede-cortina
+    for mx in (-5.62, -3.85, -2.06, 2.06, 3.85, 5.62):
+        _append_box(mv, mf, mx, hd + 0.075, base_z + 3.28, 0.16, 0.16, 6.26, skip_face="-Y")
+    # Travessas horizontais da parede-cortina
+    for mz in (base_z + 0.16, base_z + 3.26, base_z + 4.85, base_z + 6.32):
+        _append_box(mv, mf, 0.0, hd + 0.07, mz, 11.40, 0.14, 0.15, skip_face="-Y")
+    make_mesh("curtain_grid", mv, mf, mat_ref=metal)
+
+    # Portas automáticas duplas centrais (x=0)
+    double_glass_door("auto_doors", 0.0, hd, base_z, 3.96, 3.12, +1.0,
+                      glass_lit, metal, chrome, kick_h=0.26, transom_h=0.46)
+
+    # Alas laterais em betão com frisos verticais e vitrines / painéis de anúncio
+    rv, rf = [], []
+    for sx in (-1.0, 1.0):
+        for dx in (0.0, 0.36, 0.72):
+            _append_box(rv, rf, sx * (hw - 0.16 - dx), hd + 0.06, base_z + H * 0.5,
+                        0.16, 0.14, H, skip_face="-Y")
+        # Vitrines de anúncio nas alas frontais
+        ax = sx * 6.56
+        box(f"ad_frame_{sx:.0f}", (1.36, 0.14, 2.15), (ax, hd + 0.08, base_z + 2.05), metal)
+        wall_quad(f"ad_poster_{sx:.0f}", ax, hd + 0.16, base_z + 2.05, 1.16, 1.92, "X", +1.0, white)
+        wall_quad(f"ad_banner_{sx:.0f}", ax, hd + 0.168, base_z + 2.65, 1.10, 0.42, "X", +1.0,
+                  red if sx < 0 else blue)
+        wall_quad(f"ad_accent_{sx:.0f}", ax, hd + 0.168, base_z + 1.50, 0.96, 0.34, "X", +1.0, accent)
+        # Janelas verticais nas fachadas laterais (-X e +X)
+        for sy_w in (-2.40, 2.40):
+            detailed_window(f"win_side_{sx:.0f}_{sy_w:.1f}", sx * hw, sy_w, base_z + 3.80,
+                            1.45, 3.60, "Y", sx, glass, metal, sill_m=conc, lintel_m=conc, muntins="v")
+    make_mesh("wing_ribs", rv, rf, mat_ref=conc)
+
+    # Entrada traseira de serviço + janelas superiores
+    box("back_doors", (3.20, 0.14, 2.60), (0.0, -(hd + 0.02), base_z + 1.30), metal)
+    for px in (-4.40, 4.40):
+        detailed_window(f"win_back_{px:.1f}", px, -hd, base_z + 4.55, 2.80, 1.55, "X", -1.0,
+                        glass, metal, sill_m=conc, lintel_m=conc, muntins="v")
+
+    # PALA CANTILEVERED MARCANTE com vigas/nervuras, luzes por baixo e 2 colunas robustas
+    box("entry_plaza", (10.40, 2.35, base_z), (0.0, hd + 1.175, base_z * 0.5), conc)
+    can_z = 3.75
+    box("canopy_deck", (10.60, 2.65, 0.32), (0.0, hd + 1.325, can_z), conc)
+    box("canopy_fascia", (10.72, 2.74, 0.12), (0.0, hd + 1.34, can_z + 0.12), blue)
+    box("canopy_trim", (10.76, 2.78, 0.06), (0.0, hd + 1.34, can_z - 0.14), metal)
+    # Vigas / nervuras sob a pala + painéis de luz
+    tv, tf = [], []
+    for tx in (-4.55, -2.25, 0.0, 2.25, 4.55):
+        _append_box(tv, tf, tx, hd + 1.32, can_z - 0.24, 0.16, 2.48, 0.18, skip_face="+Z")
+    _append_box(tv, tf, 0.0, hd + 2.22, can_z - 0.24, 9.60, 0.16, 0.16, skip_face="+Z")
+    make_mesh("canopy_trusses", tv, tf, mat_ref=metal)
+    for lx in (-3.35, -1.12, 1.12, 3.35):
+        box(f"canopy_light_{lx:.2f}", (1.55, 0.62, 0.05), (lx, hd + 1.35, can_z - 0.17), white)
+    # 2 colunas robustas com bases em betão
+    for sx in (-4.55, 4.55):
+        box(f"canopy_base_{sx:.2f}", (0.72, 0.72, 0.58), (sx, hd + 2.22, base_z + 0.29), conc)
+        box(f"canopy_col_{sx:.2f}", (0.36, 0.36, 2.86), (sx, hd + 2.22, base_z + 0.58 + 1.43), metal)
+        box(f"canopy_cap_{sx:.2f}", (0.56, 0.56, 0.14), (sx, hd + 2.22, can_z - 0.22), conc)
+
+    # TELHADO + CLARABOIA LONGITUDINAL + LETREIRO AZUL-E-AMARELO + HVAC (tudo roof*)
+    par_z, cop_top = parapet_roof(
+        "roof_mall_entrance", 15.56, 10.56, top_z, slab_t=0.34, par_h=0.56, par_t=0.28,
+        roof_m=roof, par_m=wall, cop_m=conc,
+    )
+    # Grande letreiro azul-e-amarelo no topo (roof_mall_sign*)
+    sy = hd + 0.08
+    sz = cop_top + 0.76
+    box("roof_mall_sign_frame", (9.44, 0.30, 1.42), (0.0, sy, sz), metal)
+    box("roof_mall_sign_board", (9.16, 0.36, 1.24), (0.0, sy, sz), blue)
+    wall_quad("roof_mall_sign_st1", 0.0, sy + 0.19, sz - 0.34, 8.80, 0.22, "X", +1.0, accent)
+    wall_quad("roof_mall_sign_st2", 0.0, sy + 0.19, sz + 0.18, 6.80, 0.28, "X", +1.0, white)
+    for sx in (-3.60, 0.0, 3.60):
+        rbox(f"roof_mall_sign_strut_{sx:.1f}", (0.10, 1.25, 0.10),
+             (sx, sy - 0.62, cop_top + 0.44), metal, rot=(math.radians(38.0), 0.0, 0.0))
+
+    # Claraboia longitudinal envidraçada no telhado (roof_mall_skylight*)
+    sk_w, sk_d, sk_h = 8.80, 3.20, 1.12
+    sk_y = 0.25
+    sk_z0 = par_z + 0.34
+    box("roof_mall_skylight_curb", (sk_w + 0.20, sk_d + 0.20, 0.34), (0.0, sk_y, par_z + 0.17), conc)
+    profile_x("roof_mall_skylight_glass",
+              [(sk_y - sk_d * 0.5, sk_z0), (sk_y + sk_d * 0.5, sk_z0), (sk_y, sk_z0 + sk_h)],
+              sk_w, x_center=0.0, mat_ref=glass_lit)
+    # Nervuras metálicas triangulares da claraboia + cumeeira
+    box("roof_mall_skylight_ridge", (sk_w + 0.18, 0.16, 0.12), (0.0, sk_y, sk_z0 + sk_h + 0.02), metal)
+    rib_pts = [(sk_y - sk_d * 0.5 - 0.04, sk_z0), (sk_y + sk_d * 0.5 + 0.04, sk_z0), (sk_y, sk_z0 + sk_h + 0.05)]
+    for i, sx in enumerate((-4.40, -2.20, 0.0, 2.20, 4.40)):
+        profile_x(f"roof_mall_skylight_rib_{i}", rib_pts, 0.14, x_center=sx, mat_ref=metal)
+
+    # 2 unidades HVAC atrás da claraboia (rooftop_hvac_*)
+    rooftop_hvac("rooftop_hvac_l", -4.45, -3.15, par_z, 1.90, 1.35, 0.85,
+                 metal_l, metal, duct_dir=(1.0, 0.0), duct_len=1.20)
+    rooftop_hvac("rooftop_hvac_r", 4.45, -3.15, par_z, 1.90, 1.35, 0.85,
+                 metal_l, metal, duct_dir=(-1.0, 0.0), duct_len=1.20)
+
     export_glb("mall_entrance")
 
 
