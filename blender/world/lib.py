@@ -51,6 +51,9 @@ C = {
     "black_matte":    "222426",
     "yellow_faded":   "a08a3f",
     "tarp":           "4f5850",
+    "amber":          "c47a28",
+    "chrome_worn":    "9fa4a8",
+    "interior_dark":  "17191b",
 }
 
 # ---------------------------------------------------------------------------
@@ -157,6 +160,117 @@ def wedge(name, size, loc, mat_ref=None, rot_z=0.0):
         o.rotation_euler[2] = rot_z
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     return o
+
+
+def make_mesh(name, verts, faces, mat_ref=None, loc=(0.0, 0.0, 0.0),
+              rot=(0.0, 0.0, 0.0), triangulate_ngons=False):
+    """Cria objeto de malha a partir de vértices/faces com normais consistentes e flat shading."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if triangulate_ngons:
+        ngons = [f for f in bm.faces if len(f.verts) > 4]
+        if ngons:
+            bmesh.ops.triangulate(bm, faces=ngons)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    o.rotation_euler = rot
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    if mat_ref:
+        o.data.materials.append(mat_ref)
+    return o
+
+
+def rbox(name, size, loc, mat_ref=None, rot=(0.0, 0.0, 0.0)):
+    """Caixa com rotação Euler XYZ arbitrária (size=(x,y,z), loc=centro)."""
+    hx, hy, hz = size[0] / 2.0, size[1] / 2.0, size[2] / 2.0
+    verts = [
+        (-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz),
+        (-hx, -hy,  hz), (hx, -hy,  hz), (hx, hy,  hz), (-hx, hy,  hz),
+    ]
+    faces = [
+        (0, 3, 2, 1), (4, 5, 6, 7),
+        (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
+    ]
+    return make_mesh(name, verts, faces, mat_ref=mat_ref, loc=loc, rot=rot)
+
+
+def tbox(name, bottom_size, top_size, height, loc, mat_ref=None,
+         top_offset=(0.0, 0.0), rot=(0.0, 0.0, 0.0)):
+    """Tronco de pirâmide retangular. loc = centro da base; top_offset = (dx, dy) do topo."""
+    bx, by = bottom_size[0] / 2.0, bottom_size[1] / 2.0
+    tx, ty = top_size[0] / 2.0, top_size[1] / 2.0
+    ox, oy = top_offset
+    verts = [
+        (-bx, -by, 0.0), (bx, -by, 0.0), (bx, by, 0.0), (-bx, by, 0.0),
+        (-tx + ox, -ty + oy, height), (tx + ox, -ty + oy, height),
+        (tx + ox, ty + oy, height), (-tx + ox, ty + oy, height),
+    ]
+    faces = [
+        (0, 3, 2, 1), (4, 5, 6, 7),
+        (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
+    ]
+    return make_mesh(name, verts, faces, mat_ref=mat_ref, loc=loc, rot=rot)
+
+
+def profile_x(name, points_yz, width_x, x_center=0.0, mat_ref=None,
+              rot=(0.0, 0.0, 0.0)):
+    """Extrude um polígono 2D (Y, Z) ao longo de X em torno de x_center."""
+    n = len(points_yz)
+    hx = width_x / 2.0
+    if any(rot):
+        cy = sum(p[0] for p in points_yz) / n
+        cz = sum(p[1] for p in points_yz) / n
+        loc = (x_center, cy, cz)
+        pts = [(y - cy, z - cz) for y, z in points_yz]
+    else:
+        loc = (x_center, 0.0, 0.0)
+        pts = points_yz
+    verts = [(-hx, y, z) for y, z in pts] + [(hx, y, z) for y, z in pts]
+    faces = [
+        tuple(range(n - 1, -1, -1)),
+        tuple(range(n, 2 * n)),
+    ]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, n + j, n + i))
+    return make_mesh(name, verts, faces, mat_ref=mat_ref, loc=loc, rot=rot,
+                     triangulate_ngons=True)
+
+
+def profile_y(name, points_xz, length_y, y_center=0.0, mat_ref=None,
+              rot=(0.0, 0.0, 0.0)):
+    """Extrude um polígono 2D (X, Z) ao longo de Y em torno de y_center."""
+    n = len(points_xz)
+    hy = length_y / 2.0
+    if any(rot):
+        cx = sum(p[0] for p in points_xz) / n
+        cz = sum(p[1] for p in points_xz) / n
+        loc = (cx, y_center, cz)
+        pts = [(x - cx, z - cz) for x, z in points_xz]
+    else:
+        loc = (0.0, y_center, 0.0)
+        pts = points_xz
+    verts = [(x, -hy, z) for x, z in pts] + [(x, hy, z) for x, z in pts]
+    faces = [
+        tuple(range(n - 1, -1, -1)),
+        tuple(range(n, 2 * n)),
+    ]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, n + j, n + i))
+    return make_mesh(name, verts, faces, mat_ref=mat_ref, loc=loc, rot=rot,
+                     triangulate_ngons=True)
 
 # ---------------------------------------------------------------------------
 # Peças de edifício
