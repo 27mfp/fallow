@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zona Morta — Galeria de modelos</title>
+<style>
+  :root {
+    --bg: #14181b;
+    --panel: #1d2328;
+    --line: #2c343b;
+    --text: #d8d4cb;
+    --muted: #8f9aa3;
+    --accent: #b7c46a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  header { padding: 22px 28px 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px 28px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 2px; color: var(--accent); }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  #filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 28px; }
+  #filters button { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; border-radius: 4px; }
+  #filters button.active { border-color: var(--accent); color: var(--accent); }
+  #search { margin-left: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 6px 10px; font: inherit; font-size: 12px; border-radius: 4px; width: 200px; }
+  main#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; padding: 6px 28px 40px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; cursor: pointer; transition: border-color .12s; }
+  .card:hover { border-color: var(--accent); }
+  .card canvas { width: 100%; aspect-ratio: 1; display: block; image-rendering: pixelated; }
+  .card .name { margin-top: 6px; font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .meta { font-size: 10px; color: var(--muted); }
+  #viewer { position: fixed; inset: 0; background: rgba(10, 12, 14, .88); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #viewer.open { display: flex; }
+  #viewer .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; width: min(760px, 92vw); display: grid; grid-template-columns: 1fr; gap: 12px; }
+  #viewer canvas { width: 100%; aspect-ratio: 4/3; background: #101416; border-radius: 6px; }
+  #viewer .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+  #viewer .bar strong { color: var(--accent); font-size: 15px; }
+  #viewer .bar .spacer { flex: 1; }
+  #viewer button { background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; border-radius: 4px; }
+  #viewer button.active { border-color: var(--accent); color: var(--accent); }
+  #viewer .info { font-size: 12px; color: var(--muted); }
+  #loading { padding: 40px 28px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ZONA MORTA</h1>
+  <p>Galeria de modelos 3D · <span id="count">a carregar…</span></p>
+</header>
+<div id="filters">
+  <button data-cat="all" class="active">Todos</button>
+  <button data-cat="edificios">Edifícios</button>
+  <button data-cat="veiculos">Veículos</button>
+  <button data-cat="props">Props</button>
+  <button data-cat="personagens">Personagens</button>
+  <button data-cat="armas">Armas</button>
+  <button data-cat="itens">Itens</button>
+  <input id="search" type="search" placeholder="pesquisar…" autocomplete="off">
+</div>
+<div id="loading">A carregar modelos…</div>
+<main id="grid"></main>
+
+<div id="viewer">
+  <div class="box">
+    <canvas id="viewer-canvas" width="760" height="570"></canvas>
+    <div class="bar">
+      <strong id="viewer-name"></strong>
+      <span id="viewer-cat"></span>
+      <span class="spacer"></span>
+      <span id="viewer-anims"></span>
+      <button id="viewer-close">Fechar</button>
+    </div>
+    <div class="info" id="viewer-info"></div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "../node_modules/three/build/three.module.js",
+    "three/addons/": "../node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="./gallery.js"></script>
+</body>
+</html>

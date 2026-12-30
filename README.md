@@ -22,5 +22,32 @@ npm run dev
 npm run build
 ```
 
+## Galeria de modelos
+
+`gallery/` mostra todos os 67 modelos (miniaturas, filtros, pesquisa e
+visualizador com rotação e animações). Precisa de um servidor HTTP na raiz de
+`zona-morta/`:
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
+# http://127.0.0.1:8765/gallery/
+```
+
+## Verificação frame a frame
+
+```sh
+node scripts/capture.mjs layout   # valida sobreposições e tira mapa top-down
+node scripts/capture.mjs walk     # frames do ciclo de marcha
+node scripts/capture.mjs chase    # perseguição/ataque de zombies
+```
+
+## Coordenação (T3 Code)
+
+A sessão de coordenação vive no T3 Code (projeto `game`, thread
+`mcp:fd9578b8-5167-47a4-b3d4-22931c3cbe3e`): o **Gemini 4 Neon** coordena e
+decide a próxima tarefa; o **Nexus Auto** implementa via
+`opencode run --model nexus-fireworks/auto --auto "..."` e devolve imagens
+(`gallery/renders/`) + resumo.
+
 Os modelos Blender ficam em `assets/models/` (`.glb`), gerados por scripts headless
 (`blender --background --python`); os scripts vivem em `blender/`.
