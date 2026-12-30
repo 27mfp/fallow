@@ -1,0 +1,93 @@
+// Captura frame a frame para validar animações, movimentação e layout.
+// Uso: node scripts/capture.mjs [layout|walk|chase|all] [outDir]
+// Usa o Playwright instalado com o playwright-cli do sistema.
+import { createRequire } from 'node:module';
+import { mkdirSync, readdirSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const require = createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/');
+const { chromium } = require('playwright');
+
+const mode = process.argv[2] || 'all';
+const outDir = process.argv[3] || '/tmp/opencode/zm-frames';
+mkdirSync(outDir, { recursive: true });
+
+function findChromium() {
+  const base = join(homedir(), '.cache/ms-playwright');
+  if (!existsSync(base)) return undefined;
+  const dirs = readdirSync(base).filter(d => d.startsWith('chromium_headless_shell-')).sort().reverse();
+  for (const d of dirs) {
+    const p = join(base, d, 'chrome-headless-shell-linux64', 'chrome-headless-shell');
+    if (existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+const url = 'file://' + resolve(process.cwd(), 'dist/index.html') + '#debug&pause=1';
+
+async function openPage(browser, hash = '') {
+  const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
+  const logs = [];
+  page.on('console', m => logs.push(`${m.type()}: ${m.text()}`));
+  page.on('pageerror', e => logs.push(`PAGEERROR: ${e.message}`));
+  await page.goto(url + hash);
+  await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
+  return { page, logs };
+}
+
+async function layout(browser) {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 1000 } });
+  const logs = [];
+  page.on('console', m => logs.push(`${m.type()}: ${m.text()}`));
+  page.on('pageerror', e => logs.push(`PAGEERROR: ${e.message}`));
+  await page.goto(url + '&top=1&x=0&z=0&zoom=32.5');
+  await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
+  const issues = await page.evaluate(() => window.__zm.layout);
+  console.log('LAYOUT ISSUES:', issues.length ? issues : 'nenhum');
+  if (process.env.DUMP_FOOTPRINTS) {
+    const fp = await page.evaluate(() => window.__zm.footprints);
+    for (const f of fp) console.log(`${f.kind} ${f.label} @(${f.x},${f.z}) ${(f.halfW * 2).toFixed(1)}x${(f.halfD * 2).toFixed(1)} ry=${f.ry.toFixed(2)}`);
+  }
+  await page.evaluate(() => window.__zm.step(1 / 60, 2));
+  await page.screenshot({ path: join(outDir, 'map-top.png') });
+  console.log(logs.filter(l => !l.includes('Layout:')).join('\n'));
+  await page.close();
+}
+
+async function walk(browser) {
+  const { page, logs } = await openPage(browser, '&x=-6&z=3&zoom=6');
+  await page.evaluate(() => window.__zm.setInput(['w']));
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate(() => window.__zm.step(1 / 12, 1));
+    await page.screenshot({ path: join(outDir, `walk-${String(i).padStart(2, '0')}.png`) });
+  }
+  const pos = await page.evaluate(() => ({ ...window.__zm.pos }));
+  console.log('WALK end pos:', pos);
+  console.log(logs.join('\n'));
+  await page.close();
+}
+
+async function chase(browser) {
+  // Jogador perto do zombie_a (-7,-6) para disparar a perseguição
+  const { page, logs } = await openPage(browser, '&x=-7&z=-2&zoom=7');
+  for (let i = 0; i < 12; i++) {
+    await page.evaluate(() => window.__zm.step(1 / 12, 1));
+    const ents = await page.evaluate(() => window.__zm.entities());
+    if (i % 2 === 0 || i === 11) {
+      console.log(`t=${((i + 1) / 12).toFixed(2)}s`, JSON.stringify(ents.filter(e => e.kind.startsWith('zombie')).slice(0, 2)));
+      await page.screenshot({ path: join(outDir, `chase-${String(i).padStart(2, '0')}.png`) });
+    }
+  }
+  console.log(logs.join('\n'));
+  await page.close();
+}
+
+const browser = await chromium.launch({ executablePath: findChromium() });
+try {
+  if (mode === 'layout' || mode === 'all') await layout(browser);
+  if (mode === 'walk' || mode === 'all') await walk(browser);
+  if (mode === 'chase' || mode === 'all') await chase(browser);
+} finally {
+  await browser.close();
+}

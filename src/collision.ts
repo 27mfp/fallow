@@ -1,0 +1,37 @@
+// Colisão 2D no plano do chão: retângulos orientados (edifícios, veículos, props).
+
+export interface RectCollider {
+  x: number;
+  z: number;
+  halfW: number;
+  halfD: number;
+  ry: number;
+  label: string;
+}
+
+export function collides(x: number, z: number, radius: number, rects: RectCollider[]): boolean {
+  for (const r of rects) {
+    const dx = x - r.x, dz = z - r.z;
+    const cos = Math.cos(r.ry), sin = Math.sin(r.ry);
+    // Mundo → local do retângulo (inverso da rotação em Y).
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    if (Math.abs(lx) < r.halfW + radius && Math.abs(lz) < r.halfD + radius) return true;
+  }
+  return false;
+}
+
+// Move com deslize em cada eixo (permite raspar em paredes/cantos).
+export function moveWithCollision(
+  pos: { x: number; z: number },
+  dx: number,
+  dz: number,
+  radius: number,
+  rects: RectCollider[],
+  limit: number,
+): void {
+  const nx = Math.max(-limit, Math.min(limit, pos.x + dx));
+  if (!collides(nx, pos.z, radius, rects)) pos.x = nx;
+  const nz = Math.max(-limit, Math.min(limit, pos.z + dz));
+  if (!collides(pos.x, nz, radius, rects)) pos.z = nz;
+}

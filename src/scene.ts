@@ -27,6 +27,7 @@ export const cam = {
   smoothX: 0,
   smoothZ: 0,
   initialized: false,
+  topDown: false, // só para verificação de mapa (#debug&top=1)
 };
 
 const CAM_DIST = 80;
@@ -105,6 +106,11 @@ export function updateCamera(px: number, pz: number, dt: number) {
   cam.smoothX += (px - cam.smoothX) * k;
   cam.smoothZ += (pz - cam.smoothZ) * k;
 
+  if (cam.topDown) {
+    camera.position.set(cam.smoothX, CAM_DIST, cam.smoothZ + 0.01);
+    camera.lookAt(cam.smoothX, 0, cam.smoothZ);
+    return;
+  }
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   camera.position.set(
     cam.smoothX + CAM_DIST * cp * Math.sin(cam.yaw),
