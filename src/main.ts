@@ -1,6 +1,6 @@
 import './style.css';
 import { initRenderer, render, updateCamera, setZoom, cam, screenRay } from './scene';
-import { buildWorld, createPlayer, WORLD_HALF } from './world';
+import { buildWorld, WORLD_HALF } from './world';
 
 type Vec2 = { x: number; z: number };
 
@@ -18,7 +18,6 @@ declare global {
 }
 
 initRenderer(document.getElementById('stage')!);
-const player = createPlayer();
 
 // Estado do jogador de teste: movimento contínuo WASD relativo ao ecrã.
 const pos: Vec2 = { x: 2, z: 6 };
@@ -66,6 +65,7 @@ let lastFrame = performance.now();
 
 async function start() {
   const world = await buildWorld();
+  const player = world.player;
 
   function frame(now: number) {
     requestAnimationFrame(frame);

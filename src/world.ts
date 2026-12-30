@@ -33,6 +33,7 @@ interface Building {
 }
 
 export interface World {
+  player: THREE.Group;
   updateCutaway: (px: number, pz: number) => void;
 }
 
@@ -50,6 +51,8 @@ const MODELS_USED = [
   'dead_tree_a', 'dead_tree_b', 'lamp_post', 'fence_segment', 'barrel', 'crate', 'dumpster',
   'bench', 'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio',
   'safe', 'chest', 'loot_bag', 'street_sign',
+  // Personagens
+  'survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
 ];
 
 export async function buildWorld(): Promise<World> {
@@ -159,7 +162,20 @@ export async function buildWorld(): Promise<World> {
   ];
   trees.forEach(([x, z], i) => place(i % 2 ? 'dead_tree_a' : 'dead_tree_b', x, z, (x * 1.7 + z * 0.9) % (Math.PI * 2)));
 
+  // NPCs de teste (estáticos; IA e combate ficam para a fase seguinte).
+  place('zombie_a', -7, -6, faceTo(-7, -6, 0, 0));
+  place('zombie_b', 7.5, -7, faceTo(7.5, -7, 0, 0));
+  place('zombie_c', -18, -13, faceTo(-18, -13, 0, 0));
+  place('zombie_a', 17, 6, faceTo(17, 6, 0, 0));
+  place('raider', 19, 14.5, faceTo(19, 14.5, 0, 0));
+  place('trader', 10.5, 9.5, faceTo(10.5, 9.5, 0, 0));
+
+  // Jogador: survivor.glb (em glTF olha para +Z).
+  const player = cloneModel(getModel(models, 'survivor'));
+  scene.add(player);
+
   return {
+    player,
     updateCutaway(px: number, pz: number) {
       for (const b of buildings) {
         const dx = px - b.x, dz = pz - b.z;
@@ -179,17 +195,4 @@ function getModel(models: Models, name: string): THREE.Group {
   const m = models.get(name);
   if (!m) throw new Error(`Modelo não carregado: ${name}`);
   return m;
-}
-
-// Jogador placeholder (cápsula) — será substituído pelo survivor.glb.
-export function createPlayer() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.15, 8), new THREE.MeshLambertMaterial({ color: 0x3f5a6b }));
-  body.position.y = 0.78;
-  g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), new THREE.MeshLambertMaterial({ color: 0xc9a67f }));
-  head.position.y = 1.62;
-  g.add(head);
-  scene.add(g);
-  return g;
 }

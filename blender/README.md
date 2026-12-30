@@ -4,6 +4,10 @@ Modelos low-poly dos edifícios, veículos e props de mundo, gerados com Blender
 5.3 em modo headless. Os glb de personagens/itens são gerados por outros
 scripts (fora desta pasta).
 
+> **Personagens, armas e itens de loot**: ver a secção
+> [Personagens, armas e itens (`chars/`)](#personagens-armas-e-itens-chars)
+> no fim deste ficheiro.
+
 ## Regenerar tudo
 
 A partir da raiz do projeto (`zona-morta/`):
@@ -46,3 +50,49 @@ número de triângulos de cada asset. Regenerar é idempotente (sobrescreve).
 | Edifícios | Veículos | Props |
 |---|---|---|
 | house_a, house_b, shop_small, pharmacy, electronics_shop, gun_shop, hospital_block, factory_warehouse, mall_entrance, train_station, farm_barn, gas_station, hideout_shack | car_sedan, car_pickup, car_van, car_wreck, train_wagon | dead_tree_a, dead_tree_b, lamp_post, fence_segment, barrel, crate, dumpster, bench, generator, water_collector, gpu_rig, workbench, garden_plot, radio, safe, chest, loot_bag, street_sign |
+
+---
+
+# Personagens, armas e itens (`chars/`)
+
+Secção do agente de personagens. 31 assets: 8 personagens, 5 armas e
+18 itens de loot/inventário — todos < 700 tris, flat shading, cores por
+material (Principled BSDF, roughness alto), sem texturas externas.
+
+## Regenerar e validar
+
+```sh
+blender --background --python blender/chars/generate.py          # tudo
+blender --background --python blender/chars/generate.py -- boss pistol medkit  # alguns
+python3 blender/chars/validate.py                                # magic bytes, tamanho, tris
+blender --background --python blender/chars/preview.py -- zm_chars /tmp/opencode/zm_chars.png
+# outras filas: zm_weapons, zm_items1, zm_items2 (render Cycles CPU de contacto)
+```
+
+## Ficheiros
+
+- `chars/generate.py` — gerador único e reutilizável: biblioteca de primitivas
+  (`box`, `tbox`, `cyl`, `ring`), `Builder` (acumula geometria, um objeto/mesh
+  por asset), `humanoid()` parametrizável com pose (braços/pernas por
+  pontos de ombro→cotovelo→mão), materiais partilhados por nome e exportação.
+- `chars/validate.py` — valida cada `.glb`: bytes mágicos `glTF`, versão,
+  tamanho > 1 KB e contagem de triângulos (via JSON chunk).
+- `chars/preview.py` — folha de contactos opcional (não faz parte do pipeline).
+
+## Convenções (chars)
+
+- **Escala**: 1 unidade = 1 metro. Personagens ~1.75 m; `boss` ~2.2 m.
+- **Origem**: personagens e itens no centro da base, z = 0 no chão;
+  **armas** na zona do punho/centro de massa (para anexar à mão).
+- **Orientação**: personagens olham para **-Y** em Blender = **+Z** no `.glb`
+  (Three.js). **Armas**: cano ao longo de **-Y** em Blender = **+Z** no
+  `.glb` — apontam para +Z no motor; para as pousar, o z mínimo fica abaixo
+  de 0. Itens: base no chão.
+- **Estilo**: low-poly (< 1200 tris; máx. atual 696, raider), flat shading,
+  paleta sombria (cinzentos, castanhos, verde musgo, metal enferrujado).
+
+## Lista de assets (chars)
+
+| Personagens | Armas | Itens |
+|---|---|---|
+| survivor (jogador, sobretudo escuro), zombie_a/b/c (shambler, bruto corcundo, corredor), raider (saqueador com rifle), trader (mercador com mala), scavenger (capuz + cajado), boss (infectado gigante de bata com cutelo) | pistol, rifle (AK ~0.90 m), shotgun (bomba ~0.95 m), melee_axe, knife | medkit, bandage, ammo_box, backpack, food_can, water_bottle, book, key, gpu, laptop, crypto_coin, drug_plant, drug_pack, flashlight, battery, tire, fuel_can, scrap_parts |
