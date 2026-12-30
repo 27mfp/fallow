@@ -18,7 +18,6 @@ declare global {
 }
 
 initRenderer(document.getElementById('stage')!);
-buildWorld();
 const player = createPlayer();
 
 // Estado do jogador de teste: movimento contínuo WASD relativo ao ecrã.
@@ -65,25 +64,37 @@ const LIMIT = WORLD_HALF - 1;
 
 let lastFrame = performance.now();
 
-function frame(now: number) {
+async function start() {
+  const world = await buildWorld();
+
+  function frame(now: number) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    const input = moveInput();
+    pos.x = Math.max(-LIMIT, Math.min(LIMIT, pos.x + input.x * SPEED * dt));
+    pos.z = Math.max(-LIMIT, Math.min(LIMIT, pos.z + input.z * SPEED * dt));
+    player.position.set(pos.x, 0, pos.z);
+
+    // Orientação placeholder: vira-se para onde mira.
+    if (aim.x || aim.z) player.rotation.y = Math.atan2(aim.x, aim.z);
+
+    world.updateCutaway(pos.x, pos.z);
+    updateCamera(pos.x, pos.z, dt);
+    render();
+  }
+
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - lastFrame) / 1000);
-  lastFrame = now;
-
-  const input = moveInput();
-  pos.x = Math.max(-LIMIT, Math.min(LIMIT, pos.x + input.x * SPEED * dt));
-  pos.z = Math.max(-LIMIT, Math.min(LIMIT, pos.z + input.z * SPEED * dt));
-  player.position.set(pos.x, 0, pos.z);
-
-  // Orientação placeholder: vira-se para onde mira.
-  if (aim.x || aim.z) player.rotation.y = Math.atan2(aim.x, aim.z);
-
-  updateCamera(pos.x, pos.z, dt);
-  render();
 }
 
-requestAnimationFrame(frame);
+start();
 
-if (location.hash === '#debug') {
+if (location.hash.startsWith('#debug')) {
   window.__zm = { pos, aim, cam, setZoom };
+  // #debug&x=-13&z=-13&zoom=6 para abrir diretamente numa posição/zoom.
+  const params = new URLSearchParams(location.hash.slice('#debug'.length).replace(/^&/, ''));
+  if (params.has('x')) pos.x = Number(params.get('x'));
+  if (params.has('z')) pos.z = Number(params.get('z'));
+  if (params.has('zoom')) setZoom(Number(params.get('zoom')));
 }

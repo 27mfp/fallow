@@ -1,134 +1,187 @@
 import * as THREE from 'three';
 import { scene } from './scene';
+import { loadModels, cloneModel, Models } from './assets';
 
-// Mundo de teste para validar a câmara isométrica.
-// Blocos cinzentos de propósito: os modelos finais vêm do Blender.
+export const WORLD_HALF = 28;
 
+// Materiais procedurais só para chão/estrada (os edifícios e props vêm do Blender).
 const MAT = {
   grass: new THREE.MeshLambertMaterial({ color: 0x5d6b4a }),
   asphalt: new THREE.MeshLambertMaterial({ color: 0x3c3f43 }),
   roadLine: new THREE.MeshBasicMaterial({ color: 0xb8b09a }),
-  wall: new THREE.MeshLambertMaterial({ color: 0x8b8177 }),
-  wallAlt: new THREE.MeshLambertMaterial({ color: 0x7a7568 }),
-  roof: new THREE.MeshLambertMaterial({ color: 0x4a4038 }),
-  metal: new THREE.MeshLambertMaterial({ color: 0x5c636a }),
-  tire: new THREE.MeshLambertMaterial({ color: 0x1e2022 }),
   dirt: new THREE.MeshLambertMaterial({ color: 0x6b5a3f }),
-  deadTree: new THREE.MeshLambertMaterial({ color: 0x4d4238 }),
-  glass: new THREE.MeshLambertMaterial({ color: 0x2e3a42 }),
+  rail: new THREE.MeshLambertMaterial({ color: 0x4a4d50 }),
+  sleeper: new THREE.MeshLambertMaterial({ color: 0x3a3129 }),
 };
 
-function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, ry = 0) {
+function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
-  m.rotation.y = ry;
+  scene.add(m);
   return m;
 }
 
-// Telhados ficam marcados: quando se entra num edifício escondem-se (cutaway PZ).
-function markRoof(m: THREE.Mesh) {
-  m.userData.cutaway = true;
-  return m;
+interface Building {
+  group: THREE.Group;
+  roofs: THREE.Object3D[];
+  halfW: number;
+  halfD: number;
+  x: number;
+  z: number;
+  ry: number;
+  roofHidden: boolean;
 }
 
-export const WORLD_HALF = 28;
+export interface World {
+  updateCutaway: (px: number, pz: number) => void;
+}
 
-export function buildWorld() {
+// Os modelos têm a frente virada para -Z em glTF.
+function faceTo(x: number, z: number, tx: number, tz: number) {
+  return Math.atan2(-(tx - x), -(tz - z));
+}
+
+const MODELS_USED = [
+  // Edifícios
+  'house_a', 'house_b', 'shop_small', 'gas_station', 'train_station', 'hideout_shack', 'farm_barn',
+  // Veículos
+  'car_sedan', 'car_pickup', 'car_van', 'car_wreck', 'train_wagon',
+  // Props
+  'dead_tree_a', 'dead_tree_b', 'lamp_post', 'fence_segment', 'barrel', 'crate', 'dumpster',
+  'bench', 'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio',
+  'safe', 'chest', 'loot_bag', 'street_sign',
+];
+
+export async function buildWorld(): Promise<World> {
+  const models = await loadModels(MODELS_USED);
+
   // Chão 56×56
-  const ground = box(56, 0.2, 56, MAT.grass, 0, -0.1, 0);
-  scene.add(ground);
+  box(56, 0.2, 56, MAT.grass, 0, -0.1, 0);
 
-  // Estrada em cruz (asfalto) com linha central
-  scene.add(box(56, 0.22, 7, MAT.asphalt, 0, 0.02, 0));
-  scene.add(box(7, 0.22, 56, MAT.asphalt, 0, 0.021, 0));
+  // Estrada em cruz com linha central
+  box(56, 0.22, 7, MAT.asphalt, 0, 0.02, 0);
+  box(7, 0.22, 56, MAT.asphalt, 0, 0.021, 0);
   for (let i = -26; i <= 26; i += 4) {
     if (Math.abs(i) < 4) continue;
-    scene.add(box(2, 0.23, 0.35, MAT.roadLine, i, 0.03, 0));
-    scene.add(box(0.35, 0.23, 2, MAT.roadLine, 0, 0.03, i));
+    box(2, 0.23, 0.35, MAT.roadLine, i, 0.03, 0);
+    box(0.35, 0.23, 2, MAT.roadLine, 0, 0.03, i);
+  }
+  // Terreiro batido no cruzamento
+  box(14, 0.21, 14, MAT.dirt, 0, 0.005, 0);
+
+  // Linha férrea a norte (a cidade fica do outro lado da linha)
+  for (let i = -27; i <= 27; i += 1.2) {
+    box(0.25, 0.24, 2.6, MAT.sleeper, i, 0.025, 15.5);
+  }
+  box(56, 0.26, 0.14, MAT.rail, 0, 0.04, 15.5 - 0.7);
+  box(56, 0.26, 0.14, MAT.rail, 0, 0.04, 15.5 + 0.7);
+
+  const buildings: Building[] = [];
+
+  function placeBuilding(name: string, x: number, z: number, ry: number) {
+    const source = getModel(models, name);
+    const group = cloneModel(source);
+    group.position.set(x, 0, z);
+    group.rotation.y = ry;
+
+    // Pegada = caixa das paredes (sem telhados), para o cutaway.
+    const roofs: THREE.Object3D[] = [];
+    const box3 = new THREE.Box3();
+    group.traverse(o => {
+      if (o.name.startsWith('roof')) roofs.push(o);
+      else if ((o as THREE.Mesh).isMesh) box3.expandByObject(o);
+    });
+    const size = box3.getSize(new THREE.Vector3());
+    buildings.push({
+      group, roofs,
+      halfW: size.x / 2, halfD: size.z / 2,
+      x, z, ry, roofHidden: false,
+    });
+    scene.add(group);
   }
 
-  // Terreno batido à volta do cruzamento
-  scene.add(box(14, 0.21, 14, MAT.dirt, 0, 0.005, 0));
-
-  // Casa 1 — a sul-oeste, alinhada com o ecrã (rotação 45° menos 45° = 0:
-  // com yaw fixo a 45°, as casas viradas para a estrada ficam a 45° no mundo).
-  addHouse(-13, -13, 0, MAT.wall);
-  // Casa 2 — a norte, maior (futura loja T1)
-  addHouse(13, -13, Math.PI, MAT.wallAlt, 1.5);
-  // Posto de abastecimento placeholder a este
-  addHouse(14, 12, -Math.PI / 2, MAT.wall, 2);
-
-  // Carros abandonados na estrada
-  addCar(-6, 2.2, 0.4);
-  addCar(8, -2.2, Math.PI + 0.2);
-  addCar(2.5, 15, Math.PI / 2);
-
-  // Árvores mortas dispersas
-  const spots = [[-22, -6], [-20, -20], [22, -22], [-22, 20], [20, 22], [8, -22], [-8, 22], [24, 4], [-24, 2]];
-  for (const [x, z] of spots) addDeadTree(x, z);
-}
-
-function addHouse(x: number, z: number, ry: number, wallMat: THREE.Material, height = 1) {
-  const g = new THREE.Group();
-  const w = 6, d = 8, h = 2.6 * height;
-  g.add(box(w, h, d, wallMat, 0, h / 2, 0));
-  // Telhado a duas águas (prisma triangular extrudido ao longo do comprimento)
-  const rh = 1.6;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2 - 0.4, 0);
-  shape.lineTo(w / 2 + 0.4, 0);
-  shape.lineTo(0, rh);
-  shape.closePath();
-  const roofGeo = new THREE.ExtrudeGeometry(shape, { depth: d + 0.6, bevelEnabled: false });
-  roofGeo.translate(0, 0, -(d + 0.6) / 2);
-  const roof = new THREE.Mesh(roofGeo, MAT.roof);
-  roof.position.y = h;
-  markRoof(roof);
-  g.add(roof);
-  // Janelas e porta (vidro escuro)
-  g.add(box(0.1, 1.1, 1.4, MAT.glass, w / 2 + 0.02, 1.4, -1.6));
-  g.add(box(0.1, 1.1, 1.4, MAT.glass, w / 2 + 0.02, 1.4, 1.6));
-  g.add(box(1.2, 2.0, 0.12, MAT.glass, 0, 1.0, d / 2 + 0.02));
-  g.position.set(x, 0, z);
-  g.rotation.y = ry;
-  scene.add(g);
-}
-
-function addCar(x: number, z: number, ry: number) {
-  const g = new THREE.Group();
-  g.add(box(2.1, 0.55, 4.4, MAT.metal, 0, 0.55, 0));
-  g.add(box(1.9, 0.5, 2.2, MAT.glass, 0, 1.05, -0.2));
-  for (const [wx, wz] of [[-1.05, 1.5], [1.05, 1.5], [-1.05, -1.5], [1.05, -1.5]]) {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10), MAT.tire);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(wx, 0.32, wz);
-    g.add(wheel);
+  function place(name: string, x: number, z: number, ry = 0, scale = 1) {
+    const g = cloneModel(getModel(models, name));
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    g.scale.setScalar(scale);
+    scene.add(g);
+    return g;
   }
-  g.position.set(x, 0, z);
-  g.rotation.y = ry;
-  scene.add(g);
+
+  // Edifícios à volta do cruzamento
+  placeBuilding('house_a', -13, -13, faceTo(-13, -13, 0, 0));
+  placeBuilding('house_b', 13, -13, faceTo(13, -13, 0, 0));
+  placeBuilding('shop_small', 14, 12, faceTo(14, 12, 0, 0));
+  placeBuilding('gas_station', -14, 12, faceTo(-14, 12, 0, 0));
+  placeBuilding('hideout_shack', -22, -8, faceTo(-22, -8, 0, 0));
+  placeBuilding('farm_barn', 21, 21, faceTo(21, 21, 0, 0));
+  placeBuilding('train_station', -9, 21.5, faceTo(-9, 21.5, 0, 0));
+
+  // Veículos
+  place('car_sedan', -8, 2.2, Math.PI / 2);
+  place('car_pickup', 8, -2.2, -Math.PI / 2);
+  place('car_van', 2.2, 11, Math.PI);
+  place('car_wreck', -2.2, -12, 0.35);
+  place('train_wagon', -9, 15.5, Math.PI / 2);
+
+  // Postes de luz ao longo das estradas
+  for (const [x, z] of [[-9, 4.4], [9, 4.4], [-9, -4.4], [9, -4.4], [4.4, -12], [-4.4, 12], [4.4, 12], [-4.4, -12]]) {
+    place('lamp_post', x, z, faceTo(x, z, 0, 0));
+  }
+
+  // Praça e rua
+  place('street_sign', 5.2, 5.2, Math.PI / 4);
+  place('bench', -6.5, 5.5, faceTo(-6.5, 5.5, 0, 0));
+  place('dumpster', 18.5, 8, 0.2);
+  place('barrel', -9.5, 16.2, 0.4);
+  place('crate', -10.2, 14.6, 0.1);
+  place('crate', 19.2, 16.4, -0.3, 0.8);
+
+  // Vedação a nascente
+  for (let i = 0; i < 6; i++) place('fence_segment', 10 + i * 2, 24, Math.PI / 2);
+
+  // Quintal do hideout (a oeste, junto ao abrigo)
+  place('generator', -18.4, -9.2, 0.2);
+  place('water_collector', -18.4, -6.6, -0.1);
+  place('gpu_rig', -26.2, -9.4, Math.PI / 2);
+  place('workbench', -26.2, -6.8, Math.PI / 2);
+  place('garden_plot', -16.5, -12.2, 0);
+  place('radio', -24.8, -12, 0.4);
+  place('safe', -22.9, -12, 0);
+  place('chest', -21.1, -12, 0);
+  place('loot_bag', -19.4, -12, 0.8);
+
+  // Árvores mortas
+  const trees: Array<[number, number]> = [
+    [-22, -18], [-20, -24], [22, -22], [-22, 24], [20, 26], [8, -22],
+    [-8, 26], [24, 4], [-26, 2], [-6, -24], [26, -8], [12, -24],
+  ];
+  trees.forEach(([x, z], i) => place(i % 2 ? 'dead_tree_a' : 'dead_tree_b', x, z, (x * 1.7 + z * 0.9) % (Math.PI * 2)));
+
+  return {
+    updateCutaway(px: number, pz: number) {
+      for (const b of buildings) {
+        const dx = px - b.x, dz = pz - b.z;
+        const cos = Math.cos(b.ry), sin = Math.sin(b.ry);
+        const lx = dx * cos - dz * sin;
+        const lz = dx * sin + dz * cos;
+        const inside = Math.abs(lx) <= b.halfW + 0.25 && Math.abs(lz) <= b.halfD + 0.25;
+        if (inside === b.roofHidden) continue;
+        b.roofHidden = inside;
+        for (const r of b.roofs) r.visible = !inside;
+      }
+    },
+  };
 }
 
-function addDeadTree(x: number, z: number) {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 3.2, 6), MAT.deadTree);
-  trunk.position.y = 1.6;
-  g.add(trunk);
-  const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 1.6, 5), MAT.deadTree);
-  c1.position.set(0.35, 2.6, 0);
-  c1.rotation.z = -0.7;
-  g.add(c1);
-  const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 1.4, 5), MAT.deadTree);
-  c2.position.set(-0.3, 2.4, 0.15);
-  c2.rotation.z = 0.8;
-  g.add(c2);
-  g.position.set(x, 0, z);
-  // Rotação determinística (posição → ângulo): o cenário é sempre igual.
-  g.rotation.y = (x * 1.7 + z * 0.9) % (Math.PI * 2);
-  scene.add(g);
+function getModel(models: Models, name: string): THREE.Group {
+  const m = models.get(name);
+  if (!m) throw new Error(`Modelo não carregado: ${name}`);
+  return m;
 }
 
-// Jogador placeholder (cápsula) — será substituído pelo modelo do Blender.
+// Jogador placeholder (cápsula) — será substituído pelo survivor.glb.
 export function createPlayer() {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.15, 8), new THREE.MeshLambertMaterial({ color: 0x3f5a6b }));
