@@ -51,39 +51,83 @@ thumbRenderer.setSize(thumbSize, thumbSize);
 thumbRenderer.setPixelRatio(1);
 thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
 
+const WORLD_FRONT_NEG_Z = new Set(['edificios', 'veiculos', 'props']);
+const CACHE_BUST = Date.now();
+
+function thumbYawFor(cat) {
+  // Edifícios, veículos e props têm frente em -Z no glTF; personagens, armas e itens em +Z.
+  return WORLD_FRONT_NEG_Z.has(cat) ? -3 * Math.PI / 4 : Math.PI / 4;
+}
+
 function makeStage(renderer) {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xdfe6ea, 0x3a3630, 1.15));
   const sun = new THREE.DirectionalLight(0xfff2dc, 1.5);
   sun.position.set(4, 8, 5);
   scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xc8d8e6, 0.45);
+  fill.position.set(-5, 4, -5);
+  scene.add(fill);
+  scene.userData.sun = sun;
+  scene.userData.fill = fill;
   return scene;
 }
 const thumbScene = makeStage(thumbRenderer);
 const thumbCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
 
-function frameModel(cam, object, isOrtho, aspect) {
+function orientStageLights(scene, yaw) {
+  const sun = scene.userData.sun;
+  const fill = scene.userData.fill;
+  if (!sun) return;
+  const keyYaw = yaw + 0.35;
+  sun.position.set(Math.sin(keyYaw) * 7, 8, Math.cos(keyYaw) * 7);
+  if (fill) {
+    const fillYaw = yaw + Math.PI - 0.3;
+    fill.position.set(Math.sin(fillYaw) * 6, 4, Math.cos(fillYaw) * 6);
+  }
+}
+
+function frameModel(cam, object, isOrtho, aspect, yaw = Math.PI / 4) {
   const box = new THREE.Box3().setFromObject(object);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
-  const radius = Math.max(size.x, size.y, size.z) * 0.62 || 1;
-  const yaw = Math.PI / 4, pitch = 0.55;
-  const dist = radius * 4;
-  const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-  cam.position.copy(center).addScaledVector(dir, dist);
-  cam.lookAt(center);
+  const hx = size.x * 0.5, hy = size.y * 0.5, hz = size.z * 0.5;
+  const pitch = 0.52;
+  const dir = new THREE.Vector3(
+    Math.sin(yaw) * Math.cos(pitch),
+    Math.sin(pitch),
+    Math.cos(yaw) * Math.cos(pitch),
+  ).normalize();
+  const forward = dir.clone().negate();
+  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+  const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+
+  // Projeção exata dos 8 vértices da caixa no plano da câmara (evita cortes em cubos como crate/safe)
+  const projX = Math.abs(right.x) * hx + Math.abs(right.y) * hy + Math.abs(right.z) * hz;
+  const projY = Math.abs(up.x) * hx + Math.abs(up.y) * hy + Math.abs(up.z) * hz;
+  const projZ = Math.abs(forward.x) * hx + Math.abs(forward.y) * hy + Math.abs(forward.z) * hz;
+
   if (isOrtho) {
-    cam.left = -radius * aspect;
-    cam.right = radius * aspect;
-    cam.top = radius;
-    cam.bottom = -radius;
+    const halfH = Math.max(projY, projX / aspect, 0.01) * 1.18;
+    const dist = Math.max(projZ * 3, halfH * 4, 2);
+    cam.position.copy(center).addScaledVector(dir, dist);
+    cam.lookAt(center);
+    cam.left = -halfH * aspect;
+    cam.right = halfH * aspect;
+    cam.top = halfH;
+    cam.bottom = -halfH;
     cam.near = 0.01;
-    cam.far = dist * 4 + radius * 4;
+    cam.far = dist * 4 + projZ * 4;
     cam.updateProjectionMatrix();
   } else {
+    const halfH = Math.max(projY, projX / aspect, 0.01) * 1.24;
+    const fovRad = THREE.MathUtils.degToRad(cam.fov);
+    const dist = halfH / Math.tan(fovRad * 0.5) + projZ;
+    cam.position.copy(center).addScaledVector(dir, dist);
+    cam.lookAt(center);
     cam.aspect = aspect;
     cam.near = 0.01;
-    cam.far = dist * 4 + radius * 4;
+    cam.far = dist * 4 + projZ * 4;
     cam.updateProjectionMatrix();
   }
   return { box, size, center };
@@ -106,12 +150,12 @@ const loaded = new Map();
 async function loadAll() {
   await Promise.all(allModels.map(async entry => {
     try {
-      const gltf = await loader.loadAsync(`../assets/models/${entry.name}.glb`);
+      const gltf = await loader.loadAsync(`../assets/models/${entry.name}.glb?v=${CACHE_BUST}`);
       entry.scene = gltf.scene;
       entry.animations = gltf.animations;
       entry.tris = countTriangles(gltf.scene);
       const probe = skeletonClone(gltf.scene);
-      const { size } = frameModel(thumbCam, probe, true, 1);
+      const { size } = frameModel(thumbCam, probe, true, 1, thumbYawFor(entry.cat));
       entry.size = size;
       loaded.set(entry.name, entry);
     } catch (err) {
@@ -122,8 +166,10 @@ async function loadAll() {
 
 function renderThumb(entry, canvas) {
   const clone = skeletonClone(entry.scene);
+  const yaw = thumbYawFor(entry.cat);
   thumbScene.add(clone);
-  frameModel(thumbCam, clone, true, 1);
+  orientStageLights(thumbScene, yaw);
+  frameModel(thumbCam, clone, true, 1, yaw);
   thumbRenderer.setClearColor(0x000000, 0);
   thumbRenderer.render(thumbScene, thumbCam);
   const ctx = canvas.getContext('2d');
@@ -153,7 +199,8 @@ function buildGrid() {
     const meta = document.createElement('div');
     meta.className = 'meta';
     const dims = entry.size;
-    meta.textContent = `${CAT_LABEL[entry.cat]} · ${entry.tris} tris · ${dims.x.toFixed(1)}×${dims.y.toFixed(1)}×${dims.z.toFixed(1)} m`;
+    const animTag = entry.animations.length ? ` · ${entry.animations.length} anims` : '';
+    meta.textContent = `${CAT_LABEL[entry.cat]} · ${entry.tris} tris · ${dims.x.toFixed(1)}×${dims.y.toFixed(1)}×${dims.z.toFixed(1)} m${animTag}`;
     card.append(canvas, name, meta);
     card.addEventListener('click', () => openViewer(entry));
     grid.appendChild(card);
@@ -168,7 +215,7 @@ let viewEntry = null;
 let viewMixer = null;
 let viewAction = null;
 let viewModel = null;
-let viewYaw = 0.8;
+let viewYaw = 0;
 let viewDragging = false;
 let viewLastX = 0;
 
@@ -192,8 +239,11 @@ function openViewer(entry) {
   viewAction = null;
   viewModel = skeletonClone(entry.scene);
   viewScene.add(viewModel);
-  viewYaw = 0.8;
-  frameModel(viewCam, viewModel, false, viewerCanvas.width / viewerCanvas.height);
+  // Abrir sempre de frente conforme a convenção da categoria
+  viewYaw = WORLD_FRONT_NEG_Z.has(entry.cat) ? Math.PI : 0;
+  viewModel.rotation.y = viewYaw;
+  orientStageLights(viewScene, Math.PI / 4);
+  frameModel(viewCam, viewModel, false, viewerCanvas.width / viewerCanvas.height, Math.PI / 4);
 
   viewerAnims.innerHTML = '';
   if (entry.animations.length) {

@@ -321,10 +321,22 @@ def humanoid(b, C, pose=None):
 # ===========================================================================
 # PERSONAGENS
 # ===========================================================================
+def torso_surface(z, bulk=1.0, lean=0.0):
+    """Retorna (y_front, y_back, rx_front, rx_back) na superficie do tronco em z in [1.00, 1.47]."""
+    t = max(0.0, min(1.0, (z - 1.00) / 0.47))
+    yc = lean * (0.4 + 0.6 * t)
+    hd = (0.11 + 0.015 * t) * bulk
+    dy_f = lean * 0.6 - 0.015 * bulk
+    dy_b = lean * 0.6 + 0.015 * bulk
+    rx_f = -math.degrees(math.atan2(dy_f, 0.47))
+    rx_b = -math.degrees(math.atan2(dy_b, 0.47))
+    return yc - hd, yc + hd, rx_f, rx_b
+
+
 def build_survivor(b):
     """Jogador: sobretudo escuro, cachecol verde musgo, mochila pequena."""
     C = dict(top="charcoal", pants="dark", boots="black", skin="skin", hair="wood_dark", eyes="black")
-    humanoid(b, C, dict(shoulder_w=0.50))
+    Mh = humanoid(b, C, dict(shoulder_w=0.50))
     # sobretudo: abas laterais/traseira ate ao joelho
     b.add(tbox(0.42, 0.08, 0.38, 0.08, 0.48), "charcoal", loc=(0, 0.115, 0.71))
     for s in (-1, 1):
@@ -341,14 +353,14 @@ def build_survivor(b):
     b.add(box(0.25, 0.245, 0.08), "moss", loc=(0, -0.01, 1.50))
     b.add(box(0.09, 0.04, 0.30), "moss", loc=(-0.075, -0.148, 1.33))
     b.add(tbox(0.30, 0.12, 0.24, 0.10, 0.16), "charcoal_dark", loc=(0, 0.16, 1.44))
-    # mochila e alcas
-    b.add(tbox(0.30, 0.16, 0.27, 0.14, 0.36), "brown", loc=(0, 0.20, 1.21))
-    b.add(box(0.22, 0.05, 0.14), "brown_light", loc=(0, 0.285, 1.14))
-    b.add(box(0.30, 0.17, 0.05), "charcoal_dark", loc=(0, 0.20, 1.37))
+    # mochila e alcas (encostada as costas sem folga)
+    b.add(tbox(0.30, 0.16, 0.27, 0.14, 0.36), "brown", loc=(0, 0.185, 1.21))
+    b.add(box(0.22, 0.05, 0.14), "brown_light", loc=(0, 0.27, 1.14))
+    b.add(box(0.30, 0.17, 0.05), "charcoal_dark", loc=(0, 0.185, 1.37))
     for s in (-1, 1):
-        b.add(box(0.04, 0.025, 0.34), "brown", loc=(s * 0.12, -0.128, 1.28))
-    # barba por fazer
-    b.add(box(0.17, 0.02, 0.05), "wood_dark", loc=(0, -0.112, 1.565))
+        b.add(box(0.04, 0.025, 0.34), "brown", loc=(s * 0.14, -0.136, 1.28))
+    # barba por fazer (local a cabeca, assente no queixo)
+    b.add(box(0.168, 0.022, 0.055), "wood_dark", loc=(0, -0.110, -0.070), parent=Mh)
 
 
 def build_zombie_a(b):
@@ -362,15 +374,19 @@ def build_zombie_a(b):
         shR=(0.25, 0.0, 1.40), elR=(0.27, -0.30, 1.43), haR=(0.25, -0.55, 1.38),
         shL=(-0.25, 0.0, 1.40), elL=(-0.27, -0.14, 1.16), haL=(-0.24, -0.36, 1.10),
     )
-    humanoid(b, C, pose)
-    # rasgo na camisa (pele exposta)
-    b.add(box(0.14, 0.02, 0.10), "z_skin_a", loc=(0.05, -0.127, 1.07), rot=(0, 0, 8))
-    b.add(box(0.05, 0.02, 0.16), "z_skin_a", loc=(-0.145, -0.06, 1.16))
+    Mh = humanoid(b, C, pose)
+    yf_107, _, rxf, _ = torso_surface(1.07, 1.0, 0.03)
+    yf_116, _, _, _ = torso_surface(1.16, 1.0, 0.03)
+    yf_131, _, _, _ = torso_surface(1.31, 1.0, 0.03)
+    yf_100, _, _, _ = torso_surface(1.00, 1.0, 0.03)
+    # rasgo na camisa (pele exposta, assente na superficie)
+    b.add(box(0.14, 0.014, 0.10), "z_skin_a", loc=(0.05, yf_107 - 0.002, 1.07), rot=(rxf, 8, 0))
+    b.add(box(0.06, 0.014, 0.14), "z_skin_a", loc=(-0.115, yf_116 - 0.002, 1.16), rot=(rxf, -6, 0))
     # sangue no peito e na boca
-    b.add(box(0.13, 0.015, 0.09), "blood", loc=(0.07, -0.134, 1.31), rot=(0, 0, 14))
-    b.add(box(0.09, 0.02, 0.035), "blood", loc=(0.0, -0.105, 1.565))
+    b.add(box(0.13, 0.014, 0.09), "blood", loc=(0.07, yf_131 - 0.002, 1.31), rot=(rxf, 14, 0))
+    b.add(box(0.09, 0.014, 0.035), "blood", loc=(0.0, -0.116, -0.062), parent=Mh)
     # bainha rasgada
-    b.add(box(0.13, 0.02, 0.05), "gray_cloth", loc=(0, -0.122, 1.00))
+    b.add(box(0.13, 0.016, 0.05), "gray_cloth", loc=(0, yf_100 - 0.003, 1.02), rot=(rxf, 0, 0))
 
 
 def build_zombie_b(b):
@@ -380,18 +396,19 @@ def build_zombie_b(b):
     pose = dict(
         shoulder_w=0.62, bulk=1.18, lean=0.07,
         footL=(-0.13, 0.04), footR=(0.14, -0.06),
-        head_rot=(20, 0, -6), head_pos=(0.0, -0.06, -0.03),
+        head_rot=(20, 0, -6), head_pos=(0.0, -0.02, 0.02),
         shR=(0.33, 0.07, 1.39), elR=(0.36, -0.08, 1.08), haR=(0.34, -0.26, 0.86),
         shL=(-0.33, 0.07, 1.39), elL=(-0.36, -0.02, 1.07), haL=(-0.33, -0.12, 0.80),
     )
     humanoid(b, C, pose)
+    yf_120, yb_120, rxf, rxb = torso_surface(1.20, 1.18, 0.07)
     # corcunda
     b.add(tbox(0.36, 0.18, 0.22, 0.12, 0.28), "rust_cloth", loc=(0, 0.20, 1.43))
     # sangue na barriga e na mao
-    b.add(box(0.24, 0.02, 0.14), "blood", loc=(-0.06, -0.152, 1.20), rot=(0, 0, -10))
-    b.add(box(0.11, 0.12, 0.045), "blood", loc=(0.34, -0.29, 0.845))
-    # remendo nas costas
-    b.add(box(0.12, 0.02, 0.12), "brown", loc=(0.10, 0.118, 1.24), rot=(0, 0, 12))
+    b.add(box(0.24, 0.014, 0.14), "blood", loc=(-0.06, yf_120 - 0.002, 1.20), rot=(rxf, -10, 0))
+    b.add(box(0.11, 0.12, 0.05), "blood", loc=(0.337, -0.29, 0.815))
+    # remendo nas costas (assente na superficie traseira do tronco)
+    b.add(box(0.12, 0.014, 0.11), "brown", loc=(0.10, yb_120 + 0.002, 1.20), rot=(rxb, 12, 0))
 
 
 def build_zombie_c(b):
@@ -405,13 +422,16 @@ def build_zombie_c(b):
         shR=(0.22, 0.11, 1.38), elR=(0.28, 0.20, 1.08), haR=(0.28, 0.02, 0.86),
         shL=(-0.22, 0.11, 1.38), elL=(-0.26, -0.22, 1.40), haL=(-0.22, -0.48, 1.50),
     )
-    humanoid(b, C, pose)
-    # sangue a escorrer pela camisa
-    b.add(box(0.16, 0.015, 0.22), "blood", loc=(0.0, -0.117, 1.28), rot=(0, 0, 6))
-    b.add(box(0.10, 0.015, 0.08), "blood", loc=(0.02, -0.113, 1.10))
-    b.add(box(0.09, 0.02, 0.035), "blood", loc=(0.0, -0.105, 1.565))
+    Mh = humanoid(b, C, pose)
+    yf_128, _, rxf, _ = torso_surface(1.28, 0.88, 0.12)
+    yf_110, _, _, _ = torso_surface(1.10, 0.88, 0.12)
+    yf_101, _, _, _ = torso_surface(1.01, 0.88, 0.12)
+    # sangue a escorrer pela camisa (compensando lean) e na boca (local a cabeca)
+    b.add(box(0.16, 0.014, 0.22), "blood", loc=(0.0, yf_128 - 0.002, 1.28), rot=(rxf, 6, 0))
+    b.add(box(0.10, 0.014, 0.08), "blood", loc=(0.02, yf_110 - 0.002, 1.10), rot=(rxf, 0, 0))
+    b.add(box(0.09, 0.014, 0.035), "blood", loc=(0.0, -0.116, -0.062), parent=Mh)
     # camisa rasgada na base
-    b.add(box(0.10, 0.015, 0.07), "z_skin_c", loc=(-0.07, -0.112, 1.01))
+    b.add(box(0.10, 0.014, 0.07), "z_skin_c", loc=(-0.07, yf_101 - 0.002, 1.02), rot=(rxf, 0, 0))
 
 
 def rifle_parts(b, M, s=1.0, metal="gunmetal", furn="wood_dark", mag="rust"):
@@ -445,12 +465,12 @@ def build_raider(b):
         shR=(0.27, 0, 1.40), elR=(0.33, -0.08, 1.14), haR=(0.15, -0.28, 1.13),
         shL=(-0.27, 0, 1.40), elL=(-0.28, -0.16, 1.16), haL=(-0.04, -0.33, 1.15),
     )
-    humanoid(b, C, pose)
-    # gorro e passamontanha
-    b.add(tbox(0.215, 0.235, 0.19, 0.21, 0.085), "brown_light", loc=(0, 0.0, 1.715))
-    b.add(box(0.222, 0.242, 0.04), "brown_light", loc=(0, 0.0, 1.68))
-    b.add(box(0.20, 0.215, 0.095), "mask", loc=(0, -0.005, 1.585))
-    b.add(box(0.20, 0.06, 0.20), "mask", loc=(0, 0.085, 1.64))
+    Mh = humanoid(b, C, pose)
+    # gorro e passamontanha (parent=Mh para acompanhar head_rot sem clipping)
+    b.add(tbox(0.215, 0.235, 0.19, 0.21, 0.085), "brown_light", loc=(0, 0.0, 0.095), parent=Mh)
+    b.add(box(0.222, 0.242, 0.04), "brown_light", loc=(0, 0.0, 0.060), parent=Mh)
+    b.add(box(0.204, 0.238, 0.096), "mask", loc=(0, -0.004, -0.060), parent=Mh)
+    b.add(box(0.206, 0.085, 0.195), "mask", loc=(0, 0.074, 0.004), parent=Mh)
     # colete com bolsas
     b.add(box(0.42, 0.035, 0.26), "olive_dark", loc=(0, -0.132, 1.27))
     for x in (-0.13, 0.0, 0.13):
@@ -461,9 +481,9 @@ def build_raider(b):
     b.add(box(0.13, 0.06, 0.13), "dark", loc=(-0.115, -0.085, 0.52))
     b.add(box(0.13, 0.06, 0.13), "dark", loc=(0.12, -0.055, 0.52))
     # mochila, radio e antena
-    b.add(tbox(0.28, 0.15, 0.25, 0.13, 0.32), "olive_dark", loc=(0, 0.19, 1.24))
-    b.add(box(0.14, 0.06, 0.18), "dark", loc=(0.06, 0.275, 1.30))
-    b.add(cyl(0.008, 0.006, 0.34, 5), "black", loc=(-0.10, 0.22, 1.55), rot=(6, 0, 0))
+    b.add(tbox(0.28, 0.15, 0.25, 0.13, 0.32), "olive_dark", loc=(0, 0.18, 1.24))
+    b.add(box(0.14, 0.06, 0.18), "dark", loc=(0.06, 0.265, 1.30))
+    b.add(cyl(0.008, 0.006, 0.34, 5), "black", loc=(-0.10, 0.21, 1.55), rot=(6, 0, 0))
     # braçadeira ferrugenta
     b.add(box(0.13, 0.135, 0.06), "rust", loc=(0.305, -0.04, 1.27), rot=(0, 12, 0))
     # rifle apontado em frente-esquerda
@@ -480,7 +500,7 @@ def build_trader(b):
         shR=(0.30, 0, 1.40), elR=(0.34, -0.10, 1.12), haR=(0.26, -0.22, 1.20),
         shL=(-0.30, 0, 1.40), elL=(-0.34, -0.02, 1.08), haL=(-0.33, -0.05, 0.78),
     )
-    humanoid(b, C, pose)
+    Mh = humanoid(b, C, pose)
     # casaco comprido fechado
     b.add(tbox(0.46, 0.27, 0.42, 0.25, 0.46), "brown", loc=(0, 0.0, 0.72))
     b.add(box(0.05, 0.022, 0.46), "brown_light", loc=(0, -0.136, 0.72))
@@ -491,21 +511,21 @@ def build_trader(b):
     # cachecol ferrugem
     b.add(box(0.30, 0.27, 0.09), "rust_cloth", loc=(0, -0.005, 1.49))
     b.add(box(0.09, 0.04, 0.28), "rust_cloth", loc=(-0.10, -0.165, 1.33))
-    # gorra
-    b.add(tbox(0.24, 0.26, 0.20, 0.22, 0.055), "brown", loc=(0, 0.0, 1.755))
-    b.add(box(0.245, 0.265, 0.03), "brown_light", loc=(0, 0.0, 1.722))
-    b.add(box(0.20, 0.10, 0.025), "brown", loc=(0, -0.15, 1.725), rot=(10, 0, 0))
-    # oculos e bigode
+    # gorra (parent=Mh, cobre o cabelo no topo sem clipping)
+    b.add(tbox(0.24, 0.26, 0.205, 0.225, 0.085), "brown", loc=(0, 0.005, 0.135), parent=Mh)
+    b.add(box(0.245, 0.265, 0.032), "brown_light", loc=(0, 0.005, 0.092), parent=Mh)
+    b.add(box(0.20, 0.10, 0.025), "brown", loc=(0, -0.14, 0.088), rot=(10, 0, 0), parent=Mh)
+    # oculos e bigode (parent=Mh)
     for ex in (-0.05, 0.05):
-        b.add(box(0.055, 0.014, 0.03), "mask", loc=(ex, -0.116, 1.655))
-    b.add(box(0.03, 0.014, 0.012), "mask", loc=(0, -0.116, 1.66))
-    b.add(box(0.11, 0.02, 0.028), "wood_dark", loc=(0, -0.114, 1.60))
-    # mala na mao esquerda
-    b.add(box(0.36, 0.11, 0.27), "brown_light", loc=(-0.36, -0.06, 0.55))
-    b.add(box(0.37, 0.115, 0.03), "brown", loc=(-0.36, -0.06, 0.67))
-    b.add(box(0.12, 0.03, 0.05), "dark", loc=(-0.36, -0.06, 0.705))
-    for x in (-0.45, -0.27):
-        b.add(box(0.035, 0.02, 0.035), "brass", loc=(x, -0.118, 0.63))
+        b.add(box(0.055, 0.014, 0.032), "mask", loc=(ex, -0.112, 0.020), parent=Mh)
+    b.add(box(0.03, 0.014, 0.012), "mask", loc=(0, -0.112, 0.025), parent=Mh)
+    b.add(box(0.11, 0.018, 0.028), "wood_dark", loc=(0, -0.116, -0.032), parent=Mh)
+    # mala na mao esquerda (afastada do casaco, pega encaixada na mao)
+    b.add(box(0.30, 0.11, 0.26), "brown_light", loc=(-0.39, -0.06, 0.55))
+    b.add(box(0.31, 0.115, 0.03), "brown", loc=(-0.39, -0.06, 0.665))
+    b.add(box(0.12, 0.03, 0.055), "dark", loc=(-0.36, -0.06, 0.705))
+    for x in (-0.46, -0.32):
+        b.add(box(0.035, 0.02, 0.035), "brass", loc=(x, -0.118, 0.625))
 
 
 def build_scavenger(b):
@@ -518,25 +538,25 @@ def build_scavenger(b):
         shR=(0.255, 0, 1.40), elR=(0.32, -0.08, 1.12), haR=(0.36, -0.19, 1.31),
         shL=(-0.255, 0, 1.40), elL=(-0.28, 0, 1.10), haL=(-0.28, -0.02, 0.83),
     )
-    humanoid(b, C, pose)
+    Mh = humanoid(b, C, pose)
     # manta/poncho sobre os ombros
     b.add(tbox(0.60, 0.34, 0.40, 0.26, 0.40, oy=0.04), "moss", loc=(0, 0.03, 1.24))
     b.add(box(0.44, 0.06, 0.50), "moss_dark", loc=(0, 0.17, 1.08))
     b.add(box(0.07, 0.30, 0.05), "moss_dark", loc=(0.26, 0.02, 1.44))
-    # capuz
-    b.add(box(0.26, 0.14, 0.28), "moss", loc=(0, 0.10, 1.65))
-    b.add(box(0.26, 0.28, 0.07), "moss", loc=(0, 0.0, 1.775))
+    # capuz (parent=Mh)
+    b.add(box(0.26, 0.14, 0.28), "moss", loc=(0, 0.11, 0.015), parent=Mh)
+    b.add(box(0.26, 0.28, 0.07), "moss", loc=(0, 0.01, 0.14), parent=Mh)
     for s in (-1, 1):
-        b.add(box(0.05, 0.22, 0.24), "moss", loc=(s * 0.135, 0.0, 1.65))
+        b.add(box(0.05, 0.22, 0.24), "moss", loc=(s * 0.135, 0.01, 0.015), parent=Mh)
     # mochila grande, saco-cama e bolsa lateral
     b.add(tbox(0.34, 0.20, 0.30, 0.18, 0.44), "brown_light", loc=(0, 0.26, 1.22))
     b.add(box(0.32, 0.19, 0.06), "brown", loc=(0, 0.26, 1.45))
     b.add(cyl(0.075, 0.075, 0.42, 6), "khaki", loc=(0, 0.26, 1.51), rot=(0, 90, 0))
     b.add(box(0.10, 0.12, 0.18), "brown", loc=(0.20, 0.27, 1.12))
     for s in (-1, 1):
-        b.add(box(0.045, 0.025, 0.30), "brown", loc=(s * 0.11, -0.152, 1.30))
-    # cajado
-    seg(b, (0.37, -0.18, 1.42), (0.40, -0.24, 0.0), 0.036, 0.036, "wood")
+        b.add(box(0.045, 0.025, 0.30), "brown", loc=(s * 0.11, -0.128, 1.30))
+    # cajado (passa pelo centro do punho direito ate ao chao)
+    seg(b, (0.365, -0.20, 1.54), (0.395, -0.24, 0.0), 0.036, 0.036, "wood")
 
 
 def build_boss(b):
@@ -547,39 +567,38 @@ def build_boss(b):
         shoulder_w=0.64, bulk=1.28, leg_x=0.15, lean=0.03,
         footL=(-0.17, -0.06), footR=(0.18, 0.07),
         head_rot=(8, 0, 5),
-        shR=(0.38, 0.02, 1.40), elR=(0.52, -0.04, 1.24), haR=(0.46, -0.22, 1.42),
-        shL=(-0.38, 0.02, 1.40), elL=(-0.46, 0.0, 1.08), haL=(-0.44, -0.12, 0.82),
+        shR=(0.37, 0.02, 1.40), elR=(0.40, -0.04, 1.24), haR=(0.40, -0.24, 1.42),
+        shL=(-0.37, 0.02, 1.40), elL=(-0.40, 0.0, 1.08), haL=(-0.38, -0.12, 0.82),
     )
-    humanoid(b, C, pose)
-    # bata de cirurgiao ensanguentada
-    b.add(box(0.50, 0.04, 0.58), "apron", loc=(0, -0.178, 1.16))
-    b.add(box(0.46, 0.04, 0.44), "apron", loc=(0, -0.168, 0.70))
+    Mh = humanoid(b, C, pose)
+    # bata de cirurgiao ensanguentada (assente ao tronco sem folga)
+    b.add(box(0.50, 0.04, 0.58), "apron", loc=(0, -0.145, 1.16))
+    b.add(box(0.46, 0.04, 0.44), "apron", loc=(0, -0.140, 0.70))
     for s in (-1, 1):
-        b.add(box(0.04, 0.03, 0.26), "apron", loc=(s * 0.15, -0.16, 1.46))
-    b.add(box(0.54, 0.30, 0.05), "apron", loc=(0, 0.0, 0.95))
+        b.add(box(0.04, 0.03, 0.26), "apron", loc=(s * 0.15, -0.142, 1.46))
+    b.add(box(0.54, 0.33, 0.05), "apron", loc=(0, 0.015, 0.95))
     # manchas de sangue na bata
-    b.add(box(0.24, 0.015, 0.18), "blood", loc=(-0.08, -0.20, 1.26), rot=(0, 0, -8))
-    b.add(box(0.16, 0.015, 0.12), "blood", loc=(0.12, -0.20, 1.06), rot=(0, 0, 12))
-    b.add(box(0.20, 0.015, 0.22), "blood", loc=(0.04, -0.19, 0.72), rot=(0, 0, 4))
-    b.add(box(0.10, 0.015, 0.08), "blood", loc=(-0.12, -0.19, 0.60))
-    # touca cirurgica
-    b.add(tbox(0.225, 0.245, 0.19, 0.21, 0.08), "dirty_white", loc=(0, -0.01, 1.72))
-    b.add(box(0.06, 0.02, 0.05), "blood", loc=(0.05, -0.115, 1.70))
+    b.add(box(0.24, 0.012, 0.18), "blood", loc=(-0.08, -0.166, 1.26), rot=(0, -8, 0))
+    b.add(box(0.16, 0.012, 0.12), "blood", loc=(0.12, -0.166, 1.06), rot=(0, 12, 0))
+    b.add(box(0.20, 0.012, 0.22), "blood", loc=(0.04, -0.161, 0.72), rot=(0, 4, 0))
+    b.add(box(0.10, 0.012, 0.08), "blood", loc=(-0.12, -0.161, 0.60))
+    # touca cirurgica (parent=Mh para acompanhar head_rot sem clipping)
+    b.add(tbox(0.225, 0.245, 0.195, 0.215, 0.090), "dirty_white", loc=(0, 0.0, 0.102), parent=Mh)
+    b.add(box(0.06, 0.016, 0.05), "blood", loc=(0.05, -0.116, 0.092), parent=Mh)
     # tumores nas costas e ombro
     b.add(box(0.18, 0.14, 0.18), "boss_skin", loc=(-0.12, 0.22, 1.36), rot=(0, 0, 15))
-    b.add(box(0.13, 0.12, 0.13), "boss_skin", loc=(0.10, 0.24, 1.22), rot=(0, 0, -10))
+    b.add(box(0.13, 0.12, 0.13), "boss_skin", loc=(0.10, 0.21, 1.22), rot=(0, 0, -10))
     b.add(box(0.12, 0.06, 0.10), "blood", loc=(-0.12, 0.28, 1.38))
-    b.add(box(0.17, 0.20, 0.12), "boss_skin", loc=(-0.42, 0.02, 1.48), rot=(0, 0, 0))
-    # cutelo na mao direita (face do corte virada ~45 graus para a camara)
-    Mc = frame((0.46, -0.22, 1.42), (0.15, -0.85, 0.50))
-    Mc = Matrix.Rotation(math.radians(40), 4, "Z") @ Mc
-    b.add(cyl(0.026, 0.028, 0.20, 6), "wood_dark", loc=(0, -0.02, 0), rot=(90, 0, 0), parent=Mc)
-    b.add(box(0.040, 0.50, 0.30), "steel", loc=(0, 0.36, -0.05), parent=Mc)
-    b.add(box(0.044, 0.51, 0.06), "blood", loc=(0, 0.36, -0.20), parent=Mc)
-    b.add(box(0.046, 0.06, 0.06), "rust", loc=(0, 0.15, 0.06), parent=Mc)
-    b.add(cyl(0.032, 0.032, 0.045, 6), "black", loc=(0, 0.14, 0.0), rot=(0, 90, 0), parent=Mc)
-    # escala global: 1.75 m -> ~2.15 m
-    b.transform_all(Matrix.Scale(1.23, 4))
+    b.add(box(0.17, 0.20, 0.12), "boss_skin", loc=(-0.39, 0.02, 1.48), rot=(0, 0, 0))
+    # cutelo na mao direita (punho centrado na mao, gume virado para a frente -Y)
+    Mc = frame((0.40, -0.27, 1.445), (0.04, -0.28, -0.96), up=(-0.05, 0.95, -0.25))
+    b.add(cyl(0.026, 0.028, 0.26, 6), "wood_dark", loc=(0, 0.01, 0), rot=(90, 0, 0), parent=Mc)
+    b.add(box(0.040, 0.48, 0.26), "steel", loc=(0, 0.35, -0.04), parent=Mc)
+    b.add(box(0.044, 0.49, 0.055), "blood", loc=(0, 0.35, -0.17), parent=Mc)
+    b.add(box(0.046, 0.06, 0.06), "rust", loc=(0, 0.16, 0.05), parent=Mc)
+    b.add(cyl(0.030, 0.030, 0.045, 6), "black", loc=(0, 0.51, 0.03), rot=(0, 90, 0), parent=Mc)
+    # escala global: 1.75 m -> ~2.16 m
+    b.transform_all(Matrix.Scale(1.20, 4))
 
 
 # ===========================================================================
