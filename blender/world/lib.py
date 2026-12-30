@@ -29,10 +29,13 @@ C = {
     "wood":           "7a5a3a",
     "wood_dark":      "5b4229",
     "wood_light":     "9a7a4f",
+    "wood_weathered": "695846",
     "brick":          "8a5a44",
     "brick_dark":     "6e4634",
+    "brick_light":    "9e6d56",
     "metal":          "6d7278",
     "metal_dark":     "3a3d40",
+    "gutter":         "45494e",
     "metal_rust":     "8a4f2d",
     "rust_dark":      "6b3a20",
     "glass":          "2b3d4a",
@@ -304,7 +307,7 @@ def window(name, x, y, z_center, w=1.0, h=0.9, along="X", glass=None, frame=None
 def door(name, x, y, w=1.0, h=2.1, mat_ref=None, thick=0.1):
     box(name, (w, thick, h), (x, y, h / 2.0), mat_ref)
 
-def flat_roof(name, w, d, thick, top_z, mat_ref, inset=0.0):
-    """Laje de telhado plano (objeto separado 'roof_*')."""
+def flat_roof(name, w, d, thick, top_z, mat_ref, inset=0.0, loc=(0.0, 0.0)):
+    """Laje de telhado plano (objeto separado 'roof_*'). loc=(x, y) opcional."""
     return box(name, (w - inset, d - inset, thick),
-               (0, 0, top_z + thick / 2.0), mat_ref)
+               (loc[0], loc[1], top_z + thick / 2.0), mat_ref)
