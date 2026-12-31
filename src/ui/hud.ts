@@ -1,15 +1,17 @@
-import type { Models } from './assets';
-import { formatClock, type AtmosphereState, type DayPhase, type Weather } from './atmosphere';
-import type { Crafting } from './crafting';
-import type { Gender } from './entities';
-import { button, el, formatNumber, get, image, kg, setPressed, setText } from './dom';
-import { getItemIcon, icon, setIcon, type UiIcon } from './icons';
-import { HOTBAR_SIZE, type Inventory, type Vitals } from './inventory';
-import { ITEMS } from './items';
-import type { Container } from './containers';
-import { InventoryPanel, type GroundEntry, type PanelActions, type PanelTab } from './panel';
-import type { StationKind } from './recipes';
-import type { StationPoint } from './stations';
+import type { Models } from '../assets';
+import { formatClock, type AtmosphereState, type DayPhase, type Weather } from '../atmosphere';
+import type { Crafting } from '../crafting';
+import type { Gender } from '../entities';
+import { button, el, formatNumber, get, image, kg, setPressed, setText } from '../dom';
+import { getItemIcon } from './icons/item-thumbnails';
+import { icon, setIcon, type UiIcon } from './icons/ui-glyphs';
+import { HOTBAR_SIZE, type Inventory, type Vitals } from '../inventory';
+import { ITEMS } from '../items';
+import type { Container } from '../containers';
+import { InventoryPanel } from './panel';
+import type { GroundEntry, PanelActions, PanelTab } from './panel/types';
+import type { StationKind } from '../recipes';
+import type { StationPoint } from '../stations';
 
 const VITALS: Record<keyof Vitals, [string, UiIcon]> = {
   hp: ['Vida', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Fome', 'food'], thirst: ['Sede', 'drop'], energy: ['Energia', 'moon'],

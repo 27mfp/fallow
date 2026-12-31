@@ -1,0 +1,153 @@
+import { HOTBAR_SIZE } from '../inventory';
+import type { Hud } from '../ui/hud';
+import type { PanelTab } from '../ui/panel/types';
+import { SPRINT_MIN_HOLD } from './locomotion';
+
+export interface ControlState {
+  keys: Set<string>;
+  controlDown: boolean;
+  controlCombo: boolean;
+  jogLatch: boolean;
+  shiftHeldTime: number;
+  shiftTracked: boolean;
+}
+
+export interface PointerState { x: number; y: number; inside: boolean }
+
+export interface InputDeps {
+  control: ControlState;
+  pointer: PointerState;
+  hud: Hud;
+  canvas: HTMLCanvasElement;
+  ready(): boolean;
+  toggleInventory(tab?: PanelTab): void;
+  toggleMute(): void;
+  toggleFlashlight(): void;
+  jump(): void;
+  toggleCrouch(): void;
+  interact(): void;
+  reload(): void;
+  selectSlot(index: number): void;
+  attack(): void;
+  hover(x: number, y: number): void;
+  zoomBy(delta: number): void;
+  persist(): void;
+}
+
+function isEditableTarget(target: EventTarget | null) {
+  return target instanceof HTMLElement && (target.isContentEditable ||
+    target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement);
+}
+
+export function bindInput(deps: InputDeps) {
+  const { control, pointer, hud, canvas } = deps;
+  const { keys } = control;
+
+  addEventListener('focusin', e => {
+    if (isEditableTarget(e.target)) {
+      keys.clear();
+      control.shiftHeldTime = 0;
+      control.shiftTracked = false;
+    }
+  });
+
+  addEventListener('keydown', e => {
+    const key = e.key.toLowerCase();
+    if (key === 'control') {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      if (!e.repeat) {
+        control.controlDown = true;
+        control.controlCombo = false;
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      if (e.ctrlKey) control.controlCombo = true;
+      return;
+    }
+    if (isEditableTarget(e.target)) return;
+    const onButton = e.target instanceof HTMLButtonElement;
+    const spaceOnPanel = onButton && hud.isOpen;
+    // O Tab pertence ao inventário; Espaço salta durante o jogo e ativa botões com um painel aberto.
+    if (key === 'tab' || (key === ' ' && !spaceOnPanel)) e.preventDefault();
+    if (!deps.ready()) return;
+    if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
+      // WASD continua a mover o personagem com inventário, crafting ou contentor aberto.
+      if (!(key === 'shift' && onButton)) {
+        if (key === 'shift' && !e.repeat && !keys.has('shift')) {
+          control.shiftHeldTime = 0;
+          control.shiftTracked = true;
+        }
+        keys.add(key);
+      }
+      return;
+    }
+    if (e.repeat) return;
+    const digit = Number(key);
+    if (key === 'tab' || key === 'i' || (key === 'escape' && hud.isOpen)) {
+      deps.toggleInventory();
+    } else if (key === 'c') {
+      deps.toggleInventory('crafting');
+    } else if ((key === ' ' || e.code === 'Space') && !spaceOnPanel) {
+      deps.jump();
+    } else if (key === 'm') {
+      deps.toggleMute();
+    } else if (key === 'f') {
+      deps.toggleFlashlight();
+    } else if (Number.isInteger(digit) && digit >= 1 && digit <= HOTBAR_SIZE) {
+      if (hud.isOpen) hud.assignHovered(digit - 1);
+      else deps.selectSlot(digit - 1);
+    } else if (key === 'e' && !hud.isOpen) {
+      deps.interact();
+    } else if (key === 'r') {
+      deps.reload();
+    }
+  });
+
+  addEventListener('keyup', e => {
+    const key = e.key.toLowerCase();
+    keys.delete(key);
+    if (key === 'shift' && control.shiftTracked) {
+      // Toque rápido de Shift alterna o trote; segurar é sprint e não mexe no trote.
+      if (control.shiftHeldTime < SPRINT_MIN_HOLD) control.jogLatch = !control.jogLatch;
+      control.shiftHeldTime = 0;
+      control.shiftTracked = false;
+    }
+    if (key === 'control' && control.controlDown) {
+      control.controlDown = false;
+      if (!control.controlCombo) deps.toggleCrouch();
+    }
+  });
+
+  addEventListener('blur', () => {
+    keys.clear();
+    control.controlDown = false;
+    control.shiftHeldTime = 0;
+    control.shiftTracked = false;
+  });
+  addEventListener('pagehide', () => deps.persist());
+
+  canvas.addEventListener('wheel', e => {
+    if (hud.isOpen) return;
+    e.preventDefault();
+    deps.zoomBy(e.deltaY * 0.01);
+  }, { passive: false });
+
+  canvas.addEventListener('pointermove', e => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.inside = true;
+    deps.hover(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointerleave', () => {
+    pointer.inside = false;
+    hud.hideWorldTip();
+    canvas.style.cursor = '';
+  });
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || hud.isOpen) return;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    deps.attack();
+  });
+}

@@ -1,0 +1,27 @@
+@media (max-width: 1100px) {
+  #inventory { --columns: 6; grid-template-columns: 296px minmax(0, 1fr) 324px; gap: 10px; padding: 10px; }
+  .inventory-open .status-card { padding: 7px 9px; }
+  .inventory-open #vitals { gap: 9px; }
+  .panel-tabs .icon { display: none; }
+  #inventory-close .icon { display: block; }
+  .hands-card { grid-template-columns: 92px 1fr; }
+  #station-filters .icon { width: 18px; height: 18px; }
+  #hud #station-filters button { font-size: 10px; }
+  .recipe { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; }
+}
+@media (max-width: 860px) {
+  #inventory { display: block; overflow: auto; padding-bottom: 70px; background: rgba(6, 9, 10, 0.7); }
+  .side-panel, #ground-panel { width: auto; max-height: none; margin-bottom: 10px; }
+  #ground-zone { display: block; justify-items: normal; }
+  .scroll-area { overflow: visible; }
+  .inventory-open .status-card { z-index: 3; }
+}
+@media (max-width: 700px) {
+  .action-area { bottom: calc(var(--edge) + 118px); }
+  .status-card { width: calc(100% - var(--edge) * 2); }
+  .inventory-open .status-card { width: max-content; max-width: calc(100% - var(--edge) * 2); }
+  #vitals { grid-template-columns: 1fr 1fr; gap: 5px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vital.low .icon { animation: none; }
+}

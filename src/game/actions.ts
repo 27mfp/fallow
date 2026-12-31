@@ -1,0 +1,299 @@
+import { audio } from '../audio';
+import type { Container } from '../containers';
+import type { Crafting } from '../crafting';
+import type { Inventory, SlotRef, Stack } from '../inventory';
+import { ITEMS, type BodySlot, type ItemId } from '../items';
+import { pickupLabel, type Pickup } from '../pickups';
+import { STATION_TAB, type StationProp } from '../stations';
+import { SKILL_NAMES, type SkillXpEvent, type SkillsState } from '../skills';
+import { canTransfer, type ItemSource, type ItemTarget } from '../transfer';
+import type { Hud } from '../ui/hud';
+import type { World } from '../world';
+import { interactionTarget } from './interaction';
+import type { Vec2 } from './types';
+
+export interface ActionDeps {
+  getWorld(): World | null;
+  pos: Vec2;
+  inventory: Inventory;
+  crafting: Crafting;
+  skills: SkillsState;
+  hud: Hud;
+  refresh(): void;
+  persist(): void;
+  updateHud(dt: number): void;
+}
+
+/** Ações de inventário, contentores, crafting e interação com o mundo. */
+export function createActions(deps: ActionDeps) {
+  const { pos, inventory, crafting, skills } = deps;
+
+  function reject(message: string) {
+    deps.hud.toast(message);
+    audio.playError();
+    return false;
+  }
+
+  function playPickup(id?: ItemId) {
+    const item = id && ITEMS[id];
+    audio.playPickup(item && (item.equipSlot || id === 'cloth_rags') ? 'cloth'
+      : id === 'blueprint' || id === 'book' ? 'paper' : item && (item.weapon || id === 'gpu') ? 'metal' : 'default');
+  }
+
+  function dropStacks(stacks: Stack[]) {
+    return deps.getWorld()?.pickups.spawn({ ...pos, stacks, bag: stacks.length > 1 }, { fallback: pos }) ?? false;
+  }
+
+  function changeClothing(slot: BodySlot, options: Omit<NonNullable<Parameters<Inventory['changeClothing']>[1]>, 'drop'>) {
+    let dropped = false;
+    const changed = inventory.changeClothing(slot, {
+      ...options,
+      drop: stacks => {
+        dropped = dropStacks(stacks);
+        return dropped;
+      },
+    });
+    if (changed && dropped && !options.discard) deps.hud.toast('O excedente ficou no chão.');
+    return changed;
+  }
+
+  function pickup(entry: Pickup) {
+    const world = deps.getWorld();
+    if (!world?.pickups.nearby(pos).includes(entry) || !world.pickups.reachable(pos, entry)) return false;
+    if (!inventory.collect(entry.stacks)) return reject('Sem slots livres ou acima do limite de peso.');
+    inventory.ammo += entry.ammo ?? 0;
+    world.pickups.remove(entry);
+    playPickup(entry.stacks[0]?.id);
+    deps.hud.toast(`Recolhido · ${pickupLabel(entry)}`);
+    deps.refresh();
+    return true;
+  }
+
+  function pickupNearest() {
+    const entry = deps.getWorld()?.pickups.nearest(pos);
+    return entry ? pickup(entry) : false;
+  }
+
+  function containerInReach(id: string) {
+    return deps.getWorld()?.containers.nearby(pos).find(entry => entry.id === id);
+  }
+
+  /** Revista um móvel. O conteúdo aparece na coluna central do inventário. */
+  function search(id: string) {
+    const world = deps.getWorld();
+    if (!world || !containerInReach(id)) return;
+    world.containers.markSearched(id);
+    audio.playPickup();
+    deps.updateHud(0);
+    deps.persist();
+  }
+
+  function openContainer(entry: Container) {
+    deps.hud.openContainer(entry.id);
+    search(entry.id);
+  }
+
+  function openNearestContainer() {
+    const entry = deps.getWorld()?.containers.nearest(pos);
+    if (!entry) return false;
+    openContainer(entry);
+    return true;
+  }
+
+  function takeAll(id: string) {
+    const world = deps.getWorld();
+    const entry = containerInReach(id);
+    if (!world || !entry) return;
+    const taken = world.containers.takeAll(id, inventory);
+    if (!taken.length) {
+      reject('Sem slots livres ou acima do limite de peso.');
+      return;
+    }
+    playPickup(taken[0].id);
+    deps.hud.toast(entry.items.length ? 'Sem espaço para o resto.' : `Recolhido · ${entry.label}`);
+    deps.refresh();
+  }
+
+  function storeIn(id: string, ...stacks: Stack[]) {
+    const world = deps.getWorld();
+    if (!world || !containerInReach(id) || !world.containers.deposit(id, ...stacks)) return false;
+    world.containers.markSearched(id);
+    return true;
+  }
+
+  /** Aplica o destino a uma pilha que já está no inventário. */
+  function transferCell(ref: SlotRef, stack: Stack, target: ItemTarget) {
+    switch (target.kind) {
+      case 'cell': return inventory.move(ref, target.ref);
+      case 'container': return inventory.moveTo(ref, target.container);
+      case 'pockets': return inventory.moveTo(ref);
+      case 'body': return changeClothing(target.slot, { from: ref });
+      case 'hands': return inventory.equipWeapon(stack.id);
+      case 'hotbar': return inventory.assignSlot(target.index, stack.id);
+      case 'ground': return dropStacks([{ ...stack }]) && inventory.takeStack(ref);
+      case 'storage': return storeIn(target.container, { ...stack }) && inventory.takeStack(ref);
+    }
+  }
+
+  /** Entrega no destino uma pilha vinda do chão ou de um móvel. */
+  function receive(stack: Stack, target: ItemTarget) {
+    if (target.kind === 'storage') return storeIn(target.container, stack);
+    const taken = target.kind === 'cell' ? inventory.addTo(stack, target.ref.container, target.ref.index)
+      : target.kind === 'container' ? inventory.addTo(stack, target.container)
+        : target.kind === 'body' ? changeClothing(target.slot, { item: stack.id })
+          : inventory.collect([stack]);
+    if (!taken) return false;
+    if (target.kind === 'hands') inventory.equipWeapon(stack.id);
+    if (target.kind === 'hotbar') inventory.assignSlot(target.index, stack.id);
+    return true;
+  }
+
+  function takeFromGround(entry: Pickup, index: number, target: ItemTarget) {
+    const stack = { ...entry.stacks[index] };
+    const world = deps.getWorld();
+    if (!world || !receive(stack, target)) return false;
+    inventory.ammo += entry.ammo ?? 0;
+    entry.ammo = 0;
+    world.pickups.take(entry, index);
+    playPickup(stack.id);
+    return true;
+  }
+
+  function takeFromContainer(entry: Container, index: number, target: ItemTarget) {
+    const stack = { ...entry.items[index] };
+    const world = deps.getWorld();
+    if (!world || !receive(stack, target)) return false;
+    world.containers.take(entry.id, index);
+    playPickup(stack.id);
+    return true;
+  }
+
+  function transferClothing(slot: BodySlot, target: ItemTarget) {
+    // A peça e o que tiver nos bolsos entram juntos no móvel.
+    if (target.kind === 'storage') {
+      return inventory.changeClothing(slot, { discard: true, drop: stacks => storeIn(target.container, ...stacks) });
+    }
+    if (target.kind === 'ground') return changeClothing(slot, { discard: true });
+    if (target.kind === 'pockets') return changeClothing(slot, {});
+    const into = target.kind === 'cell' ? target.ref.container : target.kind === 'container' ? target.container : undefined;
+    return !!into && changeClothing(slot, { into });
+  }
+
+  function transferShortcut(index: number, id: ItemId, target: ItemTarget) {
+    if (target.kind === 'hotbar') return inventory.assignSlot(target.index, id);
+    if (target.kind === 'hands') return inventory.equipWeapon(id);
+    return inventory.assignSlot(index, null);
+  }
+
+  /** Ponto único para arrastar, duplo clique e menu de opções. */
+  function transfer(source: ItemSource, target: ItemTarget): boolean {
+    const world = deps.getWorld();
+    if (!world || !canTransfer(source, target, inventory)) return false;
+    let moved: boolean;
+    if (source.kind === 'ground') {
+      const entry = world.pickups.nearby(pos).find(({ id }) => id === source.entry);
+      if (!entry || entry.stacks[source.index]?.id !== source.id) return false;
+      if (!world.pickups.reachable(pos, entry)) return reject('Não consegues chegar a este item.');
+      moved = takeFromGround(entry, source.index, target);
+    } else if (source.kind === 'storage') {
+      const entry = containerInReach(source.container);
+      if (entry?.items[source.index]?.id !== source.id) return false;
+      moved = takeFromContainer(entry, source.index, target);
+    } else if (source.kind === 'cell') {
+      const stack = inventory.stackAt(source.ref);
+      if (stack?.id !== source.id) return false;
+      moved = transferCell(source.ref, stack, target);
+    } else if (source.kind === 'body') {
+      if (inventory.equippedClothing(source.slot) !== source.id) return false;
+      moved = transferClothing(source.slot, target);
+    } else {
+      moved = transferShortcut(source.index, source.id, target);
+    }
+    if (!moved) return reject('Sem espaço no destino ou acima do limite de peso.');
+    if (source.kind !== 'ground' && source.kind !== 'storage') audio.playUiClick();
+    deps.refresh();
+    return true;
+  }
+
+  function dropOne(ref: SlotRef) {
+    const stack = inventory.stackAt(ref);
+    if (!stack || !dropStacks([{ id: stack.id, quantity: 1 }])) return;
+    inventory.takeOne(ref);
+    audio.playUiClick();
+    deps.refresh();
+  }
+
+  function assign(index: number, id: ItemId | null) {
+    if (inventory.assignSlot(index, id)) deps.refresh();
+  }
+
+  function stow() {
+    if (inventory.stowWeapon()) deps.refresh();
+  }
+
+  function reload() { useItem('ammo_box'); }
+
+  function useItem(id: ItemId, ref?: SlotRef) {
+    const priorAmmo = inventory.ammo;
+    deps.hud.toast(inventory.useItem(id, ref));
+    if (inventory.ammo > priorAmmo) audio.playReload();
+    deps.refresh();
+  }
+
+  function reward(events: SkillXpEvent[]) {
+    for (const event of events) {
+      if (event.type !== 'level-up') continue;
+      audio.playSkillLevelUp();
+      deps.hud.toast(`${SKILL_NAMES[event.skillId]} · Nível ${event.level}`);
+    }
+  }
+
+  function craft(recipeId: string) {
+    const result = crafting.craft(recipeId, deps.getWorld()?.nearbyStations(pos) ?? []);
+    deps.hud.toast(result.message);
+    if (result.ok) {
+      audio.playCraftSuccess();
+      reward(result.events);
+      deps.refresh();
+    } else audio.playError();
+    return result;
+  }
+
+  function useStation(kind: StationProp) {
+    if (kind === 'bed') {
+      inventory.changeVital('energy', 100);
+      inventory.changeVital('stamina', 100);
+      deps.hud.toast('Descansaste. Energia e stamina recuperadas.');
+      deps.refresh();
+    } else {
+      deps.hud.open('crafting', STATION_TAB[kind]);
+      deps.updateHud(0);
+    }
+  }
+
+  function interact() {
+    const world = deps.getWorld();
+    if (!world) return;
+    const target = interactionTarget(world, pos, world.pickups.nearest(pos), world.nearbyStations(pos)[0]);
+    if (!target) return;
+    if (target.kind === 'pickup') pickup(target.at);
+    else if (target.kind === 'container') openContainer(target.at);
+    else useStation(target.at.kind);
+  }
+
+  function selectSlot(index: number) {
+    const id = inventory.slot(index);
+    if (!id) return;
+    if (ITEMS[id].weapon) {
+      inventory.equipWeapon(id);
+      deps.refresh();
+    } else {
+      useItem(id);
+    }
+  }
+
+  return {
+    reject, pickup, pickupNearest, search, openContainer, openNearestContainer, takeAll, dropStacks,
+    transfer, dropOne, assign, stow, reload, useItem, reward, craft, interact, useStation, selectSlot,
+  };
+}
