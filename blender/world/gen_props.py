@@ -2191,6 +2191,487 @@ def loot_bag():
     export_glb("loot_bag")
 
 
+# ---------------------------------------------------------------------------
+# Lote 9 — 3 Estações de Hideout (campfire, bed, drug_lab)
+# ---------------------------------------------------------------------------
+def _lathe_obj(name, profile_rz, cx, cy, mat_ref, verts=8):
+    """Sólido de revolução fechado em torno de eixo vertical (cx, cy)."""
+    v = []
+    ring_starts = []
+    for r, z in profile_rz:
+        if r <= 1e-6:
+            ring_starts.append(("apex", len(v)))
+            v.append((cx, cy, z))
+        else:
+            ring_starts.append(("ring", len(v)))
+            for i in range(verts):
+                a = 2.0 * math.pi * i / verts
+                v.append((cx + r * math.cos(a), cy + r * math.sin(a), z))
+    faces = []
+    for k in range(len(ring_starts) - 1):
+        t0, s0 = ring_starts[k]
+        t1, s1 = ring_starts[k + 1]
+        if t0 == "ring" and t1 == "ring":
+            for i in range(verts):
+                j = (i + 1) % verts
+                faces.append((s0 + i, s0 + j, s1 + j, s1 + i))
+        elif t0 == "apex" and t1 == "ring":
+            for i in range(verts):
+                j = (i + 1) % verts
+                faces.append((s0, s1 + j, s1 + i))
+        elif t0 == "ring" and t1 == "apex":
+            for i in range(verts):
+                j = (i + 1) % verts
+                faces.append((s0 + i, s0 + j, s1))
+    if ring_starts[0][0] == "ring":
+        s0 = ring_starts[0][1]
+        faces.append(tuple(range(s0 + verts - 1, s0 - 1, -1)))
+    if ring_starts[-1][0] == "ring":
+        sn = ring_starts[-1][1]
+        faces.append(tuple(range(sn, sn + verts)))
+    return make_mesh(name, v, faces, mat_ref=mat_ref, triangulate_ngons=True)
+
+
+def _faceted_rock(name, cx, cy, rx, ry, h, yaw, mat_ref):
+    """Pedra facetada irregular com base plana assente exatamente em z = 0.000."""
+    n = 6
+    c, s = math.cos(yaw), math.sin(yaw)
+
+    def xform(x, y, z):
+        return (cx + x * c - y * s, cy + x * s + y * c, z)
+
+    v = []
+    # anel base em z = 0.000
+    for i in range(n):
+        a = 2.0 * math.pi * i / n
+        jitter = 0.88 + 0.20 * ((i * 7 + int(abs(cx * 31))) % 3) * 0.5
+        v.append(xform(rx * jitter * math.cos(a), ry * jitter * math.sin(a), 0.0))
+    # anel médio/superior inclinado
+    for i in range(n):
+        a = 2.0 * math.pi * i / n + 0.25
+        jitter = 0.72 + 0.16 * ((i * 5 + int(abs(cy * 29))) % 3) * 0.5
+        hz = h * (0.72 + 0.18 * (i % 2))
+        v.append(xform(rx * 0.78 * jitter * math.cos(a), ry * 0.78 * jitter * math.sin(a), hz))
+    # vértice de topo ligeiramente descentrado
+    v.append(xform(rx * 0.10, -ry * 0.08, h))
+    top_idx = 2 * n
+
+    faces = [tuple(range(n - 1, -1, -1))]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, n + j, n + i))
+        faces.append((n + i, n + j, top_idx))
+    return make_mesh(name, v, faces, mat_ref=mat_ref, triangulate_ngons=True)
+
+
+def campfire():
+    """Fogueira de sobrevivência (~1.20 x 1.20 x 0.95 m): pedras, brasas, lenha, tripé e panela."""
+    reset_scene()
+    rock_a = mat("rock_a", "concrete_dark", rough=0.95)
+    rock_b = mat("rock_b", "concrete", rough=0.94)
+    rock_c = mat("rock_c", "asphalt", rough=0.96)
+    ash_m = mat("ash", "interior_dark", rough=0.98)
+    ember_m = mat("ember", "ember", rough=0.55)
+    amber_m = mat("amber", "amber", rough=0.50)
+    wood_m = mat("wood", "wood", rough=0.92)
+    wood_d = mat("wood_dark", "wood_dark", rough=0.94)
+    wood_w = mat("wood_weathered", "wood_weathered", rough=0.95)
+    rope_m = mat("rope", "wood_light", rough=0.92)
+    char_m = mat("char", "black_matte", rough=0.96)
+    pot_m = mat("pot", "black_matte", rough=0.65, metal=0.45)
+    iron_m = mat("iron", "metal_dark", rough=0.60, metal=0.55)
+    stew_m = mat("stew", "rust_dark", rough=0.48)
+
+    # --- Anel irregular de 10 pedras facetadas assentes em z = 0.000 ---
+    rock_mats = (rock_a, rock_b, rock_c)
+    n_rocks = 10
+    for i in range(n_rocks):
+        ang = 2.0 * math.pi * i / n_rocks + (0.12 if i % 2 == 0 else -0.08)
+        r_ring = 0.455 + (0.025 if i % 3 == 0 else -0.015)
+        rx = 0.135 + 0.018 * (i % 3)
+        ry = 0.115 + 0.015 * ((i + 1) % 3)
+        h = 0.125 + 0.022 * ((i * 2) % 3)
+        _faceted_rock(f"stone_{i}", r_ring * math.cos(ang), r_ring * math.sin(ang),
+                      rx, ry, h, ang + 0.4, rock_mats[i % 3])
+
+    # --- Cama de cinza escura + núcleo de brasas avermelhadas/âmbar ---
+    cone("ash_bed", 0.43, 0.30, 0.045, (0.0, 0.0, 0.0225), ash_m, verts=10)
+    cone("ember_bed", 0.26, 0.14, 0.042, (0.0, 0.0, 0.048), ember_m, verts=8)
+    coals = [
+        ( 0.06,  0.04, 0.072, (0.075, 0.055, 0.040), ember_m, 0.4),
+        (-0.08,  0.05, 0.070, (0.068, 0.058, 0.038), amber_m, 1.1),
+        ( 0.02, -0.07, 0.074, (0.072, 0.050, 0.042), amber_m, -0.5),
+        (-0.03,  0.00, 0.082, (0.080, 0.064, 0.044), ember_m, 0.8),
+        ( 0.11, -0.04, 0.062, (0.058, 0.046, 0.032), ember_m, 1.5),
+        (-0.10, -0.06, 0.062, (0.060, 0.048, 0.034), amber_m, -1.0),
+    ]
+    for i, (cx, cy, cz, sz, m_ref, rz) in enumerate(coals):
+        rbox(f"coal_{i}", sz, (cx, cy, cz), m_ref, rot=(0.2, -0.15, rz))
+
+    # --- 5 toros de lenha cruzados com pontas interiores carbonizadas ---
+    logs = [
+        ((-0.34, -0.14, 0.048), ( 0.08,  0.03, 0.150), 0.044, wood_m),
+        (( 0.34, -0.12, 0.048), (-0.06,  0.05, 0.145), 0.042, wood_d),
+        (( 0.04, -0.34, 0.048), (-0.02,  0.07, 0.138), 0.040, wood_w),
+        ((-0.24,  0.26, 0.048), ( 0.06, -0.06, 0.142), 0.041, wood_m),
+        (( 0.25,  0.25, 0.048), (-0.05, -0.05, 0.134), 0.039, wood_d),
+    ]
+    for i, (p0, p1, rad, m_ref) in enumerate(logs):
+        v0, v1 = Vector(p0), Vector(p1)
+        v_mid = v0.lerp(v1, 0.68)
+        limb_chain(f"log_wood_{i}", [(v0, rad), (v_mid, rad * 0.94)], m_ref, verts=5)
+        limb_chain(f"log_char_{i}", [(v_mid, rad * 0.92), (v1, rad * 0.72)], char_m, verts=5, embed=0.02)
+
+    # --- Tripé rústico de 3 varas de madeira amarradas no topo (frente +Y aberta!) ---
+    apex = Vector((0.0, 0.0, 0.86))
+    tripod_angles = (
+        math.radians(-90.0),   # traseira (-Y)
+        math.radians(32.0),    # frente-direita (+X, +Y)
+        math.radians(148.0),   # frente-esquerda (-X, +Y)
+    )
+    pole_mats = (wood_w, wood_m, wood_d)
+    for i, ang in enumerate(tripod_angles):
+        p_foot = Vector((0.50 * math.cos(ang), 0.50 * math.sin(ang), 0.0))
+        u = (apex - p_foot).normalized()
+        p_top = apex + u * 0.115  # pontas cruzam e sobressaem ligeiramente (~0.95 m)
+        limb_chain(f"tripod_pole_{i}", [(p_foot, 0.030), (apex, 0.024), (p_top, 0.018)],
+                   pole_mats[i], verts=5, flat_base_z=0.0)
+    # Amarração de corda a prender as 3 varas no cruzamento
+    for i, (lz, lr) in enumerate(((0.835, 0.052), (0.860, 0.056), (0.885, 0.050))):
+        cyl(f"lashing_{i}", lr, 0.020, (0.0, 0.0, lz), rope_m, verts=8)
+
+    # --- Haste / corrente metálica + caldeiro/panela preta pendurada sobre as brasas ---
+    strut("pot_rod", (0.0, 0.0, 0.84), (0.0, 0.0, 0.65), 0.016, 0.016, iron_m)
+    for i, cz in enumerate((0.635, 0.585, 0.535)):
+        box(f"chain_link_{i}", (0.026 if i % 2 == 0 else 0.014,
+                                0.014 if i % 2 == 0 else 0.026, 0.054),
+            (0.0, 0.0, cz), iron_m)
+
+    # Asa metálica em arco da panela ligada ao elo inferior e às 2 orelhas laterais
+    limb_chain(
+        "pot_bail",
+        [
+            ((-0.145, 0.0, 0.435), 0.009),
+            ((-0.115, 0.0, 0.505), 0.008),
+            (( 0.000, 0.0, 0.532), 0.009),
+            (( 0.115, 0.0, 0.505), 0.008),
+            (( 0.145, 0.0, 0.435), 0.009),
+        ],
+        iron_m, verts=4,
+    )
+    for sx in (-1, 1):
+        box(f"pot_lug_{sx}", (0.026, 0.024, 0.032), (sx * 0.148, 0.0, 0.432), iron_m)
+
+    # Caldeiro metálico preto oco sobre as brasas (z = 0.255 .. 0.445)
+    pot_prof = [
+        (0.000, 0.255),
+        (0.095, 0.262),
+        (0.148, 0.305),
+        (0.156, 0.365),
+        (0.142, 0.422),
+        (0.154, 0.442),   # rebordo exterior
+        (0.136, 0.445),
+        (0.130, 0.395),   # parede interior
+    ]
+    _lathe_obj("cauldron", pot_prof, 0.0, 0.0, pot_m, verts=10)
+    # Caldo quente / guisado visível dentro da panela
+    cyl("pot_stew", 0.131, 0.018, (0.0, 0.0, 0.408), stew_m, verts=10)
+    box("pot_chunk_a", (0.036, 0.028, 0.014), (0.035, 0.025, 0.418), amber_m, rot_z=0.4)
+    box("pot_chunk_b", (0.030, 0.024, 0.012), (-0.042, -0.020, 0.417), wood_m, rot_z=-0.5)
+
+    export_glb("campfire")
+
+
+def bed():
+    """Cama de abrigo/militar (~1.05 x 2.05 x 0.85 m): estrutura metálica, colchão, almofada e cobertor."""
+    reset_scene()
+    frame_m = mat("frame", "metal_dark", rough=0.65, metal=0.50)
+    metal_m = mat("metal", "metal", rough=0.55, metal=0.55)
+    foot_m = mat("foot", "tire", rough=0.92)
+    matt_m = mat("mattress", "white_off", rough=0.92)
+    matt_w = mat("mattress_worn", "concrete", rough=0.94)
+    pillow_m = mat("pillow", "white_off", rough=0.90)
+    blanket_m = mat("blanket", "moss", rough=0.94)
+    blanket_d = mat("blanket_fold", "tarp", rough=0.94)
+
+    # Orientação: cabeceira em -Y (trás), peseira em +Y (frente) -> vista frontal-3/4 vê tudo limpo!
+    px = 0.495
+    y_head = -0.995
+    y_foot = 0.995
+
+    # --- 4 pés de borracha + 4 postes tubulares metálicos (assentes em z = 0.000) ---
+    for sx in (-1, 1):
+        # Cabeceira (-Y, altura 0.85 m)
+        cyl(f"foot_h_{sx}", 0.028, 0.020, (sx * px, y_head, 0.010), foot_m, verts=6)
+        cyl(f"post_h_{sx}", 0.024, 0.815, (sx * px, y_head, 0.4275), frame_m, verts=6)
+        cyl(f"cap_h_{sx}", 0.028, 0.016, (sx * px, y_head, 0.842), metal_m, verts=6)
+        # Peseira (+Y, altura 0.60 m)
+        cyl(f"foot_f_{sx}", 0.028, 0.020, (sx * px, y_foot, 0.010), foot_m, verts=6)
+        cyl(f"post_f_{sx}", 0.024, 0.565, (sx * px, y_foot, 0.3025), frame_m, verts=6)
+        cyl(f"cap_f_{sx}", 0.028, 0.016, (sx * px, y_foot, 0.592), metal_m, verts=6)
+        # Longarinas laterais do estrado
+        box(f"side_rail_{sx}", (0.036, 1.98, 0.056), (sx * px, 0.0, 0.312), frame_m)
+
+    # --- Travessas do estrado sob o colchão ---
+    for sy in (-0.62, -0.20, 0.22, 0.64):
+        box(f"slat_{sy:.2f}", (0.96, 0.055, 0.024), (0.0, sy, 0.302), metal_m)
+
+    # --- Cabeceira (-Y) e peseira (+Y) em tubos metálicos com barras verticais ---
+    # Cabeceira: barra superior, inferior + 5 varões verticais
+    cyl("head_rail_top", 0.020, 0.99, (0.0, y_head, 0.800), frame_m, verts=6, rot=(0.0, HALF_PI, 0.0))
+    cyl("head_rail_mid", 0.016, 0.99, (0.0, y_head, 0.540), frame_m, verts=6, rot=(0.0, HALF_PI, 0.0))
+    box("head_rail_bot", (0.98, 0.034, 0.044), (0.0, y_head, 0.312), frame_m)
+    for bx in (-0.33, -0.165, 0.0, 0.165, 0.33):
+        cyl(f"head_bar_{bx:.2f}", 0.011, 0.48, (bx, y_head, 0.562), metal_m, verts=6)
+
+    # Peseira: barra superior, inferior + 5 varões verticais
+    cyl("foot_rail_top", 0.020, 0.99, (0.0, y_foot, 0.555), frame_m, verts=6, rot=(0.0, HALF_PI, 0.0))
+    box("foot_rail_bot", (0.98, 0.034, 0.044), (0.0, y_foot, 0.312), frame_m)
+    for bx in (-0.33, -0.165, 0.0, 0.165, 0.33):
+        cyl(f"foot_bar_{bx:.2f}", 0.011, 0.24, (bx, y_foot, 0.435), metal_m, verts=6)
+
+    # --- Colchão gasto orgânico (loft ao longo de X, z = 0.320 .. 0.495) ---
+    def matt_ring(sag, edge_round):
+        z0 = 0.320
+        z1 = 0.495 - sag
+        return [
+            (-0.955, z0 + edge_round),
+            (-0.935, z0),
+            ( 0.935, z0),
+            ( 0.955, z0 + edge_round),
+            ( 0.955, z1 - edge_round),
+            ( 0.930, z1),
+            (-0.930, z1),
+            (-0.955, z1 - edge_round),
+        ]
+
+    matt_sections = [
+        (-0.475, matt_ring(0.012, 0.024)),
+        (-0.320, matt_ring(0.004, 0.012)),
+        ( 0.000, matt_ring(0.016, 0.012)),  # ligeiro afundamento de uso no centro
+        ( 0.320, matt_ring(0.005, 0.012)),
+        ( 0.475, matt_ring(0.012, 0.024)),
+    ]
+    loft_x("mattress", matt_sections, matt_m, cap_ends=True)
+    # Remendo / mancha discreta gasta na parte superior descoberta do colchão
+    box("matt_wear_strip", (0.76, 0.26, 0.008), (-0.04, -0.38, 0.488), matt_w, rot_z=0.05)
+
+    # --- Almofada amolgada na cabeceira (y = -0.74, com depressão central de cabeça) ---
+    def pillow_ring(scale_y, h_top, z_base):
+        hy = 0.175 * scale_y
+        return [
+            (-0.74 - hy,       z_base + 0.028),
+            (-0.74 - hy * 0.7, z_base),
+            (-0.74 + hy * 0.7, z_base),
+            (-0.74 + hy,       z_base + 0.025),
+            (-0.74 + hy * 0.65, z_base + h_top),
+            (-0.74 - hy * 0.65, z_base + h_top + 0.016),  # mais alta encostada à cabeceira
+        ]
+
+    pillow_sections = [
+        (-0.34, pillow_ring(0.84, 0.052, 0.488)),
+        (-0.18, pillow_ring(1.02, 0.118, 0.486)),
+        ( 0.02, pillow_ring(0.94, 0.082, 0.482)),  # amolgadela central!
+        ( 0.19, pillow_ring(1.00, 0.114, 0.486)),
+        ( 0.34, pillow_ring(0.82, 0.050, 0.488)),
+    ]
+    loft_x("pillow", pillow_sections, pillow_m, cap_ends=True)
+
+    # --- Cobertor verde-musgo a cobrir 2/3 inferiores (y = -0.22 .. +0.96) + dobra superior ---
+    # Caimento orgânico sobre o topo e ligeiramente sobre as laterais do colchão
+    b_top = 0.514
+    blanket_sections = [
+        (-0.502, [(-0.22, 0.365), (0.955, 0.355), (0.955, 0.495), (-0.22, 0.495)]),
+        (-0.478, [(-0.22, 0.495), (0.965, 0.495), (0.965, b_top), (-0.22, b_top)]),
+        (-0.150, [(-0.22, 0.492), (0.965, 0.492), (0.965, b_top + 0.008), (-0.22, b_top + 0.006)]),
+        ( 0.180, [(-0.22, 0.492), (0.965, 0.492), (0.965, b_top + 0.004), (-0.22, b_top + 0.010)]),
+        ( 0.478, [(-0.22, 0.495), (0.965, 0.495), (0.965, b_top), (-0.22, b_top)]),
+        ( 0.502, [(-0.22, 0.372), (0.955, 0.362), (0.955, 0.495), (-0.22, 0.495)]),
+    ]
+    loft_x("blanket_main", blanket_sections, blanket_m, cap_ends=True)
+
+    # Dobra superior (turn-down cuff) espessa em y = -0.24 .. -0.02 com avesso ligeiramente mais escuro
+    cuff_sections = [
+        (-0.506, [(-0.235, 0.385), (-0.015, 0.395), (-0.015, 0.508), (-0.235, 0.508)]),
+        (-0.480, [(-0.235, 0.508), (-0.015, 0.508), (-0.015, 0.538), (-0.235, 0.534)]),
+        ( 0.000, [(-0.235, 0.508), (-0.015, 0.508), (-0.015, 0.544), (-0.235, 0.538)]),
+        ( 0.480, [(-0.235, 0.508), (-0.015, 0.508), (-0.015, 0.538), (-0.235, 0.534)]),
+        ( 0.506, [(-0.235, 0.392), (-0.015, 0.402), (-0.015, 0.508), (-0.235, 0.508)]),
+    ]
+    loft_x("blanket_cuff", cuff_sections, blanket_d, cap_ends=True)
+
+    export_glb("bed")
+
+
+def drug_lab():
+    """Bancada química clandestina (~1.65 x 0.78 x 1.55 m): mesa metálica, destilação, balança e tabuleiro."""
+    reset_scene()
+    frame_m = mat("frame", "metal_dark", rough=0.62, metal=0.52)
+    steel_m = mat("steel", "metal", rough=0.48, metal=0.60)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.32, metal=0.78)
+    foot_m = mat("foot", "tire", rough=0.92)
+    glass_m = mat("chem_glass", "chem_glass", rough=0.18, metal=0.05)
+    amber_m = mat("amber", "amber", rough=0.28)
+    green_m = mat("green", "green_cross", rough=0.35)
+    red_m = mat("red", "red_cross", rough=0.55)
+    blue_m = mat("blue", "sign_blue", rough=0.72)
+    yellow_m = mat("yellow", "yellow_faded", rough=0.75)
+    white_m = mat("white", "white_off", rough=0.80)
+    black_m = mat("black", "black_matte", rough=0.80)
+    ember_m = mat("ember", "ember", rough=0.45)
+    crate_m = mat("crate", "wood_weathered", rough=0.92)
+    tarp_m = mat("tarp", "tarp", rough=0.88)
+    screen_m = mat("screen", "glass_lit", rough=0.25)
+
+    # --- Mesa industrial metálica (1.64 x 0.76 m, tampo em z = 0.89, rack traseiro até 1.55 m) ---
+    for sx in (-0.78, 0.78):
+        for sy in (-0.34, 0.34):
+            box(f"foot_{sx:.2f}_{sy:.2f}", (0.068, 0.068, 0.020), (sx, sy, 0.010), foot_m)
+            box(f"leg_{sx:.2f}_{sy:.2f}", (0.054, 0.054, 0.820), (sx, sy, 0.430), frame_m)
+    # Travessas sob o tampo + prateleira inferior (z = 0.22)
+    for sy in (-0.34, 0.34):
+        box(f"apron_x_{sy:.2f}", (1.51, 0.036, 0.054), (0.0, sy, 0.813), frame_m)
+    for sx in (-0.78, 0.78):
+        box(f"apron_y_{sx:.2f}", (0.036, 0.63, 0.054), (sx, 0.0, 0.813), frame_m)
+    box("lower_shelf", (1.54, 0.68, 0.036), (0.0, 0.0, 0.228), steel_m)
+
+    # Tampo industrial metálico gasto (z = 0.840 .. 0.890)
+    box("tabletop", (1.64, 0.76, 0.050), (0.0, 0.0, 0.865), steel_m)
+    box("tabletop_trim_f", (1.65, 0.016, 0.044), (0.0, 0.382, 0.865), frame_m)
+
+    # Estrutura metálica traseira elevada (y = -0.35, z até 1.55 m) com prateleira alta
+    for sx in (-0.78, 0.78):
+        box(f"rack_post_{sx:.2f}", (0.044, 0.044, 0.660), (sx, -0.35, 1.220), frame_m)
+    box("rack_top_bar", (1.60, 0.044, 0.040), (0.0, -0.35, 1.530), frame_m)
+    box("rack_mid_shelf", (1.52, 0.16, 0.024), (0.0, -0.29, 1.280), steel_m)
+    box("upper_box_a", (0.24, 0.12, 0.11), (0.48, -0.28, 1.347), white_m)
+    box("upper_box_b", (0.16, 0.11, 0.14), (0.24, -0.28, 1.362), amber_m)
+
+    # --- Prateleira inferior: 2 jerricans de reagente + caixa de stock (z base = 0.246) ---
+    def add_jerrycan(prefix, x, y, yaw, body_mat, cap_mat):
+        z0 = 0.246
+        rbox(f"{prefix}_body", (0.18, 0.28, 0.34), (x, y, z0 + 0.170), body_mat, rot=(0.0, 0.0, yaw))
+        rbox(f"{prefix}_handle", (0.048, 0.14, 0.045), (x, y - 0.04, z0 + 0.362), body_mat, rot=(0.0, 0.0, yaw))
+        rbox(f"{prefix}_cap", (0.046, 0.046, 0.042), (x, y + 0.08, z0 + 0.360), cap_mat, rot=(0.0, 0.0, yaw))
+        rbox(f"{prefix}_lbl", (0.188, 0.12, 0.11), (x, y + 0.02, z0 + 0.195), white_m, rot=(0.0, 0.0, yaw))
+
+    add_jerrycan("jcan_a", -0.54, 0.04, 0.10, blue_m, red_m)
+    add_jerrycan("jcan_b", -0.26, -0.02, -0.08, yellow_m, black_m)
+    # Caixa de stock à direita na prateleira inferior
+    box("lower_crate", (0.50, 0.38, 0.28), (0.36, 0.02, 0.246 + 0.140), crate_m)
+    box("lower_crate_tape", (0.506, 0.075, 0.286), (0.36, 0.02, 0.246 + 0.140), tarp_m)
+
+    # --- Aparelho de destilação / síntese química no lado esquerdo-centro do tampo (z0 = 0.890) ---
+    z0 = 0.890
+    # 1. Fogareiro / bico metálico com brasa/chama (x = -0.52, y = -0.02)
+    bx, by = -0.52, -0.02
+    box("burner_base", (0.24, 0.22, 0.044), (bx, by, z0 + 0.022), frame_m)
+    box("burner_knob", (0.032, 0.020, 0.026), (bx + 0.06, by + 0.115, z0 + 0.024), red_m)
+    for ang in (0.0, 2.094, 4.188):
+        strut(f"burner_leg_{ang:.1f}",
+              (bx + 0.085 * math.cos(ang), by + 0.085 * math.sin(ang), z0 + 0.040),
+              (bx + 0.072 * math.cos(ang), by + 0.072 * math.sin(ang), z0 + 0.135),
+              0.014, 0.014, chrome_m)
+    ring_z("burner_ring", bx, by, z0 + 0.128, z0 + 0.142, 0.060, 0.080, frame_m, verts=6)
+    cone("burner_flame", 0.044, 0.012, 0.068, (bx, by, z0 + 0.082), ember_m, verts=5)
+
+    # 2. Balão de vidro de ebulição #1 sobre o fogareiro (líquido âmbar + corpo vidro + rolha)
+    f1_liq = [
+        (0.036, z0 + 0.140),
+        (0.092, z0 + 0.180),
+        (0.092, z0 + 0.224),
+    ]
+    _lathe_obj("flask1_liquid", f1_liq, bx, by, amber_m, verts=7)
+    f1_glass = [
+        (0.090, z0 + 0.224),
+        (0.066, z0 + 0.272),
+        (0.028, z0 + 0.308),
+        (0.032, z0 + 0.382),
+    ]
+    _lathe_obj("flask1_glass", f1_glass, bx, by, glass_m, verts=7)
+    box("flask1_stopper", (0.048, 0.048, 0.032), (bx, by, z0 + 0.396), black_m)
+
+    # 3. Suporte metálico vertical (retort stand) com 2 garras a segurar balão e condensador
+    rx, ry = -0.30, -0.14
+    box("stand_base", (0.20, 0.16, 0.018), (rx, ry, z0 + 0.009), frame_m)
+    box("stand_rod", (0.020, 0.020, 0.62), (rx, ry, z0 + 0.315), chrome_m)
+    strut("clamp_flask1", (rx, ry, z0 + 0.355), (bx + 0.025, by, z0 + 0.355), 0.014, 0.014, frame_m)
+    strut("clamp_cond", (rx, ry, z0 + 0.425), (-0.28, 0.00, z0 + 0.395), 0.014, 0.014, frame_m)
+
+    # 4. Balão Erlenmeyer de recolha #2 assente no tampo (x = -0.06, y = 0.04)
+    fx2, fy2 = -0.06, 0.04
+    f2_liq = [
+        (0.090, z0 + 0.000),
+        (0.072, z0 + 0.088),
+    ]
+    _lathe_obj("flask2_liquid", f2_liq, fx2, fy2, green_m, verts=7)
+    f2_glass = [
+        (0.071, z0 + 0.088),
+        (0.030, z0 + 0.190),
+        (0.030, z0 + 0.254),
+    ]
+    _lathe_obj("flask2_glass", f2_glass, fx2, fy2, glass_m, verts=7)
+    box("flask2_stopper", (0.046, 0.046, 0.030), (fx2, fy2, z0 + 0.266), black_m)
+
+    # 5. Tubo / condensador contínuo ligando balão #1 ao balão #2 (0 peças flutuantes!)
+    limb_chain(
+        "condenser_tube",
+        [
+            ((bx, by, z0 + 0.405), 0.011),
+            ((bx, by, z0 + 0.485), 0.011),
+            ((-0.42, -0.01, z0 + 0.490), 0.011),
+            ((-0.14,  0.03, z0 + 0.350), 0.011),
+            ((fx2, fy2, z0 + 0.320), 0.011),
+            ((fx2, fy2, z0 + 0.270), 0.011),
+        ],
+        chrome_m, verts=4,
+    )
+    # Camisa de vidro de arrefecimento à volta do troço diagonal do condensador
+    limb_chain(
+        "condenser_jacket",
+        [
+            ((-0.39, -0.005, z0 + 0.475), 0.027),
+            ((-0.17,  0.025, z0 + 0.365), 0.027),
+        ],
+        glass_m, verts=6,
+    )
+
+    # --- 3 frascos de reagentes com rótulos coloridos sobre o tampo ---
+    bottles = [
+        (0.18, -0.14, 0.040, 0.145, amber_m, red_m),
+        (0.30, -0.16, 0.036, 0.125, glass_m, yellow_m),
+        (0.41, -0.13, 0.042, 0.160, blue_m, white_m),
+    ]
+    for i, (rx_b, ry_b, rad, bh, bm, lm) in enumerate(bottles):
+        cyl(f"reagent_body_{i}", rad, bh, (rx_b, ry_b, z0 + bh * 0.5), bm, verts=6)
+        box(f"reagent_lbl_{i}", (rad * 1.45, rad * 1.65, bh * 0.44), (rx_b, ry_b + rad * 0.22, z0 + bh * 0.48), lm)
+        box(f"reagent_cap_{i}", (rad * 0.95, rad * 0.95, 0.026), (rx_b, ry_b, z0 + bh + 0.013), black_m)
+
+    # --- Pequena balança digital de precisão (x = +0.20, y = +0.18) ---
+    sx_s, sy_s = 0.20, 0.18
+    box("scale_body", (0.18, 0.21, 0.030), (sx_s, sy_s, z0 + 0.015), black_m)
+    box("scale_pan", (0.135, 0.125, 0.010), (sx_s, sy_s - 0.024, z0 + 0.035), chrome_m)
+    box("scale_screen", (0.095, 0.040, 0.006), (sx_s - 0.025, sy_s + 0.072, z0 + 0.032), screen_m)
+    box("scale_btn", (0.036, 0.026, 0.006), (sx_s + 0.055, sy_s + 0.072, z0 + 0.032), white_m)
+    cone("scale_powder", 0.034, 0.006, 0.022, (sx_s, sy_s - 0.024, z0 + 0.051), white_m, verts=4)
+
+    # --- Tabuleiro metálico com pó, espátula e pacote selado (x = +0.56, y = +0.10) ---
+    tx, ty = 0.56, 0.10
+    box("tray_base", (0.38, 0.28, 0.012), (tx, ty, z0 + 0.006), chrome_m)
+    for sy_r in (-0.135, 0.135):
+        box(f"tray_rim_x_{sy_r:.2f}", (0.38, 0.014, 0.024), (tx, ty + sy_r, z0 + 0.012), steel_m)
+    for sx_r in (-0.185, 0.185):
+        box(f"tray_rim_y_{sx_r:.2f}", (0.014, 0.26, 0.024), (tx + sx_r, ty, z0 + 0.012), steel_m)
+    # Montinho de pó branco + raspador metálico
+    cone("tray_powder_a", 0.062, 0.010, 0.036, (tx - 0.085, ty + 0.01, z0 + 0.030), white_m, verts=5)
+    rbox("tray_scraper", (0.080, 0.046, 0.005), (tx - 0.055, ty + 0.078, z0 + 0.015), frame_m, rot=(0.0, 0.0, -0.35))
+    # Pacote selado com cinta amarela no tabuleiro
+    rbox("drug_brick", (0.145, 0.105, 0.044), (tx + 0.082, ty - 0.015, z0 + 0.034), white_m, rot=(0.0, 0.0, 0.16))
+    rbox("drug_brick_tape", (0.034, 0.110, 0.048), (tx + 0.082, ty - 0.015, z0 + 0.034), yellow_m, rot=(0.0, 0.0, 0.16))
+
+    export_glb("drug_lab")
+
+
 PROPS = {
     "dead_tree_a": dead_tree_a,
     "dead_tree_b": dead_tree_b,
@@ -2210,6 +2691,9 @@ PROPS = {
     "chest": chest,
     "loot_bag": loot_bag,
     "street_sign": street_sign,
+    "campfire": campfire,
+    "bed": bed,
+    "drug_lab": drug_lab,
 }
 
 

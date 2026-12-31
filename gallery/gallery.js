@@ -13,15 +13,17 @@ const CATEGORIES = {
     'dead_tree_a', 'dead_tree_b', 'lamp_post', 'fence_segment', 'barrel', 'crate', 'dumpster',
     'bench', 'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio',
     'safe', 'chest', 'loot_bag', 'street_sign',
+    'campfire', 'bed', 'drug_lab',
   ],
   personagens: ['survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader', 'scavenger', 'boss'],
-  armas: ['pistol', 'rifle', 'shotgun', 'melee_axe', 'knife'],
+  armas: ['pistol', 'rifle', 'shotgun', 'melee_axe', 'knife', 'barbed_bat'],
   itens: [
     'medkit', 'bandage', 'ammo_box', 'backpack', 'food_can', 'water_bottle', 'book', 'key',
     'gpu', 'laptop', 'crypto_coin', 'drug_plant', 'drug_pack', 'flashlight', 'battery', 'tire',
     'fuel_can', 'scrap_parts',
     'wood_planks', 'nails_box', 'duct_tape', 'cloth_rags', 'rope', 'wire_spool', 'circuit_board',
     'steel_pipe', 'gunpowder', 'alcohol_bottle', 'seeds_pack', 'cooked_meal', 'hammer', 'wrench',
+    'lockpick_set', 'blueprint', 'armor_vest', 'weapon_scope', 'weapon_silencer', 'molotov',
   ],
 };
 
