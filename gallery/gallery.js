@@ -20,6 +20,8 @@ const CATEGORIES = {
     'medkit', 'bandage', 'ammo_box', 'backpack', 'food_can', 'water_bottle', 'book', 'key',
     'gpu', 'laptop', 'crypto_coin', 'drug_plant', 'drug_pack', 'flashlight', 'battery', 'tire',
     'fuel_can', 'scrap_parts',
+    'wood_planks', 'nails_box', 'duct_tape', 'cloth_rags', 'rope', 'wire_spool', 'circuit_board',
+    'steel_pipe', 'gunpowder', 'alcohol_bottle', 'seeds_pack', 'cooked_meal', 'hammer', 'wrench',
   ],
 };
 

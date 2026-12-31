@@ -38,6 +38,7 @@ SPECS = {
     "rust_dark": ("#5e3520", 0.95, 0.05),
     "wood": ("#6b4f36", 0.90, 0.0),
     "wood_dark": ("#4a3524", 0.90, 0.0),
+    "wood_light": ("#8f6e4c", 0.90, 0.0),
     "brass": ("#b08a3e", 0.60, 0.55),
     "gold": ("#c9a13b", 0.50, 0.60),
     "copper": ("#a8643c", 0.52, 0.65),
@@ -82,6 +83,13 @@ SPECS = {
     "gpu_shroud": ("#2c3034", 0.80, 0.10),
     "battery": ("#2a2d31", 0.85, 0.0),
     "mask": ("#1e2022", 0.94, 0.0),
+    # crafting lote 8
+    "pcb_green": ("#264c38", 0.72, 0.05),
+    "duct_silver": ("#838a91", 0.56, 0.32),
+    "glass_amber": ("#6e3b18", 0.22, 0.06),
+    "enamel_blue": ("#2f4c5e", 0.46, 0.14),
+    "stew": ("#5c2f18", 0.54, 0.0),
+    "carrot": ("#b86328", 0.80, 0.0),
 }
 
 _mats = {}
@@ -1628,6 +1636,692 @@ def build_scrap_parts(b):
 
 
 # ---------------------------------------------------------------------------
+# Lote 8: Materiais, componentes e ferramentas de crafting (14 itens)
+# ---------------------------------------------------------------------------
+def build_wood_planks(b):
+    """Pilha atada de 5 tábuas gastas (2 tons de madeira) com 2 cintas escuras e pregos."""
+    # (cx, cy, cz, sx, sy, sz, yaw_deg, mat)
+    planks = [
+        # camada inferior assente em z=0 (2 tábuas largas)
+        (-0.008, -0.058, 0.018, 0.468, 0.106, 0.036, -1.8, "wood"),
+        (0.010, 0.058, 0.018, 0.476, 0.106, 0.036, 1.5, "wood_light"),
+        # camada intermédia (2 tábuas ligeiramente desalinhadas)
+        (0.012, -0.054, 0.054, 0.460, 0.102, 0.036, 2.0, "wood_light"),
+        (-0.010, 0.056, 0.054, 0.472, 0.104, 0.036, -1.6, "wood"),
+        # tábua superior centrada
+        (0.004, -0.004, 0.090, 0.448, 0.112, 0.036, 1.2, "wood_light"),
+    ]
+    for cx, cy, cz, sx, sy, sz, yaw, mat in planks:
+        Mp = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(math.radians(yaw), 4, "Z")
+        b.add(box(sx, sy, sz), mat, parent=Mp)
+        # topos cortados mais escuros (ligeiramente salientes para leitura sem z-fighting)
+        for s in (-1, 1):
+            b.add(box(0.004, sy - 0.004, sz - 0.004), "wood_dark", loc=(s * (sx * 0.5 + 0.001), 0, 0), parent=Mp)
+        # pequena fenda/veio longitudinal discreta
+        b.add(box(sx * 0.52, 0.005, 0.0025), "wood_dark", loc=(0.04, 0.015, sz * 0.5 + 0.001), parent=Mp)
+    # cabeças de pregos discretas nas extremidades das tábuas visíveis
+    nail_spots = [
+        (-0.185, -0.025, 0.1095), (-0.175, 0.018, 0.1095),
+        (0.180, -0.015, 0.1095), (0.192, 0.020, 0.1095),
+        (0.195, -0.082, 0.0735), (-0.195, 0.082, 0.0735),
+    ]
+    for nx, ny, nz in nail_spots:
+        b.add(cyl(0.0052, 0.0052, 0.004, 6), "gunmetal", loc=(nx, ny, nz))
+    # 2 cintas/cordas escuras bem ajustadas ao contorno escalonado da pilha
+    strap_profile = [
+        (-0.118, 0.000), (0.118, 0.000),
+        (0.118, 0.075), (0.062, 0.078),
+        (0.062, 0.112), (-0.062, 0.112),
+        (-0.062, 0.078), (-0.118, 0.075),
+    ]
+    for sx in (-0.105, 0.105):
+        sw = 0.018
+        st = 0.0055
+        # anel fechado contornando a pilha sem folgas
+        for i in range(len(strap_profile)):
+            y0, z0 = strap_profile[i]
+            y1, z1 = strap_profile[(i + 1) % len(strap_profile)]
+            seg(b, (sx, y0, z0 + 0.002), (sx, y1, z1 + 0.002), sw, st, "charcoal_dark")
+        # nó / fivela metálica no topo de cada cinta
+        b.add(box(0.024, 0.026, 0.009), "brown", loc=(sx, -0.010, 0.114))
+        b.add(box(0.014, 0.018, 0.011), "steel", loc=(sx, 0.016, 0.114))
+
+
+def build_nails_box(b):
+    """Caixa aberta de cartão estilo oficina cheia de pregos + 4 pregos soltos assentes em z=0."""
+    # caixa deslocada ligeiramente para -X para equilibrar com os pregos soltos à direita/frente
+    ox, oy = -0.024, 0.008
+    bw, bd, bh, th = 0.116, 0.088, 0.068, 0.0045
+    # fundo + 4 paredes (caixa oca real)
+    b.add(box(bw, bd, th), "wood_light", loc=(ox, oy, th * 0.5))
+    b.add(box(bw, th, bh), "wood_light", loc=(ox, oy - bd * 0.5 + th * 0.5, bh * 0.5))
+    b.add(box(bw, th, bh), "wood", loc=(ox, oy + bd * 0.5 - th * 0.5, bh * 0.5))
+    b.add(box(th, bd - 2 * th, bh), "wood_light", loc=(ox - bw * 0.5 + th * 0.5, oy, bh * 0.5))
+    b.add(box(th, bd - 2 * th, bh), "wood", loc=(ox + bw * 0.5 - th * 0.5, oy, bh * 0.5))
+    # tampa traseira aberta para cima (~108°), aba lateral dobrada e aba frontal curta aberta
+    Mlid = Matrix.Translation((ox, oy + bd * 0.5 - th * 0.5, bh)) @ Matrix.Rotation(math.radians(-20), 4, "X")
+    b.add(box(bw, th, 0.036), "wood_light", loc=(0, 0, 0.018), parent=Mlid)
+    b.add(box(bw - 0.008, 0.003, 0.024), "paper", loc=(0, -0.0025, 0.018), parent=Mlid)
+    for s in (-1, 1):
+        Mfl = Matrix.Translation((ox + s * (bw * 0.5 - th * 0.5), oy, bh)) @ Matrix.Rotation(math.radians(s * 68), 4, "Y")
+        b.add(box(th, bd * 0.72, 0.022), "wood", loc=(0, 0, 0.011), parent=Mfl)
+    # rótulo frontal estilo oficina (faixa escura + amarelo + ícone de prego)
+    fy = oy - bd * 0.5 - 0.0015
+    b.add(box(0.088, 0.003, 0.042), "dark", loc=(ox, fy, 0.034))
+    b.add(box(0.082, 0.0035, 0.014), "yellow", loc=(ox, fy - 0.0005, 0.042))
+    b.add(box(0.052, 0.0035, 0.005), "paper", loc=(ox - 0.008, fy - 0.0005, 0.023))
+    b.add(box(0.012, 0.0035, 0.004), "steel_light", loc=(ox + 0.028, fy - 0.0005, 0.024))
+    # cama interior de pregos + 10 pregos visíveis a sobressair da caixa
+    b.add(box(bw - 2 * th - 0.002, bd - 2 * th - 0.002, 0.048), "charcoal", loc=(ox, oy, 0.028))
+    inner_nails = [
+        (-0.036, -0.020, 0.052, 12, -16), (-0.012, -0.022, 0.056, -8, 14),
+        (0.014, -0.018, 0.054, 18, 6), (0.036, -0.016, 0.052, -14, -10),
+        (-0.028, 0.004, 0.057, -15, 10), (0.000, 0.002, 0.059, 8, -12),
+        (0.028, 0.005, 0.055, -10, 15), (-0.024, 0.022, 0.054, 6, 14),
+        (0.006, 0.020, 0.056, -12, -8), (0.032, 0.020, 0.053, 15, -12),
+    ]
+    for dx, dy, nz, rx, ry in inner_nails:
+        Mn = Matrix.Translation((ox + dx, oy + dy, nz)) @ Euler((math.radians(rx), math.radians(ry), 0), "XYZ").to_matrix().to_4x4()
+        b.add(box(0.0046, 0.0046, 0.022), "steel", loc=(0, 0, -0.004), parent=Mn)
+        b.add(cyl(0.0070, 0.0070, 0.0032, 6), "steel_light", loc=(0, 0, 0.008), parent=Mn)
+    # 4 pregos soltos assentes no chão (z=0) ao lado direito e frente da caixa
+    loose_nails = [
+        (0.058, -0.022, 22),
+        (0.072, 0.006, -14),
+        (0.054, 0.028, 48),
+        (0.026, -0.056, -72),
+    ]
+    for lx, ly, yaw in loose_nails:
+        # cabeça de raio 0.0058 toca z=0 -> centro em z=0.0058
+        Ml = Matrix.Translation((lx, ly, 0.0058)) @ Matrix.Rotation(math.radians(yaw), 4, "Z")
+        b.add(cyl(0.0058, 0.0058, 0.0030, 6), "steel_light", loc=(-0.020, 0, 0), rot=(0, 90, 0), parent=Ml)
+        b.add(box(0.036, 0.0042, 0.0042), "steel", loc=(0.000, 0, 0), parent=Ml)
+        b.add(tbox(0.0042, 0.0042, 0.0006, 0.0006, 0.008), "gunmetal", loc=(0.022, 0, 0), rot=(0, 90, 0), parent=Ml)
+
+
+def build_duct_tape(b):
+    """Rolo espesso de fita-cola prateada (tube oco) com núcleo de cartão e aba descolada rente."""
+    r_out, r_in, h = 0.057, 0.029, 0.056
+    # corpo principal de fita-cola cinzenta prateada
+    b.add(tube(r_out, r_in, h, 16), "duct_silver", loc=(0, 0, h * 0.5))
+    # anéis subtis de camadas de fita no topo (não-coplanares)
+    b.add(tube(0.049, 0.046, h + 0.0010, 16), "steel_light", loc=(0, 0, h * 0.5))
+    b.add(tube(0.038, 0.0355, h + 0.0010, 16), "steel", loc=(0, 0, h * 0.5))
+    # núcleo interior de cartão castanho + risca impressa interior
+    b.add(tube(r_in, r_in - 0.0040, h - 0.001, 16), "wood_light", loc=(0, 0, h * 0.5))
+    b.add(tube(r_in - 0.0038, r_in - 0.0044, 0.016, 16), "red", loc=(0, 0, h * 0.5))
+    # aba de fita ligeiramente descolada rente ao rolo (assente em z=0, zero flutuação)
+    tail_pts = [
+        (0.044, -0.034, 0.0024),   # tangente embutida no rolo
+        (0.059, -0.025, 0.0022),
+        (0.070, -0.032, 0.0020),
+        (0.076, -0.044, 0.0018),   # ponta ligeiramente dobrada
+    ]
+    tail_rings = []
+    for i, (x, y, th) in enumerate(tail_pts):
+        if i < len(tail_pts) - 1:
+            dx, dy = tail_pts[i + 1][0] - x, tail_pts[i + 1][1] - y
+        else:
+            dx, dy = x - tail_pts[i - 1][0], y - tail_pts[i - 1][1]
+        L = max(1e-6, math.hypot(dx, dy))
+        nx, ny = -dy / L * th * 0.5, dx / L * th * 0.5
+        tail_rings.append([
+            (x - nx, y - ny, 0.0),
+            (x + nx, y + ny, 0.0),
+            (x + nx, y + ny, h - 0.001),
+            (x - nx, y - ny, h - 0.001),
+        ])
+    b.add(loft(tail_rings), "steel_light")
+
+
+def build_cloth_rags(b):
+    """Pilha orgânica dobrada de 3 panos/trapos rasgados de algodão gasto atados com cordel."""
+    def add_folded_rag(z_base, w, d, h, yaw, mat, trim_mat):
+        M = Matrix.Translation((0, 0, z_base)) @ Matrix.Rotation(math.radians(yaw), 4, "Z")
+        # secção dobrada com lombada arredondada na frente (-Y) e borda irregular atrás (+Y)
+        stations = [
+            (-w * 0.50, d * 0.90, h * 0.72),
+            (-w * 0.30, d * 1.02, h * 1.04),
+            (0.00,      d * 0.96, h * 0.92),  # ligeira cintura onde o cordel aperta!
+            (w * 0.30,  d * 1.03, h * 1.05),
+            (w * 0.50,  d * 0.88, h * 0.70),
+        ]
+        rings = []
+        for x, ld, lh in stations:
+            hd = ld * 0.5
+            rings.append([
+                (x, -hd * 0.88, 0.0),
+                (x,  hd * 0.92, 0.0),
+                (x,  hd * 1.00, lh * 0.48),
+                (x,  hd * 0.88, lh),
+                (x, -hd * 0.84, lh),
+                (x, -hd * 1.00, lh * 0.50),
+            ])
+        b.add(loft(rings), mat, parent=M)
+        # dobra/costura visível na frente (-Y)
+        b.add(box(w * 0.82, 0.006, h * 0.16), trim_mat, loc=(0, -d * 0.48, h * 0.48), parent=M)
+
+    # 3 camadas orgânicas rodadas com naturalidade
+    add_folded_rag(0.000, 0.228, 0.175, 0.028, -9, "gray_cloth", "charcoal")
+    add_folded_rag(0.025, 0.214, 0.166, 0.027, 11, "dirty_white", "apron")
+    add_folded_rag(0.050, 0.196, 0.152, 0.027, -4, "offwhite", "dirty_white")
+    # 2 pontas rasgadas de pano a cair naturalmente até z=0
+    b.add(tbox(0.046, 0.052, 0.032, 0.026, 0.010), "gray_cloth", loc=(-0.105, -0.072, 0.005), rot=(0, 0, -24))
+    b.add(tbox(0.040, 0.048, 0.026, 0.024, 0.012), "dirty_white", loc=(0.098, -0.068, 0.006), rot=(0, 0, 18))
+    # cordel / tira estreita de pano a atar a pilha ao centro + nó superior
+    cord_prof = [
+        (-0.082, 0.003), (0.082, 0.003),
+        (0.086, 0.040), (0.078, 0.077),
+        (-0.078, 0.077), (-0.086, 0.040),
+    ]
+    for i in range(len(cord_prof)):
+        y0, z0 = cord_prof[i]
+        y1, z1 = cord_prof[(i + 1) % len(cord_prof)]
+        seg(b, (0.0, y0, z0), (0.0, y1, z1), 0.016, 0.006, "brown_light")
+    # nó no topo + duas pontas curtas apoiadas sobre o pano superior
+    b.add(box(0.024, 0.022, 0.012), "brown", loc=(0, -0.006, 0.082), rot=(0, 0, 15))
+    seg(b, (0.006, -0.008, 0.082), (0.042, -0.034, 0.078), 0.009, 0.005, "brown_light")
+    seg(b, (-0.006, -0.004, 0.082), (-0.038, -0.028, 0.078), 0.009, 0.005, "brown_light")
+
+
+def build_rope(b):
+    """Meada/rolo de corda rústica entrançada (anéis empilhados) atada com 2 voltas e ponta no chão."""
+    def add_rope_ring(cx, cy, cz, rx, ry, r_tube, yaw_deg, mat, seg_u=14, seg_v=6):
+        M = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(math.radians(yaw_deg), 4, "Z")
+        rings = []
+        for i in range(seg_u):
+            a = 2.0 * math.pi * i / seg_u
+            ca, sa = math.cos(a), math.sin(a)
+            p = Vector((rx * ca, ry * sa, 0.0))
+            tang = Vector((-rx * sa, ry * ca, 0.0)).normalized()
+            up = Vector((0.0, 0.0, 1.0))
+            rad = tang.cross(up).normalized()
+            ring_pts = []
+            for j in range(seg_v):
+                ph = 2.0 * math.pi * j / seg_v + i * 0.5  # ligeira torção de corda
+                off = rad * (r_tube * math.cos(ph)) + up * (r_tube * math.sin(ph))
+                ring_pts.append(tuple(M @ (p + off)))
+            rings.append(ring_pts)
+        # fechar o anel ligando o último ao primeiro
+        rings.append(rings[0])
+        b.add(loft(rings, cap_start=False, cap_end=False), mat)
+
+    rt = 0.0155
+    # 3 voltas grossas empilhadas (base em z = rt -> toca z=0)
+    add_rope_ring(0.0, 0.0, rt,        0.118, 0.092, rt, 0,   "khaki")
+    add_rope_ring(0.004, -0.003, 0.044, 0.112, 0.088, rt, 7,   "wood_light")
+    add_rope_ring(-0.003, 0.004, 0.072, 0.105, 0.082, rt, -5,  "khaki")
+    # 2 voltas transversais de amarração a segurar a meada na frente-esquerda
+    for ang_deg, mat in ((-18, "wood"), (-6, "brown_light")):
+        rad = math.radians(ang_deg)
+        wx, wy = 0.110 * math.cos(rad), 0.086 * math.sin(rad)
+        Mw = (Matrix.Translation((wx, wy, 0.044))
+              @ Matrix.Rotation(rad + math.pi * 0.5, 4, "Z")
+              @ Matrix.Rotation(math.radians(90), 4, "Y"))
+        b.add(tube(0.048, 0.036, 0.015, 10), mat, parent=Mw, scale=(1.0, 0.58, 1.0))
+    # ponta solta de corda a sair tangente do anel inferior e pousada em z=0
+    tail_path = [
+        (0.045, -0.086, rt),
+        (0.092, -0.096, rt),
+        (0.132, -0.108, rt),
+        (0.156, -0.096, rt),
+    ]
+    tail_rings = []
+    for i, pt in enumerate(tail_path):
+        p = Vector(pt)
+        if i < len(tail_path) - 1:
+            t = (Vector(tail_path[i + 1]) - p).normalized()
+        else:
+            t = (p - Vector(tail_path[i - 1])).normalized()
+        up = Vector((0, 0, 1))
+        rad = t.cross(up).normalized()
+        rr = rt * (0.95 if i < len(tail_path) - 1 else 0.78)
+        tail_rings.append([
+            tuple(p + rad * (rr * math.cos(2 * math.pi * j / 6)) + up * (rr * math.sin(2 * math.pi * j / 6)))
+            for j in range(6)
+        ])
+    b.add(loft(tail_rings, cap_start=True, cap_end=True), "wood_light")
+    # fita/ponta atada perfeitamente alinhada com a extremidade solta
+    seg(b, (0.145, -0.101, rt), (0.157, -0.095, rt), 0.024, 0.024, "brown")
+
+
+def build_wire_spool(b):
+    """Bobina de fio de cobre com abas em plástico/madeira escura, núcleo oco e ponta de fio no chão."""
+    # abas inferior e superior (12 lados, ocos ao centro para passagem do eixo)
+    b.add(tube(0.072, 0.018, 0.013, 12), "dark", loc=(0, 0, 0.0065))
+    b.add(tube(0.072, 0.018, 0.013, 12), "dark", loc=(0, 0, 0.1235))
+    # núcleo oco interior + raios de reforço + pequeno rótulo técnico no topo
+    b.add(tube(0.025, 0.018, 0.118, 10), "charcoal", loc=(0, 0, 0.065))
+    for i in range(4):
+        a = math.radians(i * 90 + 45)
+        b.add(box(0.040, 0.009, 0.003), "gunmetal",
+              loc=(0.046 * math.cos(a), 0.046 * math.sin(a), 0.131), rot=(0, 0, i * 90 + 45))
+    b.add(box(0.030, 0.018, 0.0022), "yellow", loc=(0.0, -0.046, 0.1312))
+    b.add(box(0.020, 0.005, 0.0026), "dark", loc=(0.0, -0.046, 0.1315))
+    # fio de cobre enrolado em 6 voltas salientes (lathe estriado limpo)
+    wire_prof = [(0.026, 0.013)]
+    n_turns = 6
+    z0, z1 = 0.014, 0.116
+    dz = (z1 - z0) / n_turns
+    for k in range(n_turns):
+        zb = z0 + k * dz
+        wire_prof.append((0.0535, zb))
+        wire_prof.append((0.0595, zb + dz * 0.5))
+    wire_prof.append((0.0535, z1))
+    wire_prof.append((0.026, 0.117))
+    b.add(lathe(wire_prof, 12), "copper")
+    # 2 anéis de contraste em latão/cobre claro para leitura das espiras
+    for zw in (0.042, 0.084):
+        b.add(cyl(0.0602, 0.0602, 0.006, 12, cap=False), "brass", loc=(0, 0, zw))
+    # ponta de fio de cobre a sair da lateral em curva suave até ao chão (z=0)
+    wire_path = [
+        (0.054, -0.018, 0.044),
+        (0.068, -0.030, 0.032),
+        (0.078, -0.046, 0.014),
+        (0.086, -0.062, 0.0040),
+        (0.082, -0.078, 0.0038),
+        (0.066, -0.088, 0.0038),
+    ]
+    wrings = []
+    rw = 0.0036
+    prev_side = Vector((1, 0, 0))
+    for i, pt in enumerate(wire_path):
+        p = Vector(pt)
+        if i == 0:
+            t = (Vector(wire_path[1]) - p).normalized()
+        elif i == len(wire_path) - 1:
+            t = (p - Vector(wire_path[-2])).normalized()
+        else:
+            t = (Vector(wire_path[i + 1]) - Vector(wire_path[i - 1])).normalized()
+        # transporte paralelo simples para evitar torção no cotovelo
+        side = prev_side - t * prev_side.dot(t)
+        if side.length < 1e-4:
+            side = t.cross(Vector((0, 0, 1)))
+        side.normalize()
+        prev_side = side
+        n_up = t.cross(side).normalized()
+        wrings.append([
+            tuple(p + side * (rw * math.cos(2 * math.pi * j / 6)) + n_up * (rw * math.sin(2 * math.pi * j / 6)))
+            for j in range(6)
+        ])
+    b.add(loft(wrings), "copper")
+
+
+def build_circuit_board(b):
+    """Placa PCB verde-escuro com ICs pretos, condensadores, trilhas douradas, furos e conector."""
+    # placa PCB base assente em z=0 (espessura 4.5 mm)
+    b.add(box(0.196, 0.142, 0.0045), "pcb_green", loc=(0, 0, 0.00225))
+    # furos de montagem dourados nos 4 cantos (anel hexagonal limpo)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.add(cyl(0.0085, 0.0085, 0.0054, 6), "gold", loc=(sx * 0.084, sy * 0.058, 0.0028))
+            b.add(cyl(0.0042, 0.0042, 0.0060, 6), "black", loc=(sx * 0.084, sy * 0.058, 0.0030))
+    # microcontrolador principal (QFP preto com pinos metálicos e marcação branca)
+    b.add(box(0.044, 0.044, 0.0085), "charcoal_dark", loc=(-0.010, 0.004, 0.0085))
+    b.add(box(0.0055, 0.0055, 0.0015), "offwhite", loc=(-0.024, -0.010, 0.0132))
+    for s in (-1, 1):
+        b.add(box(0.036, 0.004, 0.003), "steel_light", loc=(-0.010, 0.004 + s * 0.0235, 0.0058))
+        b.add(box(0.004, 0.036, 0.003), "steel_light", loc=(-0.010 + s * 0.0235, 0.004, 0.0058))
+    # 2 chips integrados retangulares secundários
+    for cx, cy, sx, sy in ((0.048, 0.028, 0.032, 0.016), (-0.056, -0.032, 0.028, 0.014)):
+        b.add(box(sx, sy, 0.0075), "black", loc=(cx, cy, 0.0080))
+        for s in (-1, 1):
+            b.add(box(sx * 0.84, 0.003, 0.003), "steel_light", loc=(cx, cy + s * (sy * 0.5 + 0.0015), 0.0058))
+    # 3 condensadores eletrolíticos cilíndricos verticais (2 grandes, 1 médio)
+    caps = [
+        (0.056, -0.028, 0.0105, 0.022, "blue_dark"),
+        (0.032, -0.034, 0.0090, 0.019, "dark"),
+        (-0.064, 0.026, 0.0085, 0.018, "blue_dark"),
+    ]
+    for cx, cy, r, h, mat in caps:
+        b.add(cyl(r, r, h, 8), mat, loc=(cx, cy, 0.0045 + h * 0.5))
+        b.add(cyl(r * 0.88, r * 0.88, 0.0020, 8), "steel_light", loc=(cx, cy, 0.0045 + h + 0.0005))
+    # bobina de cobre (indutor toroidal) + 3 resistências coloridas
+    b.add(tube(0.013, 0.006, 0.009, 8), "copper", loc=(0.012, 0.044, 0.0090))
+    for rx, ry in ((-0.038, 0.042), (-0.018, 0.042), (0.046, 0.000)):
+        b.add(box(0.014, 0.0065, 0.0065), "wood_light", loc=(rx, ry, 0.0080))
+        b.add(box(0.003, 0.0070, 0.0070), "red", loc=(rx - 0.003, ry, 0.0080))
+        b.add(box(0.003, 0.0070, 0.0070), "gold", loc=(rx + 0.003, ry, 0.0080))
+    # trilhas douradas em relevo (assentes claramente acima da placa, sem z-fighting)
+    traces = [
+        (-0.010, -0.044, 0.004, 0.042),
+        (0.004, -0.044, 0.004, 0.042),
+        (-0.052, 0.004, 0.034, 0.0035),
+        (0.024, 0.018, 0.028, 0.0035),
+        (-0.046, -0.012, 0.026, 0.0035),
+        (0.026, -0.012, 0.042, 0.0035),
+    ]
+    for tx, ty, tsx, tsy in traces:
+        b.add(box(tsx, tsy, 0.0014), "gold", loc=(tx, ty, 0.0052))
+    # conector de borda dourado (edge pins) na frente (-Y)
+    b.add(box(0.068, 0.014, 0.0042), "pcb_green", loc=(-0.004, -0.075, 0.0021))
+    for i in range(6):
+        px = -0.029 + i * 0.010
+        b.add(box(0.005, 0.012, 0.0052), "gold", loc=(px, -0.075, 0.0026))
+    # conector metálico lateral (I/O blindado na esquerda -X)
+    b.add(box(0.022, 0.036, 0.018), "steel_light", loc=(-0.092, -0.006, 0.0135))
+    b.add(box(0.004, 0.026, 0.011), "black", loc=(-0.102, -0.006, 0.0135))
+    # bloco de pinos header na direita (+X)
+    b.add(box(0.010, 0.044, 0.010), "black", loc=(0.088, 0.012, 0.0095))
+    for i in range(4):
+        b.add(box(0.0032, 0.0032, 0.009), "gold", loc=(0.088, -0.003 + i * 0.010, 0.0175))
+
+
+def build_steel_pipe(b):
+    """Tubo de aço galvanizado/enferrujado deitado em z=0 com roscas, luva roscada, cotovelo e válvula."""
+    zc = 0.030  # eixo do tubo (luvas/cotovelo de raio 0.030 tocam z=0)
+    # corpo principal oco ao longo de X (de x=-0.195 a x=+0.155)
+    b.add(tube(0.022, 0.0155, 0.350, 10), "steel", loc=(-0.020, 0.010, zc), rot=(0, 90, 0))
+    # manchas/faixas de ferrugem exteriores no tubo (sem faces internas redundantes)
+    b.add(cyl(0.0226, 0.0226, 0.072, 10, cap=False), "rust", loc=(0.045, 0.010, zc), rot=(0, 90, 0))
+    b.add(cyl(0.0226, 0.0226, 0.035, 10, cap=False), "rust_dark", loc=(-0.095, 0.010, zc), rot=(0, 90, 0))
+    # ponta esquerda roscada (oca na ponta + anéis exteriores de rosca)
+    b.add(tube(0.0215, 0.0155, 0.026, 10), "steel_light", loc=(-0.206, 0.010, zc), rot=(0, 90, 0))
+    for rx in (-0.214, -0.206, -0.198):
+        b.add(cyl(0.0235, 0.0235, 0.0052, 10), "gunmetal", loc=(rx, 0.010, zc), rot=(0, 90, 0))
+    # luva/união roscada (coupling) com sextavado central em x=-0.138 (assente em z=0)
+    b.add(cyl(0.030, 0.030, 0.054, 10), "gunmetal", loc=(-0.138, 0.010, zc), rot=(0, 90, 0))
+    b.add(cyl(0.031, 0.031, 0.022, 6), "rust_dark", loc=(-0.138, 0.010, zc), rot=(0, 90, 0))
+    # colar/flange discreta no centro + pequena válvula de corte vermelha no topo
+    b.add(cyl(0.030, 0.030, 0.022, 10), "gunmetal", loc=(-0.018, 0.010, zc), rot=(0, 90, 0))
+    b.add(cyl(0.0085, 0.008, 0.024, 6), "brass", loc=(-0.018, 0.010, zc + 0.032))
+    b.add(tube(0.022, 0.015, 0.007, 8), "red", loc=(-0.018, 0.010, zc + 0.044))
+    b.add(box(0.038, 0.0055, 0.0055), "red", loc=(-0.018, 0.010, zc + 0.044))
+    b.add(box(0.0055, 0.038, 0.0055), "red", loc=(-0.018, 0.010, zc + 0.044))
+    b.add(cyl(0.005, 0.005, 0.010, 6), "steel_light", loc=(-0.018, 0.010, zc + 0.046))
+    # cotovelo de 90° na ponta direita (+X), virando para a frente (-Y) com boca oca visível!
+    b.add(cyl(0.030, 0.030, 0.024, 10), "rust_dark", loc=(0.158, 0.010, zc), rot=(0, 90, 0))
+    elbow_rings = []
+    for k in range(4):
+        ang = math.radians(k * 30.0)  # 0° (+X) até 90° (-Y)
+        cx_e = 0.168 + 0.034 * math.sin(ang)
+        cy_e = 0.010 - 0.034 * (1.0 - math.cos(ang))
+        tx, ty = math.cos(ang), -math.sin(ang)
+        nx, ny = -ty, tx
+        rr = 0.025
+        elbow_rings.append([
+            (cx_e + nx * rr * math.cos(2 * math.pi * j / 10),
+             cy_e + ny * rr * math.cos(2 * math.pi * j / 10),
+             zc + rr * math.sin(2 * math.pi * j / 10))
+            for j in range(10)
+        ])
+    b.add(loft(elbow_rings, cap_start=True, cap_end=False), "gunmetal")
+    # colar frontal oco do cotovelo apontado para -Y (assente em z=0) + interior escuro
+    b.add(tube(0.030, 0.017, 0.028, 10), "rust_dark", loc=(0.202, -0.034, zc), rot=(90, 0, 0))
+    b.add(cyl(0.017, 0.017, 0.014, 10), "black", loc=(0.202, -0.028, zc), rot=(90, 0, 0))
+
+
+def build_gunpowder(b):
+    """Lata metálica escura de pólvora com tampa vermelha/latão, rótulo de perigo e montinho de pó."""
+    # lata posicionada ligeiramente recuada (+Y) para o montinho de pó ficar bem à frente (-Y)
+    oy = 0.018
+    # virola base + corpo retangular chanfrado + ombros inclinados + topo
+    b.add(box(0.116, 0.072, 0.008), "gunmetal", loc=(0, oy, 0.004))
+    b.add(tbox(0.112, 0.068, 0.114, 0.070, 0.132), "charcoal", loc=(0, oy, 0.074))
+    b.add(tbox(0.114, 0.070, 0.088, 0.050, 0.020), "gunmetal", loc=(0, oy, 0.150))
+    # costura lateral vertical discreta
+    for s in (-1, 1):
+        b.add(box(0.004, 0.008, 0.132), "dark", loc=(s * 0.057, oy, 0.074))
+    # gargalo em latão + tampa de rosca vermelha estriada
+    b.add(cyl(0.018, 0.018, 0.014, 10), "brass", loc=(0, oy, 0.167))
+    b.add(cyl(0.021, 0.020, 0.018, 10), "red", loc=(0, oy, 0.181))
+    b.add(cyl(0.016, 0.016, 0.003, 10), "rust_dark", loc=(0, oy, 0.191))
+    # rótulo envolvente de perigo (amarelo + faixas vermelhas + losango de perigo na frente -Y)
+    b.add(box(0.1165, 0.0725, 0.076), "yellow", loc=(0, oy, 0.076))
+    b.add(box(0.1175, 0.0735, 0.013), "red", loc=(0, oy, 0.108))
+    b.add(box(0.1175, 0.0735, 0.010), "red", loc=(0, oy, 0.044))
+    # símbolo de perigo (losango vermelho + ponto escuro) na face frontal (-Y)
+    fy = oy - 0.0372
+    b.add(box(0.028, 0.003, 0.028), "red", loc=(0, fy, 0.076), rot=(0, 45, 0))
+    b.add(box(0.006, 0.0036, 0.014), "black", loc=(0, fy - 0.0005, 0.080))
+    b.add(box(0.006, 0.0036, 0.005), "black", loc=(0, fy - 0.0005, 0.068))
+    # montinho cónico de pólvora escura derramado à frente em z=0 + grãos soltos
+    pile_prof = [
+        (0.036, 0.000),
+        (0.030, 0.006),
+        (0.020, 0.015),
+        (0.008, 0.023),
+        (0.000, 0.027),
+    ]
+    b.add(lathe(pile_prof, 10), "black", loc=(0.012, -0.044, 0.0), scale=(1.15, 0.88, 1.0))
+    b.add(lathe([(0.018, 0.0), (0.012, 0.006), (0.0, 0.012)], 8), "charcoal_dark", loc=(-0.022, -0.038, 0.0))
+    for gx, gy, gs in ((-0.042, -0.052, 0.0045), (0.048, -0.054, 0.0040),
+                       (0.026, -0.074, 0.0038), (-0.008, -0.068, 0.0042)):
+        b.add(box(gs, gs, gs * 0.7), "black", loc=(gx, gy, gs * 0.35), rot=(0, 0, gx * 800))
+
+
+def build_alcohol_bottle(b):
+    """Garrafa de vidro âmbar de álcool/desinfetante (lathe) com tampa branca e rótulo com cruz."""
+    profile = [
+        (0.034, 0.000),
+        (0.041, 0.008),
+        (0.042, 0.022),
+        (0.042, 0.142),
+        (0.039, 0.158),
+        (0.029, 0.176),   # ombros curvos
+        (0.019, 0.192),
+        (0.0155, 0.200),  # gargalo estreito
+        (0.0155, 0.226),
+        (0.0175, 0.230),  # anel da boca
+        (0.0160, 0.234),
+    ]
+    b.add(lathe(profile, 12), "glass_amber")
+    # tampa/rolha branca estriada no topo
+    b.add(cyl(0.0182, 0.0182, 0.005, 12), "offwhite", loc=(0, 0, 0.233))
+    b.add(cyl(0.0186, 0.0178, 0.020, 12), "med_white", loc=(0, 0, 0.245))
+    b.add(cyl(0.0150, 0.0150, 0.0025, 12), "offwhite", loc=(0, 0, 0.256))
+    # rótulo envolvente creme + faixas vermelhas + cruz vermelha frontal (sem z-fighting)
+    b.add(cyl(0.0430, 0.0430, 0.082, 12), "paper", loc=(0, 0, 0.086))
+    b.add(cyl(0.0435, 0.0435, 0.008, 12), "red", loc=(0, 0, 0.120))
+    b.add(cyl(0.0435, 0.0435, 0.008, 12), "red", loc=(0, 0, 0.052))
+    # cruz médica vermelha na frente (-Y) feita com 3 blocos sem sobreposição coplanar
+    b.add(box(0.009, 0.003, 0.032), "red", loc=(0, -0.0436, 0.086))
+    for s in (-1, 1):
+        b.add(box(0.0115, 0.003, 0.009), "red", loc=(s * 0.01025, -0.0436, 0.086))
+
+
+def build_seeds_pack(b):
+    """2 saquetas kraft de sementes sobrepostas com faixa verde e folha + 4 sementes em z=0."""
+    def add_packet(M, paper_mat, band_mat):
+        # saqueta selada ligeiramente almofadada no centro
+        b.add(box(0.104, 0.144, 0.004), "paper", loc=(0, 0, 0.002), parent=M)
+        b.add(tbox(0.098, 0.122, 0.086, 0.108, 0.011), paper_mat, loc=(0, 0, 0.0085), parent=M)
+        # costuras seladas no topo e base da saqueta
+        for sy in (-0.068, 0.068):
+            b.add(box(0.104, 0.009, 0.0052), "wood_light", loc=(0, sy, 0.0026), parent=M)
+        # faixa verde + janela creme + ícone geométrico de folha na frente (topo da saqueta)
+        b.add(box(0.088, 0.026, 0.0025), band_mat, loc=(0, 0.032, 0.0145), parent=M)
+        b.add(box(0.060, 0.052, 0.0022), "offwhite", loc=(0, -0.014, 0.0142), parent=M)
+        # folha geométrica + caule
+        b.add(box(0.005, 0.022, 0.0026), "moss_dark", loc=(0, -0.026, 0.0155), parent=M)
+        b.add(leaf_geo(0.034, 0.024, arch=0.003, thick=0.0025), "leaf",
+              loc=(0, -0.022, 0.0155), rot=(0, 0, -24), parent=M)
+        b.add(leaf_geo(0.024, 0.018, arch=0.002, thick=0.0025), "moss",
+              loc=(0, -0.024, 0.0155), rot=(0, 0, 32), parent=M)
+
+    # saqueta 1 deitada em z=0
+    M1 = Matrix.Translation((-0.012, 0.012, 0.0)) @ Matrix.Rotation(math.radians(-8), 4, "Z")
+    add_packet(M1, "wood_light", "moss_dark")
+    # saqueta 2 apoiada em cima e ligeiramente rodada (totalmente assente, sem flutuar!)
+    M2 = (Matrix.Translation((0.014, 0.018, 0.014))
+          @ Matrix.Rotation(math.radians(14), 4, "Z")
+          @ Matrix.Rotation(math.radians(4.5), 4, "X"))
+    add_packet(M2, "paper", "leaf")
+    # 4 sementes pequenas assentes em z=0 à frente (-Y)
+    seeds = [
+        (-0.028, -0.078, 25, "soil"),
+        (-0.006, -0.088, -18, "brown"),
+        (0.018, -0.082, 42, "wood_dark"),
+        (0.038, -0.074, -35, "soil"),
+    ]
+    for sx, sy, yaw, smat in seeds:
+        b.add(lathe([(0.0, -0.007), (0.0046, -0.002), (0.0040, 0.004), (0.0, 0.008)], 6),
+              smat, loc=(sx, sy, 0.0042), rot=(90, 0, yaw), scale=(1.0, 0.80, 1.0))
+
+
+def build_cooked_meal(b):
+    """Tigela esmaltada de campismo (oca via lathe) com guisado quente em relevo + colher apoiada."""
+    # tigela esmaltada oca em revolução (parede exterior + rebordo + parede interior até ao caldo)
+    bowl_prof = [
+        (0.056, 0.000),
+        (0.062, 0.006),
+        (0.080, 0.028),
+        (0.092, 0.056),
+        (0.095, 0.068),
+        (0.099, 0.073),   # aba exterior do rebordo
+        (0.094, 0.077),
+        (0.087, 0.072),   # parede interior
+        (0.083, 0.054),
+    ]
+    b.add(lathe(bowl_prof, 14), "enamel_blue")
+    # rebordo metálico contrastante + base metálica escura
+    b.add(tube(0.0995, 0.0875, 0.0075, 14), "steel_light", loc=(0, 0, 0.074))
+    b.add(cyl(0.058, 0.058, 0.004, 14), "dark", loc=(0, 0, 0.002))
+    # superfície do guisado quente (ligeiramente abaulada no centro)
+    stew_prof = [
+        (0.084, 0.050),
+        (0.084, 0.058),
+        (0.048, 0.062),
+        (0.000, 0.063),
+    ]
+    b.add(lathe(stew_prof, 14), "stew")
+    # pedaços saborosos de carne, cenoura, batata e ervas em relevo na superfície do guisado
+    chunks = [
+        # carne estufada
+        (-0.032, -0.018, 0.063, 0.024, 0.018, 0.014, 20, "rust_dark"),
+        (0.026, 0.016, 0.063, 0.026, 0.020, 0.014, -35, "brown"),
+        (-0.006, 0.034, 0.062, 0.022, 0.017, 0.013, 12, "rust_dark"),
+        (0.004, -0.026, 0.064, 0.020, 0.018, 0.013, 45, "brown"),
+        # cenoura
+        (0.034, -0.022, 0.063, 0.014, 0.014, 0.011, 15, "carrot"),
+        (-0.042, 0.018, 0.062, 0.013, 0.014, 0.010, -25, "carrot"),
+        (0.002, 0.006, 0.065, 0.015, 0.012, 0.011, 30, "carrot"),
+        # batata
+        (-0.024, 0.012, 0.064, 0.018, 0.015, 0.012, -15, "paper"),
+        (0.038, -0.002, 0.062, 0.016, 0.014, 0.011, 22, "offwhite"),
+        # ervas / ervilhas
+        (-0.014, -0.004, 0.065, 0.009, 0.009, 0.007, 10, "leaf"),
+        (0.018, -0.008, 0.065, 0.008, 0.009, 0.007, 40, "moss"),
+        (-0.028, 0.032, 0.062, 0.009, 0.008, 0.007, -18, "leaf"),
+        (0.014, 0.034, 0.062, 0.008, 0.008, 0.007, 25, "leaf"),
+    ]
+    for cx, cy, cz, sx, sy, sz, yaw, mat in chunks:
+        b.add(tbox(sx, sy, sx * 0.80, sy * 0.80, sz), mat, loc=(cx, cy, cz), rot=(8, -6, yaw))
+    # colher metálica apoiada firmemente na borda direita-frente e mergulhada no guisado
+    Msp = (Matrix.Translation((0.074, -0.045, 0.074))
+           @ Matrix.Rotation(math.radians(-32), 4, "Z")
+           @ Matrix.Rotation(math.radians(-20), 4, "Y"))
+    # cabo da colher (de fora para dentro, ligeiramente saliente para boa leitura)
+    b.add(tbox(0.011, 0.016, 0.0065, 0.0085, 0.132), "steel_light", loc=(0.026, 0, 0.004), rot=(0, -90, 0), parent=Msp)
+    # concha da colher parcialmente mergulhada no caldo
+    b.add(cyl(0.017, 0.014, 0.005, 8), "steel_light", loc=(-0.048, 0, 0.001), scale=(1.25, 0.85, 1.0), parent=Msp)
+    b.add(cyl(0.013, 0.013, 0.003, 8), "steel", loc=(-0.048, 0, 0.003), scale=(1.20, 0.80, 1.0), parent=Msp)
+
+
+def build_hammer(b):
+    """Martelo de carpinteiro deitado em z=0: cabo ergonómico de madeira, pega escura e cabeça com unhas."""
+    zc = 0.022  # altura do eixo central (cabeça com 0.040 de altura -> assente em z=0)
+
+    def h_ring(x, ry, rz, seg=8):
+        return [(x, ry * math.cos(2 * math.pi * i / seg),
+                 zc + rz * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+
+    # cabo ergonómico de madeira (loft de secções ovais ao longo de X)
+    b.add(loft([
+        h_ring(-0.165, 0.017, 0.014),  # extremidade da pega
+        h_ring(-0.110, 0.015, 0.013),
+        h_ring(-0.045, 0.014, 0.012),
+        h_ring(0.025,  0.013, 0.011),  # pescoço fino
+        h_ring(0.088,  0.015, 0.013),
+        h_ring(0.145,  0.016, 0.014),  # olho da cabeça
+    ]), "wood")
+    # pega escura antiderrapante na metade traseira do cabo
+    b.add(loft([
+        h_ring(-0.168, 0.0185, 0.0155),
+        h_ring(-0.115, 0.0165, 0.0142),
+        h_ring(-0.052, 0.0155, 0.0132),
+    ]), "rubber")
+    for rx in (-0.148, -0.122, -0.096, -0.070):
+        b.add(cyl(0.0165, 0.0165, 0.008, 8), "dark", loc=(rx, 0, zc), rot=(0, 90, 0), scale=(0.88, 1.06, 1.0))
+    # cunha metálica visível na ponta do olho
+    b.add(box(0.008, 0.022, 0.018), "wood_dark", loc=(0.147, 0, zc))
+    b.add(box(0.009, 0.014, 0.005), "steel", loc=(0.148, 0, zc))
+
+    # cabeça de aço forjado (em x=+0.118, eixo de batida ao longo de Y)
+    hx = 0.118
+    # bloco central do olho + faces laterais
+    b.add(box(0.050, 0.040, 0.036), "gunmetal", loc=(hx, 0.0, zc))
+    # pescoço e face plana redonda de bater virada para a frente (-Y)
+    Mface = Matrix.Translation((hx, -0.020, zc)) @ Matrix.Rotation(math.radians(90), 4, "X")
+    face_prof = [
+        (0.016, 0.000),
+        (0.0125, 0.018),  # pescoço estreito
+        (0.0175, 0.034),  # campânula da cabeça
+        (0.0180, 0.048),  # face de batida
+    ]
+    b.add(lathe(face_prof, 10), "gunmetal", parent=Mface)
+    b.add(cyl(0.0175, 0.0175, 0.005, 10), "steel_light", loc=(hx, -0.070, zc), rot=(90, 0, 0))
+    # unhas duplas curvas de arrancar pregos viradas para +Y (com abertura em V real entre elas!)
+    # base das unhas
+    b.add(tbox(0.046, 0.034, 0.032, 0.032, 0.024), "gunmetal", loc=(hx - 0.002, 0.028, zc), rot=(-90, 0, 0))
+    # 2 unhas separadas em Z (ou X? O martelo está deitado de lado: plano das unhas é XY, abertura em Z!)
+    # Espera: se a largura do olho está em Z (0.036) e o plano da cabeça é XY, as duas unhas lado a lado ficam em Z = zc ± 0.010!
+    for sz in (-1, 1):
+        z_in = zc + sz * 0.0050
+        z_out = zc + sz * 0.0175
+        claw_rings = [
+            [(hx - 0.016, 0.032, z_in), (hx + 0.014, 0.032, z_in),
+             (hx + 0.014, 0.032, z_out), (hx - 0.016, 0.032, z_out)],
+            [(hx - 0.024, 0.056, z_in + sz * 0.0012), (hx + 0.002, 0.056, z_in + sz * 0.0012),
+             (hx + 0.002, 0.056, z_out - sz * 0.0012), (hx - 0.024, 0.056, z_out - sz * 0.0012)],
+            [(hx - 0.044, 0.076, z_in + sz * 0.0020), (hx - 0.026, 0.076, z_in + sz * 0.0020),
+             (hx - 0.026, 0.076, z_out - sz * 0.0032), (hx - 0.044, 0.076, z_out - sz * 0.0032)],
+        ]
+        b.add(loft(claw_rings), "steel")
+        # pontas polidas das unhas
+        tip_rings = [
+            claw_rings[-1],
+            [(hx - 0.056, 0.084, z_in + sz * 0.0025), (hx - 0.048, 0.084, z_in + sz * 0.0025),
+             (hx - 0.048, 0.084, z_out - sz * 0.0045), (hx - 0.056, 0.084, z_out - sz * 0.0045)],
+        ]
+        b.add(loft(tip_rings), "steel_light")
+
+
+def build_wrench(b):
+    """Chave de bocas combinada metálica deitada em z=0: haste rebaixada, boca em U e luneta oca."""
+    # haste central forjada com abas salientes e painel central rebaixado
+    b.add(box(0.192, 0.024, 0.008), "steel", loc=(0.002, 0, 0.005))
+    for sy in (-1, 1):
+        b.add(box(0.186, 0.0055, 0.012), "steel_light", loc=(0.002, sy * 0.010, 0.006))
+    b.add(box(0.168, 0.009, 0.0095), "gunmetal", loc=(0.002, 0, 0.0055))
+    # boca aberta em U na ponta esquerda (-X), rodada 15° (clássico de chave combinada)
+    Mu = Matrix.Translation((-0.114, -0.004, 0.007)) @ Matrix.Rotation(math.radians(15), 4, "Z")
+    # base/calcanhar da boca aberta
+    b.add(box(0.032, 0.064, 0.014), "steel_light", loc=(0.008, 0, 0), parent=Mu)
+    # 2 maxilas paralelas formando a boca aberta em U voltada para -X
+    for sy in (-1, 1):
+        jaw_rings = [
+            [(0.002, sy * 0.015, -0.007), (0.002, sy * 0.036, -0.007),
+             (0.002, sy * 0.036,  0.007), (0.002, sy * 0.015,  0.007)],
+            [(-0.022, sy * 0.015, -0.0065), (-0.022, sy * 0.034, -0.0065),
+             (-0.022, sy * 0.034,  0.0065), (-0.022, sy * 0.015,  0.0065)],
+            [(-0.042, sy * 0.016, -0.0055), (-0.038, sy * 0.026, -0.0055),
+             (-0.038, sy * 0.026,  0.0055), (-0.042, sy * 0.016,  0.0055)],
+        ]
+        b.add(loft(jaw_rings), "steel_light", parent=Mu)
+        # chanfro escuro nas faces interiores das maxilas
+        b.add(box(0.036, 0.003, 0.011), "steel", loc=(-0.018, sy * 0.0145, 0), parent=Mu)
+    # transição inclinada forjada + anel/luneta oca (12 lados) na ponta direita (+X)
+    neck_rings = [
+        [(0.092, -0.012, 0.000), (0.092, 0.012, 0.000), (0.092, 0.012, 0.012), (0.092, -0.012, 0.012)],
+        [(0.116, -0.012, 0.008), (0.116, 0.012, 0.008), (0.116, 0.012, 0.022), (0.116, -0.012, 0.022)],
+    ]
+    b.add(loft(neck_rings), "steel_light")
+    b.add(tube(0.027, 0.0165, 0.014, 12), "steel_light", loc=(0.132, 0, 0.015))
+    b.add(tube(0.017, 0.0145, 0.012, 12), "gunmetal", loc=(0.132, 0, 0.015))
+
+
+# ---------------------------------------------------------------------------
 # Registo e exportacao
 # ---------------------------------------------------------------------------
 ASSETS = [
@@ -1665,6 +2359,21 @@ ASSETS = [
     ("tire", build_tire),
     ("fuel_can", build_fuel_can),
     ("scrap_parts", build_scrap_parts),
+    # itens de crafting (Lote 8)
+    ("wood_planks", build_wood_planks),
+    ("nails_box", build_nails_box),
+    ("duct_tape", build_duct_tape),
+    ("cloth_rags", build_cloth_rags),
+    ("rope", build_rope),
+    ("wire_spool", build_wire_spool),
+    ("circuit_board", build_circuit_board),
+    ("steel_pipe", build_steel_pipe),
+    ("gunpowder", build_gunpowder),
+    ("alcohol_bottle", build_alcohol_bottle),
+    ("seeds_pack", build_seeds_pack),
+    ("cooked_meal", build_cooked_meal),
+    ("hammer", build_hammer),
+    ("wrench", build_wrench),
 ]
 
 
