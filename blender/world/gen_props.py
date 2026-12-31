@@ -1338,6 +1338,25 @@ def generator():
     export_glb("generator")
 
 
+def finish_module(name):
+    """Junta as peças criadas desde o último módulo num único nó glTF."""
+    parts = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.get("assembled")]
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in parts:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    module = bpy.context.active_object
+    # Elimina resíduos de arredondamento na junção dos apoios ao chão.
+    for vertex in module.data.vertices:
+        if abs(vertex.co.z) < 1e-7:
+            vertex.co.z = 0.0
+    module.name = name
+    module["assembled"] = True
+
+
 def water_collector():
     """Recolhedor de água da chuva sobre palete real, indicador de nível e funil elevado."""
     reset_scene()
@@ -1350,7 +1369,7 @@ def water_collector():
     metal_m = mat("metal", "metal", rough=0.55, metal=0.50)
     chrome_m = mat("chrome", "chrome_worn", rough=0.40, metal=0.72)
     glass_m = mat("glass", "glass", rough=0.18, metal=0.05)
-    water_m = mat("water", "glass_lit", rough=0.22, metal=0.05)
+    water_m = mat("water", "chem_glass", rough=0.22, metal=0.05)
     red_m = mat("red", "red_cross", rough=0.65)
     inner_m = mat("inner", "interior_dark", rough=0.98)
 
@@ -1379,9 +1398,9 @@ def water_collector():
     gx = drum_r + 0.055
     for i, gz in enumerate((0.24, 0.91)):
         box(f"gauge_elbow_{i}", (0.080, 0.032, 0.032), (drum_r + 0.032, 0.0, gz), chrome_m)
-    # Coluna de água (65% cheio) + topo em vidro transparente
-    cyl("gauge_water", 0.018, 0.42, (gx, 0.0, 0.45), water_m, verts=6)
-    cyl("gauge_air", 0.018, 0.25, (gx, 0.0, 0.785), glass_m, verts=6)
+    glass_m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.22
+    glass_m.surface_render_method = 'BLENDED'
+    cyl("gauge_glass", 0.026, 0.67, (gx, 0.0, 0.575), glass_m, verts=8)
     # 2 abraçadeiras metálicas
     for gz in (0.41, 0.72):
         box(f"gauge_clamp_{gz:.2f}", (0.055, 0.034, 0.018), (drum_r + 0.032, 0.0, gz), metal_m)
@@ -1426,6 +1445,21 @@ def water_collector():
         box(f"screen_bar_x_{off:.2f}", (0.35, 0.014, 0.014), (0.0, off, 1.208), chrome_m)
         box(f"screen_bar_y_{off:.2f}", (0.014, 0.35, 0.014), (off, 0.0, 1.208), chrome_m)
 
+    finish_module("base_collector")
+
+    # Cada terço prolonga a coluna e eleva a superfície até à parede do funil.
+    for i, z in enumerate((1.245, 1.325, 1.405)):
+        h = 0.67 / 3
+        cyl("column", 0.022, h, (gx, 0, 0.24 + (i + 0.5) * h), water_m, verts=8)
+        radius = 0.080 + (z - 1.075) * 0.370 / 0.360
+        cyl("surface", radius, 0.006, (0, 0, z), water_m, verts=10)
+        finish_module(f"level_{i + 1:02d}_water")
+
+    cyl("carbon", 0.148, 0.096, (0, 0, 1.07), inner_m)
+    for z in (1.035, 1.105):
+        cyl("collar", 0.156, 0.018, (0, 0, z), chrome_m)
+    box("label", (0.084, 0.014, 0.042), (0, 0.144, 1.07), red_m)
+    finish_module("upgrade_filter_carbon")
     export_glb("water_collector")
 
 
@@ -1482,14 +1516,31 @@ def gpu_rig():
 
     # --- 3 prateleiras com 3 GPUs verticais lado a lado (9 GPUs no total) ---
     # Cada GPU tem face das 2 ventoinhas virada para +Y, dissipador e LED verde/âmbar!
-    gpu_xs = (-0.225, 0.0, 0.225)
-    for row_idx, sz in enumerate((0.34, 0.70, 1.06)):
+    # Visto de +Y, a esquerda corresponde a +X.
+    gpu_xs = (0.225, 0.0, -0.225)
+    shelves = (0.34, 0.70, 1.06)
+    for row_idx, sz in enumerate(shelves):
         # Prateleira metálica + barra riser PCB contínua
         box(f"shelf_plate_{row_idx}", (0.75, 0.48, 0.028), (0.0, 0.0, sz), metal_m)
         box(f"riser_strip_{row_idx}", (0.62, 0.14, 0.022), (0.0, -0.02, sz + 0.025), pcb_m)
 
+        for gx in gpu_xs:
+            box("socket", (0.160, 0.048, 0.022), (gx, 0, sz + 0.047), gpu_m)
+            box("contacts", (0.136, 0.012, 0.006), (gx, 0, sz + 0.058), led_a)
+
+    # --- Calhas / chicotes de cabos a subir pelas laterais e traseira ---
+    box("cable_trunk_l", (0.036, 0.052, 1.12), (-px + 0.040, -0.18, 0.72), cable_m)
+    box("cable_trunk_r", (0.028, 0.044, 1.05), ( px - 0.038, -0.18, 0.68), cable_m)
+    strut("psu_harness_l", (-0.22, -0.16, 0.22), (-px + 0.04, -0.18, 0.36), 0.026, 0.026, cable_m)
+    strut("psu_harness_a", (-0.14, -0.16, 0.22), (-0.08, -0.20, 0.36), 0.020, 0.020, led_a)
+    for row_idx, sz in enumerate(shelves):
+        box(f"back_harness_{row_idx}", (0.68, 0.028, 0.024), (0.0, -0.19, sz + 0.20),
+            led_a if row_idx == 1 else cable_m)
+
+    finish_module("base_rack")
+    for row_idx, sz in enumerate(shelves):
         for col_idx, gx in enumerate(gpu_xs):
-            gz = sz + 0.162
+            gz = sz + 0.175
             # Carenagem vertical da GPU (0.172 x 0.20 x 0.235)
             box(f"gpu_shroud_{row_idx}_{col_idx}", (0.172, 0.20, 0.235),
                 (gx, 0.00, gz), shroud_m if (row_idx + col_idx) % 2 == 0 else gpu_m)
@@ -1507,16 +1558,16 @@ def gpu_rig():
             led_chip_y(f"gpu_led_{row_idx}_{col_idx}",
                        gx + 0.045, 0.104, gz + 0.106, 0.048, 0.014, 0.016,
                        led_a if is_amber else led_g)
+            finish_module(f"slot_gpu_{row_idx * 3 + col_idx + 1:02d}")
 
-    # --- Calhas / chicotes de cabos a subir pelas laterais e traseira ---
-    box("cable_trunk_l", (0.036, 0.052, 1.12), (-px + 0.040, -0.18, 0.72), cable_m)
-    box("cable_trunk_r", (0.028, 0.044, 1.05), ( px - 0.038, -0.18, 0.68), cable_m)
-    strut("psu_harness_l", (-0.22, -0.16, 0.22), (-px + 0.04, -0.18, 0.36), 0.026, 0.026, cable_m)
-    strut("psu_harness_a", (-0.14, -0.16, 0.22), (-0.08, -0.20, 0.36), 0.020, 0.020, led_a)
-    for row_idx, sz in enumerate((0.34, 0.70, 1.06)):
-        box(f"back_harness_{row_idx}", (0.68, 0.028, 0.024), (0.0, -0.19, sz + 0.20),
-            led_a if row_idx == 1 else cable_m)
-
+    box("fan_rail", (0.70, 0.032, 0.19), (0, -0.214, 1.31), shroud_m)
+    for gx in gpu_xs:
+        cyl("fan", 0.088, 0.022, (gx, -0.241, 1.31), fan_m, rot=(HALF_PI, 0, 0))
+        for angle in (0, math.pi / 3, 2 * math.pi / 3):
+            rbox("blade", (0.154, 0.010, 0.024), (gx, -0.256, 1.31), metal_m, rot=(0, angle, 0))
+        cyl("hub", 0.026, 0.016, (gx, -0.26, 1.31), gpu_m, rot=(HALF_PI, 0, 0))
+        led_chip_y("status", gx, py + 0.02, 1.433, 0.065, 0.012, 0.016, led_g)
+    finish_module("upgrade_cooling_fans")
     export_glb("gpu_rig")
 
 
@@ -1562,6 +1613,8 @@ def workbench():
     for i, sy in enumerate((-0.21, -0.07, 0.07, 0.21)):
         box(f"shelf_plank_{i}", (1.76, 0.125, 0.032), (0.0, sy, 0.295),
             wood if i % 2 == 0 else wood_w)
+    finish_module("base_frame")
+
     # Caixa de peças / munições à esquerda na prateleira
     box("ammo_crate", (0.44, 0.26, 0.22), (-0.48, 0.02, 0.42), moss_m)
     box("ammo_lid", (0.46, 0.28, 0.045), (-0.48, 0.02, 0.54), dark_m)
@@ -1573,6 +1626,8 @@ def workbench():
     cyl("can_b", 0.064, 0.165, (0.59, 0.09, 0.393), blue_m, verts=6)
     cyl("can_c", 0.072, 0.190, (0.53, -0.09, 0.406), yellow_m, verts=6)
 
+    finish_module("upgrade_01_stock")
+
     # --- Tampo grosso em 4 tábuas de madeira (2.00 x 0.80 m, z = 0.875 .. 0.945) ---
     top_ys = (-0.30, -0.10, 0.10, 0.30)
     top_mats = (wood, wood_l, wood_w, wood_l)
@@ -1580,6 +1635,8 @@ def workbench():
         box(f"top_plank_{i}", (2.00, 0.192, 0.070), (0.0, ty, 0.910), tm)
     # Friso metálico frontal de proteção do bordo
     box("top_edge_strip", (2.00, 0.016, 0.058), (0.0, 0.402, 0.910), dark_m)
+
+    finish_module("base_top")
 
     # --- Torno de bancada em ferro fundido na frente-esquerda ---
     vx, vy, vz = -0.66, 0.22, 0.945
@@ -1598,6 +1655,8 @@ def workbench():
     rbox("vise_handle", (0.24, 0.018, 0.018), (vx, vy + 0.205, vz + 0.090),
          chrome_m, rot=(0.0, 0.35, 0.0))
 
+    finish_module("upgrade_01_vise")
+
     # --- Caixa de ferramentas metálica vermelha-escura/enferrujada na direita ---
     tx, ty, tz = 0.60, -0.02, 0.945
     box("toolbox_body", (0.50, 0.26, 0.20), (tx, ty, tz + 0.10), red_m)
@@ -1613,6 +1672,8 @@ def workbench():
             (tx + ox, ty, tz + 0.282), dark_m)
     box("tb_handle_bar", (0.24, 0.024, 0.022), (tx, ty, tz + 0.305), dark_m)
 
+    finish_module("upgrade_03_toolbox")
+
     # --- Painel traseiro perfurado (pegboard) com prateleira e ferramentas ---
     by = -0.355
     for sx in (-0.94, 0.94):
@@ -1620,11 +1681,21 @@ def workbench():
         box(f"peg_post_{sx:.2f}", (0.065, 0.065, 0.5725), (sx, by, 1.23125), wood_d)
     box("peg_top_rail", (1.95, 0.065, 0.055), (0.0, by, 1.545), wood_d)
     box("peg_board", (1.84, 0.032, 0.56), (0.0, by, 1.245), wood_w)
+    # Perfurações simuladas com dois triângulos por ponto.
+    for ix in range(-8, 9):
+        for iz in range(-2, 3):
+            points = [(ix * 0.10 + dx, by + 0.017, 1.245 + iz * 0.10 + dz)
+                      for dx, dz in ((-0.009, 0), (0, 0.009), (0.009, 0), (0, -0.009))]
+            make_mesh("peg_hole", points, [(0, 1, 2, 3)], mat_ref=dark_m)
+    finish_module("upgrade_02_board")
+
     # Moldura interior subtil + pequena prateleira de frascos
     box("peg_shelf", (0.46, 0.13, 0.026), (-0.58, by + 0.075, 1.32), wood)
     for i, (jx, jm, jh) in enumerate(((-0.71, glass_m, 0.11), (-0.58, amber_m, 0.13), (-0.45, glass_m, 0.095))):
         cyl(f"jar_{i}", 0.036, jh, (jx, by + 0.08, 1.333 + jh * 0.5), jm, verts=6)
         box(f"jar_cap_{i}", (0.056, 0.056, 0.020), (jx, by + 0.08, 1.333 + jh + 0.01), dark_m)
+
+    finish_module("upgrade_03_shelf")
 
     # Ferramentas low-poly penduradas na face +Y do pegboard (y = by + 0.032)
     fy = by + 0.032
@@ -1648,6 +1719,8 @@ def workbench():
     profile_y("saw_blade", saw_pts, 0.012, y_center=fy, mat_ref=metal_m)
     box("saw_handle", (0.095, 0.026, 0.155), (0.39, fy + 0.004, 1.29), wood)
 
+    finish_module("upgrade_02_tools")
+
     # --- Pequeno candeeiro de braço articulado preso no topo esquerdo-traseiro ---
     box("lamp_clamp", (0.065, 0.085, 0.060), (-0.82, by, 1.565), dark_m)
     strut("lamp_arm_lo", (-0.82, by, 1.58), (-0.70, by + 0.20, 1.62), 0.022, 0.022, metal_m)
@@ -1659,6 +1732,8 @@ def workbench():
          verts=8, rot=(-0.38, 0.25, 0.0))
     cyl("lamp_bulb", 0.036, 0.022, (-0.49, by + 0.48, 1.45), white_m,
         verts=6, rot=(-0.38, 0.25, 0.0))
+
+    finish_module("upgrade_03_lamp")
 
     export_glb("workbench")
 
@@ -1719,63 +1794,38 @@ def garden_plot():
     ]
     profile_x("soil_ridges", soil_pts, 1.84, x_center=0.0, mat_ref=soil_m)
 
-    # --- Plantas low-poly com rosetas/folhas anguladas em 3 fases de crescimento ---
-    def add_plant(prefix, x, y, z0, stage, seed):
-        m_lo = plant_b if seed % 2 == 0 else plant_a
-        m_hi = plant_c if seed % 3 == 0 else plant_a
-        if stage == 1:
-            n_lo, len_lo, w_lo = 3, 0.115, 0.060
-            for i in range(n_lo):
-                ang = seed * 0.9 + 2.0 * math.pi * i / n_lo
-                leaf_blade(f"{prefix}_l{i}", (x, y, z0 + 0.01), ang, 0.72, len_lo, w_lo, 0.35, m_hi)
-            return
+    finish_module("base_plot")
 
-        # Caule central curto
-        stem_h = 0.08 if stage == 2 else 0.14
-        box(f"{prefix}_stem", (0.032, 0.032, stem_h), (x, y, z0 + stem_h * 0.5), plant_b)
+    # As camadas acumulam-se no mesmo caule, sem duplicar folhas ou faces.
+    plants = [(-0.62, 0.33), (-0.08, 0.33), (0.52, 0.33),
+              (-0.56, 0.0), (0.02, 0.0), (0.58, 0.0),
+              (-0.48, -0.33), (0.08, -0.33), (0.62, -0.33)]
+    for i, (x, y) in enumerate(plants):
+        for j in range(3):
+            leaf_blade("sprout", (x, y, 0.292), i + j * math.tau / 3, 0.72, 0.11, 0.055, 0.35, plant_c)
+    finish_module("stage_01_sprouts")
 
-        # Camada inferior (4 folhas largas)
-        n_lo = 4
-        len_lo = 0.19 if stage == 2 else 0.24
-        w_lo = 0.095 if stage == 2 else 0.115
-        for i in range(n_lo):
-            ang = seed * 0.7 + 2.0 * math.pi * i / n_lo
-            leaf_blade(f"{prefix}_lo{i}", (x, y, z0 + 0.035), ang, 0.60, len_lo, w_lo, 0.45, m_lo)
-
-        # Camada superior (3 folhas mais erguidas e desfasadas)
-        n_hi = 3
-        len_hi = 0.14 if stage == 2 else 0.19
-        w_hi = 0.075 if stage == 2 else 0.092
-        for i in range(n_hi):
-            ang = seed * 0.7 + 0.52 + 2.0 * math.pi * i / n_hi
-            leaf_blade(f"{prefix}_hi{i}", (x, y, z0 + stem_h * 0.85), ang, 0.96, len_hi, w_hi, 0.38, m_hi)
-
-        if stage == 3:
-            for fi, (ox, oy, oz) in enumerate(((0.045, 0.035, 0.155), (-0.040, -0.025, 0.175))):
-                box(f"{prefix}_fr{fi}", (0.042, 0.042, 0.042), (x + ox, y + oy, z0 + oz), fruit_m, rot_z=0.5)
-
-    # 9 plantas distribuídas pelos 3 camalhões (3 fases de crescimento)
-    plant_layout = [
-        # Camalhão frontal (+Y = +0.33): rebentos jovens e médios
-        (-0.62,  0.33, 0.285, 1, 1),
-        (-0.08,  0.33, 0.285, 2, 2),
-        ( 0.52,  0.33, 0.285, 1, 3),
-        # Camalhão central (Y = 0.00): plantas médias e maduras
-        (-0.56,  0.00, 0.290, 2, 4),
-        ( 0.02,  0.00, 0.290, 3, 5),
-        ( 0.58,  0.00, 0.290, 2, 6),
-        # Camalhão traseiro (-Y = -0.33): plantas maduras com estacas de suporte
-        (-0.52, -0.33, 0.285, 3, 7),
-        ( 0.08, -0.33, 0.285, 3, 8),
-        ( 0.62, -0.33, 0.285, 2, 9),
-    ]
-    for idx, (px, py, pz, st, sd) in enumerate(plant_layout):
-        add_plant(f"plant_{idx}", px, py, pz, st, sd)
+    for i, (x, y) in enumerate(plants):
+        box("stem", (0.026, 0.026, 0.115), (x, y, 0.345), plant_b)
+        for j in range(5):
+            leaf_blade("rosette", (x, y, 0.335), i + j * math.tau / 5,
+                       0.60, 0.19, 0.095, 0.45, plant_b if i % 2 else plant_a)
 
     # --- 2 estacas finas de suporte com amarração nas plantas maduras ---
     for i, (sx, sy) in enumerate(((-0.46, -0.36), (0.02, -0.05))):
         box(f"support_rod_{i}", (0.024, 0.024, 0.42), (sx, sy, 0.44), wood_l)
         box(f"tie_{i}", (0.068, 0.048, 0.016), (sx - 0.02, sy + 0.02, 0.44), tarp_m, rot_z=0.3)
+
+    finish_module("stage_02_supports")
+
+    for i, (x, y) in enumerate(plants):
+        box("crown", (0.022, 0.022, 0.12), (x, y, 0.46), plant_b)
+        for j in range(5):
+            leaf_blade("leaf", (x, y, 0.42), i + 0.6 + j * math.tau / 5,
+                       0.84, 0.23, 0.115, 0.38, plant_a if j % 2 else plant_c)
+        for dx in (-0.032, 0.032):
+            box("fruit", (0.056, 0.056, 0.060), (x + dx, y, 0.52 + dx), fruit_m, rot_z=i)
+    finish_module("stage_03_harvest")
 
     # --- Pequeno regador metálico pousado no canto traseiro-esquerdo ---
     wx, wy, wz = -0.78, -0.36, 0.295
@@ -1794,6 +1844,8 @@ def garden_plot():
     box("trowel_grip", (0.12, 0.028, 0.026), (tx - 0.07, ty, tz + 0.008), wood_l, rot_z=0.22)
     taper_box("trowel_blade", (0.12, 0.068), (0.08, 0.032), 0.014,
               (tx + 0.055, ty + 0.025, tz), chrome_m, rot=(0.0, 0.0, 0.22))
+
+    finish_module("base_tools")
 
     export_glb("garden_plot")
 
@@ -2539,6 +2591,8 @@ def drug_lab():
     box("tabletop", (1.64, 0.76, 0.050), (0.0, 0.0, 0.865), steel_m)
     box("tabletop_trim_f", (1.65, 0.016, 0.044), (0.0, 0.382, 0.865), frame_m)
 
+    finish_module("base_table")
+
     # Estrutura metálica traseira elevada (y = -0.35, z até 1.55 m) com prateleira alta
     for sx in (-0.78, 0.78):
         box(f"rack_post_{sx:.2f}", (0.044, 0.044, 0.660), (sx, -0.35, 1.220), frame_m)
@@ -2560,6 +2614,8 @@ def drug_lab():
     # Caixa de stock à direita na prateleira inferior
     box("lower_crate", (0.50, 0.38, 0.28), (0.36, 0.02, 0.246 + 0.140), crate_m)
     box("lower_crate_tape", (0.506, 0.075, 0.286), (0.36, 0.02, 0.246 + 0.140), tarp_m)
+
+    finish_module("stage_03_stock")
 
     # --- Aparelho de destilação / síntese química no lado esquerdo-centro do tampo (z0 = 0.890) ---
     z0 = 0.890
@@ -2597,6 +2653,8 @@ def drug_lab():
     box("stand_rod", (0.020, 0.020, 0.62), (rx, ry, z0 + 0.315), chrome_m)
     strut("clamp_flask1", (rx, ry, z0 + 0.355), (bx + 0.025, by, z0 + 0.355), 0.014, 0.014, frame_m)
     strut("clamp_cond", (rx, ry, z0 + 0.425), (-0.28, 0.00, z0 + 0.395), 0.014, 0.014, frame_m)
+
+    finish_module("stage_01_burner")
 
     # 4. Balão Erlenmeyer de recolha #2 assente no tampo (x = -0.06, y = 0.04)
     fx2, fy2 = -0.06, 0.04
@@ -2636,6 +2694,8 @@ def drug_lab():
         glass_m, verts=6,
     )
 
+    finish_module("stage_02_condenser")
+
     # --- 3 frascos de reagentes com rótulos coloridos sobre o tampo ---
     bottles = [
         (0.18, -0.14, 0.040, 0.145, amber_m, red_m),
@@ -2646,6 +2706,8 @@ def drug_lab():
         cyl(f"reagent_body_{i}", rad, bh, (rx_b, ry_b, z0 + bh * 0.5), bm, verts=6)
         box(f"reagent_lbl_{i}", (rad * 1.45, rad * 1.65, bh * 0.44), (rx_b, ry_b + rad * 0.22, z0 + bh * 0.48), lm)
         box(f"reagent_cap_{i}", (rad * 0.95, rad * 0.95, 0.026), (rx_b, ry_b, z0 + bh + 0.013), black_m)
+
+    finish_module("stage_03_reagents")
 
     # --- Pequena balança digital de precisão (x = +0.20, y = +0.18) ---
     sx_s, sy_s = 0.20, 0.18
@@ -2668,6 +2730,8 @@ def drug_lab():
     # Pacote selado com cinta amarela no tabuleiro
     rbox("drug_brick", (0.145, 0.105, 0.044), (tx + 0.082, ty - 0.015, z0 + 0.034), white_m, rot=(0.0, 0.0, 0.16))
     rbox("drug_brick_tape", (0.034, 0.110, 0.048), (tx + 0.082, ty - 0.015, z0 + 0.034), yellow_m, rot=(0.0, 0.0, 0.16))
+
+    finish_module("stage_04_products")
 
     export_glb("drug_lab")
 
