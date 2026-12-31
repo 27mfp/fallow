@@ -13,7 +13,8 @@ interface PickupData extends Point {
   ammo?: number;
 }
 
-interface Pickup extends PickupData {
+export interface Pickup extends PickupData {
+  id: number;
   group: THREE.Group;
   model: THREE.Group;
   ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -21,10 +22,10 @@ interface Pickup extends PickupData {
 
 const RURAL_LOOT: [ItemId, number, number, number][] = [
   // Quintal e celeiro.
-  ['wood_planks', 3, -29, -14.6], ['nails_box', 2, -27.1, -14.7],
-  ['hammer', 1, -24.8, -14.7], ['wrench', 1, -23.1, -15.4],
+  ['wood_planks', 5, -29.5, -14.6], ['nails_box', 2, -27.1, -14.7],
+  ['hammer', 1, -23.9, -14.9], ['wrench', 1, -23.1, -15.4],
   ['rope', 1, -21.2, -15.1], ['duct_tape', 1, -20.1, -16.8],
-  ['seeds_pack', 2, -19.2, -14.4], ['scrap_parts', 2, -25, -17.5],
+  ['seeds_pack', 2, -19.2, -14.4], ['scrap_parts', 6, -24, -16.9],
   // Casas, loja e posto.
   ['cloth_rags', 2, -12, -6.5], ['alcohol_bottle', 1, -9.8, -6.5],
   ['bandage', 1, 13, -7.3], ['cooked_meal', 1, 15, -7.3],
@@ -39,6 +40,20 @@ const RURAL_LOOT: [ItemId, number, number, number][] = [
   ['backpack', 1, 16.8, -7.3], ['key', 1, 14.2, -6.1],
 ];
 
+const STATION_LOOT: typeof RURAL_LOOT = [
+  ['tactical_pouch', 1, 3.7, 7], ['small_bag', 1, 4.2, 8.6],
+  ['wooden_bat', 1, 5.3, 6.7], ['barbed_wire', 1, -1.5, 10.1],
+  ['police_pants', 1, -13.6, -6.5], ['tactical_jacket', 1, 16.6, -8.7],
+  ['chest_rig', 1, 21.1, -12], ['armor_vest', 1, 23.1, 16.3],
+  ['large_backpack', 1, 10.1, 13.4], ['gpu', 2, 22.2, -11],
+  ['blueprint', 1, 26.4, -5.8], ['circuit_board', 3, 27, -6.1],
+  ['wire_spool', 4, 25.3, -6.2], ['alcohol_bottle', 3, -28.9, -17],
+  ['duct_tape', 4, -19.1, -17.2], ['wood_planks', 6, -17.3, -21.2],
+  ['seeds_pack', 3, -21.2, -17.1], ['water_bottle', 3, -20.2, -9.8],
+  ['barrel', 1, -19.8, 8.3], ['flashlight', 1, -5.8, 8.9],
+  ['laptop', 1, 20.5, -14.4], ['steel_pipe', 3, -17.8, 6.8],
+];
+
 const RING = new THREE.RingGeometry(0.39, 0.44, 32);
 const DIM_RING = new THREE.MeshBasicMaterial({ color: 0xb7c46a, transparent: true, opacity: 0.62, depthWrite: false });
 const BRIGHT_RING = new THREE.MeshBasicMaterial({ color: 0xe7f396, transparent: true, opacity: 0.96, depthWrite: false });
@@ -46,6 +61,7 @@ const BRIGHT_RING = new THREE.MeshBasicMaterial({ color: 0xe7f396, transparent: 
 export class Pickups {
   private entries: Pickup[] = [];
   private highlighted: Pickup | null = null;
+  private nextId = 0;
 
   constructor(
     private models: Models,
@@ -53,6 +69,7 @@ export class Pickups {
     private limit: number,
     private heightAt: (x: number, z: number) => number,
     saved: unknown,
+    seedStations = true,
   ) {
     if (Array.isArray(saved)) {
       for (const data of saved) {
@@ -63,11 +80,18 @@ export class Pickups {
         if (stacks.length || ammo) this.spawn({ x: data.x, z: data.z, stacks, bag: data.bag === true || !stacks.length, ammo }, { restore: true });
       }
     } else {
-      for (const [id, quantity, x, z] of RURAL_LOOT) this.spawn({ x, z, stacks: [{ id, quantity }] });
+      this.seed(RURAL_LOOT);
+    }
+    if (!Array.isArray(saved) || seedStations) this.seed(STATION_LOOT);
+  }
+
+  private seed(entries: typeof RURAL_LOOT) {
+    for (const [id, quantity, x, z] of entries) {
+      this.spawn({ x, z, stacks: [{ id, quantity }] }, { seed: true });
     }
   }
 
-  private findGround(origin: Point, radius: number) {
+  private findGround(origin: Point, radius: number, embedded = false) {
     for (const distance of [0, 0.5, 0.9, 1.4, 2, 2.7]) {
       for (let i = 0; i < (distance ? 12 : 1); i++) {
         const angle = i * Math.PI / 6;
@@ -75,14 +99,14 @@ export class Pickups {
         const z = origin.z + Math.sin(angle) * distance;
         if (Math.abs(x) > this.limit || Math.abs(z) > this.limit || collides(x, z, radius, this.colliders)) continue;
         if (this.entries.some(p => Math.hypot(p.x - x, p.z - z) < 0.85)) continue;
-        if (!hasClearPath(origin, { x, z }, this.colliders)) continue;
+        if (!embedded && !hasClearPath(origin, { x, z }, this.colliders)) continue;
         return { x, z };
       }
     }
     return null;
   }
 
-  spawn(data: PickupData, options: { fallback?: Point; restore?: boolean } = {}) {
+  spawn(data: PickupData, options: { fallback?: Point; restore?: boolean; seed?: boolean } = {}) {
     const asset = data.bag ? 'loot_bag' : ITEMS[data.stacks[0].id].model;
     const model = instantiate(getModel(this.models, asset));
     const box = new THREE.Box3().setFromObject(model);
@@ -91,7 +115,10 @@ export class Pickups {
     const width = Math.hypot(size.x, size.z);
     const scale = width < 0.32 ? 1.8 : width < 0.5 ? 1.45 : 1.15;
     const radius = Math.max(0.44, width * scale / 2);
-    const ground = options.restore ? { x: data.x, z: data.z } : this.findGround(data, radius) ?? options.fallback;
+    const origin = { x: data.x, z: data.z };
+    const embedded = !!(options.restore || options.seed) && collides(data.x, data.z, 0.1, this.colliders);
+    const ground = options.restore && !embedded ? origin
+      : this.findGround(data, radius, embedded) ?? (options.restore ? origin : options.fallback);
     if (!ground) return false;
 
     const group = new THREE.Group();
@@ -105,8 +132,20 @@ export class Pickups {
     ring.scale.setScalar(Math.max(1, radius / 0.44));
     group.add(pivot, ring);
     scene.add(group);
-    this.entries.push({ ...data, ...ground, group, model: pivot, ring });
+    this.entries.push({ ...data, ...ground, id: this.nextId++, group, model: pivot, ring });
     return true;
+  }
+
+  nearby(pos: Point, radius = 2.8) {
+    return this.entries
+      .map(entry => ({ entry, distance: Math.hypot(entry.x - pos.x, entry.z - pos.z) }))
+      .filter(({ distance }) => distance < radius)
+      .sort((a, b) => a.distance - b.distance)
+      .map(({ entry }) => entry);
+  }
+
+  reachable(pos: Point, entry: Pickup) {
+    return hasClearPath(pos, entry, this.colliders);
   }
 
   nearest(pos: Point) {
@@ -114,9 +153,9 @@ export class Pickups {
     let distance = 2.2;
     for (const entry of this.entries) {
       const current = Math.hypot(entry.x - pos.x, entry.z - pos.z);
-      if (current >= distance || !hasClearPath(pos, entry, this.colliders)) continue;
-      best = entry;
+      if (current >= distance || !this.reachable(pos, entry)) continue;
       distance = current;
+      best = entry;
     }
     return best;
   }

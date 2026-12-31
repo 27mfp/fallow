@@ -12,16 +12,51 @@
 <div id="hud" hidden>
   <div id="damage" aria-hidden="true"></div>
   <section class="status-card" aria-label="Estado do sobrevivente">
+    <h2>Vitais</h2>
     <div id="vitals"></div>
+    <div class="weight-row" id="armor-row" hidden><span>Armadura</span><strong id="armor"></strong></div>
     <div class="weight-row"><span>Peso</span><strong id="carry-weight"></strong></div>
+    <div class="weight-row"><span>Slots ocupados</span><strong id="carry-slots"></strong></div>
   </section>
-  <button id="inventory-toggle" type="button" aria-controls="inventory" aria-expanded="false">Mochila <kbd>I</kbd></button>
+  <div class="field-tools">
+    <p id="conditions"></p>
+    <div class="field-actions">
+      <button id="flashlight-toggle" type="button" aria-pressed="false"><kbd>F</kbd> Lanterna</button>
+      <button id="sound-toggle" type="button" aria-pressed="true"><kbd>M</kbd> Som</button>
+      <button id="inventory-toggle" type="button" aria-controls="inventory" aria-expanded="false"><kbd>I</kbd> Mochila</button>
+      <button id="crafting-toggle" type="button" aria-controls="inventory" aria-expanded="false"><kbd>C</kbd> Crafting</button>
+    </div>
+  </div>
   <section id="inventory" aria-labelledby="inventory-title" hidden>
-    <header>
+    <header class="panel-header">
       <div><h1 id="inventory-title">Inventário</h1><p id="panel-weight"></p></div>
-      <button id="inventory-close" type="button">Fechar <kbd>Esc</kbd></button>
+      <button id="inventory-close" type="button"><kbd>Esc</kbd> Fechar</button>
     </header>
-    <div id="item-list"></div>
+    <div class="inventory-columns">
+      <section class="inventory-column" aria-labelledby="ground-title">
+        <h2 id="ground-title">Proximidade <small>Chão · 2,8 m</small></h2>
+        <div id="nearby-list" class="column-content"></div>
+      </section>
+      <section class="inventory-column" aria-labelledby="gear-title">
+        <h2 id="gear-title">Equipamento corporal</h2>
+        <div id="equipment-list" class="column-content">
+          <div id="body-slots"></div>
+          <div id="item-detail" hidden></div>
+          <div id="containers"></div>
+        </div>
+      </section>
+      <section class="inventory-column" aria-label="Fabrico e competências">
+        <div class="panel-tabs">
+          <button id="show-recipes" type="button" aria-controls="recipe-panel" aria-pressed="true">Crafting</button>
+          <button id="show-skills" type="button" aria-controls="skill-panel" aria-pressed="false">Competências</button>
+        </div>
+        <div id="recipe-panel">
+          <div id="station-filters" aria-label="Filtrar por estação"></div>
+          <div id="recipe-list" class="column-content"></div>
+        </div>
+        <div id="skill-panel" class="column-content" hidden></div>
+      </section>
+    </div>
   </section>
   <div class="action-area">
     <div id="interaction" hidden><kbd>E</kbd><span></span></div>

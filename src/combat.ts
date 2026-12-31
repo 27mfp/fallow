@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { hasClearPath, rayColliderDistance } from './collision';
 import { hurtMob, startPlayerAttack, type Mob } from './entities';
 import { type Inventory, type Stack } from './inventory';
+import { audio } from './audio';
+import type { SkillId } from './skills';
 import { ITEMS, type WeaponDef } from './items';
 import { scene } from './scene';
 import { WORLD_LIMIT, type World } from './world';
@@ -37,7 +39,9 @@ export class Combat {
     });
   }
 
-  attack(world: World, inventory: Inventory, pos: Point, aim: Point, toast: (message: string) => void) {
+  attack(world: World, inventory: Inventory, pos: Point, aim: Point, toast: (message: string) => void,
+    reward: (id: SkillId, xp: number) => void,
+  ) {
     if (this.cooldown > 0) return false;
     const equipped = inventory.equipped;
     const weapon = (equipped && ITEMS[equipped].weapon) || FISTS;
@@ -47,13 +51,15 @@ export class Combat {
       return false;
     }
     if (weapon.kind === 'ranged' && inventory.ammo < weapon.ammoCost) {
+      this.cooldown = 0.2;
+      audio.playDryFire();
       toast('Sem balas · [R] Abrir caixa de munições.');
       return false;
     }
 
     this.cooldown = weapon.cooldown;
     inventory.changeVital('stamina', -stamina);
-    world.player.group.position.set(pos.x, 0, pos.z);
+    world.player.group.position.set(pos.x, world.heightAt(pos.x, pos.z), pos.z);
     const angle = Math.atan2(aim.x, aim.z);
     world.player.group.rotation.y = angle;
     startPlayerAttack(world.player, Math.min(weapon.cooldown, 0.45));
@@ -61,6 +67,7 @@ export class Combat {
     const targets = world.mobs.filter(mob => mob.maxHp && !mob.dead);
     const hits = new Map<Mob, number>();
     if (weapon.kind === 'melee') {
+      audio.playMeleeSwing(equipped === 'melee_axe' || equipped === 'barbed_bat');
       const minDot = Math.cos(weapon.arcDeg * Math.PI / 360);
       for (const mob of targets) {
         const x = mob.pos.x - pos.x, z = mob.pos.z - pos.z;
@@ -69,6 +76,7 @@ export class Combat {
         if (hasClearPath(pos, mob.pos, world.colliders)) hits.set(mob, weapon.damage);
       }
     } else {
+      if (equipped === 'pistol' || equipped === 'rifle' || equipped === 'shotgun') audio.playGunshot(equipped);
       inventory.ammo -= weapon.ammoCost;
       const muzzle = new THREE.Vector3(pos.x, 1, pos.z);
       world.player.muzzle?.getWorldPosition(muzzle);
@@ -92,6 +100,12 @@ export class Combat {
       }
     }
 
+    if (hits.size) {
+      audio.playMeleeHit();
+      reward(weapon.kind === 'melee' ? 'melee' : equipped === 'pistol' ? 'pistols' : 'rifles', 5 + hits.size * 3);
+    } else if (rayColliderDistance(pos, aim, weapon.range, world.colliders) < weapon.range) {
+      audio.playMeleeHit(false);
+    }
     for (const [mob, damage] of hits) {
       const dead = hurtMob(mob, damage, aim, weapon.kind === 'melee' ? 0.38 : 0.14, world.colliders, WORLD_LIMIT);
       if (dead) {

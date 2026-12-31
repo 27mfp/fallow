@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ModelAsset, instantiate } from './assets';
 import { camera } from './scene';
+import type { DangerModifiers } from './atmosphere';
 import { RectCollider, hasClearPath, moveWithCollision } from './collision';
 
 // --- Animações (clips glTF: Idle, Walk, Attack) ---
@@ -257,6 +258,8 @@ export function updateMobs(
   colliders: RectCollider[],
   limit: number,
   onHit: (damage: number) => void,
+  danger?: DangerModifiers,
+  onGroan?: (variant: 'a' | 'b' | 'c' | 'boss') => void,
 ) {
   for (const mob of mobs) {
     if (mob.dead) continue;
@@ -278,21 +281,27 @@ export function updateMobs(
     }
 
     const distPlayer = Math.hypot(player.x - mob.pos.x, player.z - mob.pos.z);
+    const variant = mob.kind === 'zombie_a' ? 'a' : mob.kind === 'zombie_b' ? 'b'
+      : mob.kind === 'zombie_c' ? 'c' : mob.kind === 'boss' ? 'boss' : null;
+    const aggro = mob.aggro * (variant ? danger?.zombieAggroMul ?? 1 : 1);
+    const speed = mob.speed * (variant ? danger?.zombieSpeedMul ?? 1 : 1);
 
-    if (mob.aggro > 0 && distPlayer < mob.aggro) {
+    if (aggro > 0 && distPlayer < aggro) {
       // Perseguição (zombies e chefe)
       mob.wanderTarget = null;
       if (distPlayer < mob.attackRange && hasClearPath(mob.pos, player, colliders)) {
         turnToward(mob, angleTo(mob.pos.x, mob.pos.z, player.x, player.z), dt);
         if (mob.cooldown <= 0) {
+          if (variant) onGroan?.(variant);
           startAttack(mob);
           mob.group.position.set(mob.pos.x, 0, mob.pos.z);
           updateAnim(mob.anim, dt);
           continue;
         }
       } else {
+        if (variant && mob.mode !== 'chase') onGroan?.(variant);
         mob.mode = 'chase';
-        moveMobToward(mob, player.x, player.z, mob.speed, dt, colliders, limit);
+        moveMobToward(mob, player.x, player.z, speed, dt, colliders, limit);
         mob.moving = true;
       }
     } else if (mob.patrol) {
@@ -314,7 +323,7 @@ export function updateMobs(
         };
       }
       if (mob.wanderTarget) {
-        const done = moveMobToward(mob, mob.wanderTarget.x, mob.wanderTarget.z, mob.speed * 0.55, dt, colliders, limit);
+        const done = moveMobToward(mob, mob.wanderTarget.x, mob.wanderTarget.z, speed * 0.55, dt, colliders, limit);
         mob.moving = !done;
         if (done) {
           mob.wanderTarget = null;
@@ -328,7 +337,7 @@ export function updateMobs(
       mob.mode = 'idle';
       playAnim(mob.anim, 'Idle');
     } else {
-      const ts = Math.max(0.6, Math.min(1.6, mob.speed / 2));
+      const ts = Math.max(0.6, Math.min(1.6, speed / 2));
       playAnim(mob.anim, 'Walk', { timeScale: ts });
     }
 

@@ -256,6 +256,8 @@ export class AtmosphereController {
     return { ...this.state };
   }
 
+  getLampGlow() { return this.lampIntensity / 19; }
+
   getDangerModifiers(): DangerModifiers {
     const hour = this.state.timeOfDay;
     return hour < 6 || hour >= 20 ? NIGHT_DANGER : DAY_DANGER;
@@ -272,6 +274,11 @@ export class AtmosphereController {
     if (this.disposed || weather === this.state.weather) return;
     this.state.weather = weather;
     this.stormTime = 0;
+    if (this.state.paused) {
+      this.state.rainIntensity = WEATHER[weather].rain;
+      this.weatherFog = WEATHER[weather].fog;
+      this.cloud = WEATHER[weather].cloud;
+    }
     this.applyLighting();
   }
 

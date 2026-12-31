@@ -1,4 +1,7 @@
-export type ItemCategory = 'weapon' | 'consumable' | 'material' | 'loot';
+export type ItemCategory = 'weapon' | 'consumable' | 'material' | 'loot' | 'clothing';
+
+export const BODY_SLOTS = { torso: 'Tronco', legs: 'Calças', vest: 'Colete / Rig', pouch: 'Bolsa', backpack: 'Mochila' } as const;
+export type BodySlot = keyof typeof BODY_SLOTS;
 
 export type WeaponDef =
   | { kind: 'melee'; damage: number; range: number; cooldown: number; arcDeg: number }
@@ -12,6 +15,9 @@ export interface ItemDef {
   weight: number;
   maxStack: number;
   description: string;
+  equipSlot?: BodySlot;
+  containerSlots?: number;
+  damageReduction?: number;
   weapon?: WeaponDef;
   consume?: { hp?: number; hunger?: number; thirst?: number; energy?: number };
 }
@@ -53,8 +59,28 @@ const CATALOG = {
   book: ['Livro', 'loot', 0.42, 4, 'Leitura técnica para o abrigo.'],
   key: ['Chave', 'loot', 0.03, 6, 'Chave metálica recuperada.'],
   flashlight: ['Lanterna', 'loot', 0.31, 2, 'Lanterna portátil.'],
-  backpack: ['Mochila', 'loot', 1.1, 1, 'A primeira mochila aumenta a capacidade em 10 kg.'],
-} satisfies Record<string, [string, ItemCategory, number, number, string, (Pick<ItemDef, 'weapon' | 'consume'>)?]>;
+  tshirt: ['Camisola', 'clothing', 0.18, 1, 'Camisola leve com dois bolsos.', { equipSlot: 'torso', containerSlots: 2 }],
+  tactical_jacket: ['Casaco tático', 'clothing', 0.9, 1, 'Casaco reforçado com seis bolsos.', { equipSlot: 'torso', containerSlots: 6 }],
+  jeans: ['Calças de ganga', 'clothing', 0.6, 1, 'Calças resistentes com quatro bolsos.', { equipSlot: 'legs', containerSlots: 4 }],
+  police_pants: ['Calças de polícia', 'clothing', 0.8, 1, 'Calças de serviço com oito bolsos.', { equipSlot: 'legs', containerSlots: 8 }],
+  tactical_pouch: ['Bolsa tática', 'clothing', 0.2, 1, 'Bolsa de cinto com três slots.', { equipSlot: 'pouch', containerSlots: 3 }],
+  chest_rig: ['Arnês tático', 'clothing', 0.75, 1, 'Arnês de peito com oito slots.', { equipSlot: 'vest', containerSlots: 8 }],
+  armor_vest: ['Colete balístico', 'clothing', 2.8, 1, 'Reduz o dano recebido em 30% e oferece seis slots.', { equipSlot: 'vest', containerSlots: 6, damageReduction: 0.3 }],
+  small_bag: ['Mala pequena', 'clothing', 0.6, 1, 'Mala ligeira com oito slots.', { equipSlot: 'backpack', containerSlots: 8 }],
+  backpack: ['Mochila', 'clothing', 1.1, 1, 'Mochila com 16 slots.', { equipSlot: 'backpack', containerSlots: 16 }],
+  large_backpack: ['Mala grande', 'clothing', 1.8, 1, 'Mala de carga com 24 slots.', { equipSlot: 'backpack', containerSlots: 24 }],
+  wooden_bat: ['Taco de madeira', 'weapon', 1.1, 1, 'Taco de alcance médio.', { weapon: { kind: 'melee', damage: 38, range: 2.1, cooldown: 0.62, arcDeg: 110 } }],
+  barbed_bat: ['Taco com arame farpado', 'weapon', 1.35, 1, 'Taco reforçado para combate corpo a corpo.', { weapon: { kind: 'melee', damage: 48, range: 2.15, cooldown: 0.68, arcDeg: 115 } }],
+  barbed_wire: ['Arame farpado', 'material', 0.42, 8, 'Arame para reforçar equipamento.'],
+  lockpick_set: ['Conjunto de gazuas', 'loot', 0.18, 1, 'Ferramentas para fechaduras.'],
+  blueprint: ['Projeto técnico', 'loot', 0.06, 3, 'Desbloqueia o fabrico de receitas que exigem um projeto.'],
+  weapon_scope: ['Mira ótica', 'loot', 0.35, 1, 'Acessório para armas de fogo.'],
+  weapon_silencer: ['Silenciador', 'loot', 0.4, 1, 'Acessório para armas de fogo.'],
+  molotov: ['Molotov', 'loot', 0.55, 3, 'Lançável incendiário.'],
+  barrel: ['Barril', 'material', 2.8, 1, 'Recipiente reaproveitável para montagens do abrigo.'],
+  water_collector: ['Recolhedor de água', 'loot', 3.2, 1, 'Recolhedor montado na bancada.'],
+  generator: ['Gerador', 'loot', 7.5, 1, 'Gerador montado na bancada.'],
+} satisfies Record<string, [string, ItemCategory, number, number, string, (Pick<ItemDef, 'weapon' | 'consume' | 'equipSlot' | 'containerSlots' | 'damageReduction'>)?]>;
 
 export type ItemId = keyof typeof CATALOG;
 export const ITEM_IDS = Object.keys(CATALOG) as ItemId[];

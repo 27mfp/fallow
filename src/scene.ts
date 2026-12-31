@@ -56,6 +56,7 @@ export function initRenderer(host: HTMLElement) {
 
   resize();
   addEventListener('resize', resize);
+  return { sun, hemi };
 }
 
 export function resize() {
@@ -92,7 +93,7 @@ function applyProjection(aspect: number) {
 }
 
 export function setZoom(z: number) {
-  cam.zoom = Math.max(cam.zoomMin, Math.min(cam.zoomMax, z));
+  cam.zoom = Math.max(cam.zoomMin, Math.min(cam.topDown ? 40 : cam.zoomMax, z));
   applyProjection(aspect);
 }
 

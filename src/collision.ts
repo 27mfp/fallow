@@ -1,4 +1,4 @@
-// Colisão 2D no plano do chão: retângulos orientados (edifícios, veículos, props).
+// Colisão 2D no plano do chão: retângulos orientados e círculos.
 
 export interface RectCollider {
   x: number;
@@ -7,16 +7,24 @@ export interface RectCollider {
   halfD: number;
   ry: number;
   label: string;
+  radius?: number;
 }
 
 export function collides(x: number, z: number, radius: number, rects: RectCollider[]): boolean {
   for (const r of rects) {
     const dx = x - r.x, dz = z - r.z;
+    if (r.radius !== undefined) {
+      if (Math.hypot(dx, dz) < r.radius + radius) return true;
+      continue;
+    }
     const cos = Math.cos(r.ry), sin = Math.sin(r.ry);
     // Mundo → local do retângulo (inverso da rotação em Y).
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
-    if (Math.abs(lx) < r.halfW + radius && Math.abs(lz) < r.halfD + radius) return true;
+    if (radius === 0 && Math.abs(lx) < r.halfW && Math.abs(lz) < r.halfD) return true;
+    const closestX = Math.max(0, Math.abs(lx) - r.halfW);
+    const closestZ = Math.max(0, Math.abs(lz) - r.halfD);
+    if (closestX ** 2 + closestZ ** 2 < radius ** 2) return true;
   }
   return false;
 }
@@ -30,10 +38,13 @@ export function moveWithCollision(
   rects: RectCollider[],
   limit: number,
 ): void {
-  const nx = Math.max(-limit, Math.min(limit, pos.x + dx));
-  if (!collides(nx, pos.z, radius, rects)) pos.x = nx;
-  const nz = Math.max(-limit, Math.min(limit, pos.z + dz));
-  if (!collides(pos.x, nz, radius, rects)) pos.z = nz;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / Math.max(0.05, radius / 2)));
+  for (let i = 0; i < steps; i++) {
+    const nx = Math.max(-limit, Math.min(limit, pos.x + dx / steps));
+    if (!collides(nx, pos.z, radius, rects)) pos.x = nx;
+    const nz = Math.max(-limit, Math.min(limit, pos.z + dz / steps));
+    if (!collides(pos.x, nz, radius, rects)) pos.z = nz;
+  }
 }
 
 // Distância ao primeiro retângulo no segmento, em metros. A direção é unitária.
@@ -47,6 +58,16 @@ export function rayColliderDistance(
   for (const rect of rects) {
     const cos = Math.cos(rect.ry), sin = Math.sin(rect.ry);
     const x = origin.x - rect.x, z = origin.z - rect.z;
+    if (rect.radius !== undefined) {
+      const along = x * direction.x + z * direction.z;
+      const side = x * direction.z - z * direction.x;
+      const discriminant = rect.radius ** 2 - side ** 2;
+      if (discriminant >= 0 && along <= nearest + rect.radius) {
+        const halfChord = Math.sqrt(discriminant);
+        if (along + halfChord >= 0) nearest = Math.min(nearest, Math.max(0, along - halfChord));
+      }
+      continue;
+    }
     const axes = [
       [x * cos - z * sin, direction.x * cos - direction.z * sin, rect.halfW],
       [x * sin + z * cos, direction.x * sin + direction.z * cos, rect.halfD],

@@ -1,3 +1,4 @@
+import type { ItemId } from './items';
 import { gainSkillXp, type SkillId, type SkillXpEvent, type SkillsState } from './skills';
 
 export const STATION_NAMES = {
@@ -10,8 +11,8 @@ export const STATION_NAMES = {
 
 export type StationKind = keyof typeof STATION_NAMES;
 
-export interface ItemQuantity {
-  itemId: string;
+export interface ItemQuantity<Id extends string = string> {
+  itemId: Id;
   qty: number;
 }
 
@@ -37,9 +38,9 @@ export interface CraftRecipe {
   station: StationKind;
   category?: RecipeCategory;
   upgradeTarget?: UpgradeTarget;
-  ingredients: readonly ItemQuantity[];
-  tools?: readonly string[];
-  output: ItemQuantity;
+  ingredients: readonly ItemQuantity<ItemId>[];
+  tools?: readonly ItemId[];
+  output: ItemQuantity<RecipeOutputId>;
   skill: SkillId;
   minSkillLevel: number;
   xpReward: number;
@@ -47,12 +48,14 @@ export interface CraftRecipe {
   blueprintRequired?: boolean;
 }
 
-function item(itemId: string, qty = 1): ItemQuantity {
+type RecipeOutputId = ItemId | 'gpu_rig' | 'drug_lab' | 'workbench' | 'garden_plot';
+
+function item<Id extends RecipeOutputId>(itemId: Id, qty = 1): ItemQuantity<Id> {
   return { itemId, qty };
 }
 
 export const RECIPES: readonly CraftRecipe[] = [
-  // ── À mão (11) ────────────────────────────────────────────────────────────
+  // ── À mão ────────────────────────────────────────────────────────────
   {
     id: 'wooden_bat', name: 'Taco de madeira', description: 'Esculpe tábuas num taco básico para combate corpo a corpo ou reforço posterior.',
     station: 'hand', category: 'arma',
@@ -120,7 +123,7 @@ export const RECIPES: readonly CraftRecipe[] = [
     output: item('cloth_rags', 3), skill: 'endurance', minSkillLevel: 1, xpReward: 8, craftTimeSec: 5,
   },
 
-  // ── Bancada (29) ──────────────────────────────────────────────────────────
+  // ── Bancada ──────────────────────────────────────────────────────────
   {
     id: 'melee_axe', name: 'Machado improvisado', description: 'Forja e encaba um machado robusto para combate e recolha de madeira.',
     station: 'workbench', category: 'arma',
@@ -248,7 +251,7 @@ export const RECIPES: readonly CraftRecipe[] = [
     station: 'workbench', category: 'estacao',
     upgradeTarget: { station: 'gpu_rig', stage: 'slot_gpu_next' },
     ingredients: [item('gpu'), item('wire_spool'), item('circuit_board')], tools: ['wrench'],
-    output: item('gpu_rig'), skill: 'electronics', minSkillLevel: 5, xpReward: 36, craftTimeSec: 30,
+    output: item('gpu_rig'), skill: 'electronics', minSkillLevel: 2, xpReward: 36, craftTimeSec: 30,
   },
   {
     id: 'gpu_rig_cooling', name: 'Melhorar arrefecimento do rig', description: 'Instala ventoinhas e dissipadores para aumentar o rendimento do rig.',
@@ -262,14 +265,14 @@ export const RECIPES: readonly CraftRecipe[] = [
     station: 'workbench', category: 'estacao',
     upgradeTarget: { station: 'drug_lab', stage: 'stage_1_frame' },
     ingredients: [item('wood_planks', 2), item('scrap_parts', 3), item('alcohol_bottle')], tools: ['hammer'],
-    output: item('drug_lab'), skill: 'mechanics', minSkillLevel: 2, xpReward: 24, craftTimeSec: 26,
+    output: item('drug_lab'), skill: 'mechanics', minSkillLevel: 1, xpReward: 24, craftTimeSec: 26,
   },
   {
     id: 'drug_lab_stage_2', name: 'Laboratório químico — condensador', description: 'Liga serpentinas e tubagem de arrefecimento ao laboratório químico.',
     station: 'workbench', category: 'estacao',
     upgradeTarget: { station: 'drug_lab', stage: 'stage_2_condenser' },
     ingredients: [item('steel_pipe', 2), item('wire_spool'), item('duct_tape', 2)], tools: ['wrench'],
-    output: item('drug_lab'), skill: 'electronics', minSkillLevel: 4, xpReward: 30, craftTimeSec: 32,
+    output: item('drug_lab'), skill: 'electronics', minSkillLevel: 3, xpReward: 30, craftTimeSec: 32,
   },
   {
     id: 'drug_lab_stage_3', name: 'Laboratório químico — reagentes', description: 'Abastece o laboratório com reservatórios, filtros e álcool destilado.',
@@ -297,7 +300,7 @@ export const RECIPES: readonly CraftRecipe[] = [
     station: 'workbench', category: 'estacao',
     upgradeTarget: { station: 'workbench', stage: 'level_2_pegboard' },
     ingredients: [item('wood_planks', 2), item('nails_box', 2), item('scrap_parts', 2)], tools: ['hammer'],
-    output: item('workbench'), skill: 'mechanics', minSkillLevel: 4, xpReward: 30, craftTimeSec: 30,
+    output: item('workbench'), skill: 'mechanics', minSkillLevel: 2, xpReward: 30, craftTimeSec: 30,
   },
   {
     id: 'workbench_stage_3', name: 'Bancada nível 3 — caixa avançada e candeeiro', description: 'Instala uma caixa de ferramentas avançada e iluminação dedicada na bancada.',
@@ -307,7 +310,22 @@ export const RECIPES: readonly CraftRecipe[] = [
     output: item('workbench'), skill: 'electronics', minSkillLevel: 6, xpReward: 40, craftTimeSec: 38,
   },
 
-  // ── Fogueira (3) ──────────────────────────────────────────────────────────
+  {
+    id: 'collector_level_2', name: 'Aumentar a reserva de água', description: 'Eleva a reserva do recolhedor até ao segundo nível.',
+    station: 'workbench', category: 'estacao',
+    upgradeTarget: { station: 'water_collector', stage: 'level_2_water' },
+    ingredients: [item('water_bottle'), item('duct_tape')], tools: ['wrench'],
+    output: item('water_collector'), skill: 'mechanics', minSkillLevel: 1, xpReward: 18, craftTimeSec: 10,
+  },
+  {
+    id: 'collector_level_3', name: 'Encher a reserva de água', description: 'Completa a reserva máxima do recolhedor.',
+    station: 'workbench', category: 'estacao',
+    upgradeTarget: { station: 'water_collector', stage: 'level_3_water' },
+    ingredients: [item('water_bottle', 2), item('duct_tape')], tools: ['wrench'],
+    output: item('water_collector'), skill: 'mechanics', minSkillLevel: 2, xpReward: 20, craftTimeSec: 12,
+  },
+
+  // ── Fogueira ──────────────────────────────────────────────────────────
   {
     id: 'cooked_meal', name: 'Guisado quente', description: 'Cozinha uma lata de conserva com água para obter uma refeição quente.',
     station: 'campfire', category: 'cozinha',
@@ -327,7 +345,7 @@ export const RECIPES: readonly CraftRecipe[] = [
     output: item('cooked_meal', 3), skill: 'cooking', minSkillLevel: 10, xpReward: 40, craftTimeSec: 32,
   },
 
-  // ── Laboratório (3) ───────────────────────────────────────────────────────
+  // ── Laboratório ───────────────────────────────────────────────────────
   {
     id: 'drug_pack', name: 'Pacote processado', description: 'Destila ervas com álcool e sela o pacote com fita para o mercado negro.',
     station: 'drug_lab', category: 'economia',
@@ -347,7 +365,21 @@ export const RECIPES: readonly CraftRecipe[] = [
     output: item('gunpowder', 2), skill: 'mechanics', minSkillLevel: 8, xpReward: 30, craftTimeSec: 22,
   },
 
-  // ── Horta (2) ─────────────────────────────────────────────────────────────
+  // ── Horta ─────────────────────────────────────────────────────────────
+  {
+    id: 'garden_supports', name: 'Montar suportes na horta', description: 'Instala estacas junto aos rebentos.',
+    station: 'garden_plot', category: 'estacao',
+    upgradeTarget: { station: 'garden_plot', stage: 'level_2_supports' },
+    ingredients: [item('wood_planks'), item('rope')], tools: ['knife'],
+    output: item('garden_plot'), skill: 'farming', minSkillLevel: 1, xpReward: 20, craftTimeSec: 14,
+  },
+  {
+    id: 'garden_harvest', name: 'Amadurecer a horta', description: 'Rega o canteiro e completa a primeira colheita.',
+    station: 'garden_plot', category: 'estacao',
+    upgradeTarget: { station: 'garden_plot', stage: 'level_3_harvest' },
+    ingredients: [item('seeds_pack'), item('water_bottle')],
+    output: item('garden_plot'), skill: 'farming', minSkillLevel: 1, xpReward: 24, craftTimeSec: 30,
+  },
   {
     id: 'grow_herbs', name: 'Cultivar ervas', description: 'Semeia e rega um canteiro para colher ervas utilizáveis no laboratório.',
     station: 'garden_plot', category: 'material',
@@ -373,8 +405,8 @@ export interface CraftCheck {
   missingBlueprint?: boolean;
 }
 
-function ingredientTotals(recipe: CraftRecipe): Map<string, number> {
-  const totals = new Map<string, number>();
+function ingredientTotals(recipe: CraftRecipe): Map<ItemId, number> {
+  const totals = new Map<ItemId, number>();
   for (const { itemId, qty } of recipe.ingredients) {
     totals.set(itemId, (totals.get(itemId) ?? 0) + qty);
   }

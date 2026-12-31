@@ -1,17 +1,24 @@
-import { AMMO_PER_BOX, ITEMS, isItemId, type ItemId } from './items';
+import { AMMO_PER_BOX, BODY_SLOTS, ITEMS, isItemId, type BodySlot, type ItemId } from './items';
+import type { ItemQuantity } from './recipes';
 
 export interface Stack { id: ItemId; quantity: number }
 export interface Vitals { hp: number; stamina: number; hunger: number; thirst: number; energy: number }
+type ContainerId = BodySlot | 'safe';
+export interface SlotRef { container: ContainerId; index: number }
+type Cells = (Stack | null)[];
+type Containers = Record<ContainerId, Cells>;
+type Clothing = Partial<Record<BodySlot, ItemId>>;
 
-const STARTER: Stack[] = [
-  { id: 'knife', quantity: 1 }, { id: 'bandage', quantity: 1 },
-  { id: 'water_bottle', quantity: 1 }, { id: 'food_can', quantity: 1 },
-];
+const BODY = Object.keys(BODY_SLOTS) as BodySlot[];
+const CONTAINERS: ContainerId[] = [...BODY, 'safe'];
+const STARTER_CLOTHING: Clothing = { torso: 'tshirt', legs: 'jeans' };
 const FULL_VITALS: Vitals = { hp: 100, stamina: 100, hunger: 100, thirst: 100, energy: 100 };
 const SAVE_KEY = 'zona_morta_save_v1';
 
 interface InventoryState {
   stacks: Stack[];
+  containers: Containers;
+  clothing: Clothing;
   hotbar: (ItemId | null)[];
   equipped: ItemId | null;
   vitals: Vitals;
@@ -24,9 +31,61 @@ export function readStacks(value: unknown): Stack[] {
     typeof stack.quantity === 'number' && stack.quantity > 0 && stack.quantity <= ITEMS[stack.id].maxStack) : [];
 }
 
+function emptyCells(length: number): Cells {
+  return Array<null>(length).fill(null);
+}
+
+function containersFor(clothing: Clothing): Containers {
+  const containers = { safe: emptyCells(2) } as Containers;
+  for (const slot of BODY) {
+    const id = clothing[slot];
+    containers[slot] = emptyCells(id ? ITEMS[id].containerSlots ?? 0 : 0);
+  }
+  return containers;
+}
+
+function copyContainers(containers: Containers): Containers {
+  return Object.fromEntries(CONTAINERS.map(slot => [
+    slot, containers[slot].map(stack => stack && { ...stack }),
+  ])) as Containers;
+}
+
+function insert(containers: Containers, { id, quantity }: Stack, order = CONTAINERS) {
+  const max = ITEMS[id].maxStack;
+  for (const slot of order) {
+    for (const stack of containers[slot]) {
+      if (!quantity) return 0;
+      if (stack?.id !== id) continue;
+      const amount = Math.min(quantity, max - stack.quantity);
+      stack.quantity += amount;
+      quantity -= amount;
+    }
+  }
+  for (const slot of order) {
+    for (let i = 0; quantity && i < containers[slot].length; i++) {
+      if (containers[slot][i]) continue;
+      const amount = Math.min(quantity, max);
+      containers[slot][i] = { id, quantity: amount };
+      quantity -= amount;
+    }
+  }
+  return quantity;
+}
+
+function stackList(containers: Containers) {
+  return CONTAINERS.flatMap(slot => containers[slot].filter((stack): stack is Stack => !!stack));
+}
+
+function weightOf(containers: Containers, clothing: Clothing) {
+  return stackList(containers).reduce((weight, { id, quantity }) => weight + ITEMS[id].weight * quantity, 0)
+    + Object.values(clothing).reduce((weight, id) => weight + ITEMS[id].weight, 0);
+}
+
 export class Inventory {
-  private stacks: Stack[] = [];
+  private clothing: Clothing = { ...STARTER_CLOTHING };
+  private containers = containersFor(this.clothing);
   private hotbar: (ItemId | null)[] = Array(5).fill(null);
+  readonly migratedOverflow: Stack[] = [];
   equipped: ItemId | null = null;
   vitals = { ...FULL_VITALS };
   ammo = 0;
@@ -34,18 +93,40 @@ export class Inventory {
 
   constructor(saved?: Partial<InventoryState>) {
     if (!saved) {
-      this.addItems(STARTER);
+      this.addItem('knife');
       this.equipWeapon('knife');
       return;
     }
-    this.stacks = readStacks(saved.stacks);
+    if (saved.clothing && saved.containers) {
+      this.clothing = {};
+      for (const slot of BODY) {
+        const id = saved.clothing[slot];
+        if (isItemId(id) && ITEMS[id].equipSlot === slot) this.clothing[slot] = id;
+      }
+      this.containers = containersFor(this.clothing);
+      for (const slot of CONTAINERS) {
+        const entries = saved.containers[slot];
+        if (!Array.isArray(entries)) continue;
+        entries.forEach((value, index) => {
+          const [stack] = readStacks([value]);
+          if (stack && index < this.containers[slot].length) this.containers[slot][index] = { ...stack };
+        });
+      }
+    } else {
+      const stacks = readStacks(saved.stacks);
+      const backpack = stacks.find(stack => stack.id === 'backpack');
+      if (backpack) this.clothing.backpack = backpack.id;
+      this.containers = containersFor(this.clothing);
+      for (const stack of stacks) {
+        if (stack === backpack) continue;
+        if (!this.addItems([stack])) this.migratedOverflow.push({ ...stack });
+      }
+    }
     this.hotbar = this.hotbar.map((_, slot) => {
       const id = saved.hotbar?.[slot];
-      return isItemId(id) && this.countItem(id) && (ITEMS[id].weapon || ITEMS[id].consume) ? id : null;
+      return isItemId(id) && this.countStored(id) && (ITEMS[id].weapon || ITEMS[id].consume) ? id : null;
     });
-    if (isItemId(saved.equipped) && this.countItem(saved.equipped) && ITEMS[saved.equipped].weapon) {
-      this.equipped = saved.equipped;
-    }
+    if (isItemId(saved.equipped)) this.equipWeapon(saved.equipped);
     for (const key of Object.keys(FULL_VITALS) as (keyof Vitals)[]) {
       const value = saved.vitals?.[key];
       if (typeof value === 'number' && Number.isFinite(value)) this.vitals[key] = clamp(value);
@@ -54,25 +135,29 @@ export class Inventory {
   }
 
   snapshot(): InventoryState {
+    const containers = copyContainers(this.containers);
     return {
-      stacks: this.stacks.map(stack => ({ ...stack })), hotbar: [...this.hotbar],
+      stacks: stackList(containers), containers, clothing: { ...this.clothing }, hotbar: [...this.hotbar],
       equipped: this.equipped, vitals: { ...this.vitals }, ammo: this.ammo,
     };
   }
 
   slot(index: number) { return this.hotbar[index] ?? null; }
-  get maxWeight() { return this.countItem('backpack') ? 35 : 25; }
+  get maxWeight() { return this.clothing.backpack ? 35 : 25; }
+  get armor() { return this.clothing.vest === 'armor_vest' ? ITEMS.armor_vest.damageReduction! : 0; }
+  get slotCount() { return CONTAINERS.reduce((total, slot) => total + this.containers[slot].length, 0); }
+  get occupiedSlots() { return stackList(this.containers).length; }
+  equippedClothing(slot: BodySlot) { return this.clothing[slot]; }
+  cells(slot: ContainerId): readonly (Readonly<Stack> | null)[] { return this.containers[slot]; }
+  stackAt(ref: SlotRef): Readonly<Stack> | null { return this.containers[ref.container][ref.index] ?? null; }
+  getTotalWeight() { return weightOf(this.containers, this.clothing); }
 
-  getTotalWeight() {
-    return this.stacks.reduce((weight, { id, quantity }) => weight + ITEMS[id].weight * quantity, 0);
+  private countStored(id: ItemId) {
+    return stackList(this.containers).reduce((count, stack) => count + (stack.id === id ? stack.quantity : 0), 0);
   }
 
   countItem(id: ItemId) {
-    return this.stacks.reduce((count, stack) => count + (stack.id === id ? stack.quantity : 0), 0);
-  }
-
-  hasIngredients(ingredients: Partial<Record<ItemId, number>>) {
-    return Object.entries(ingredients).every(([id, quantity]) => isItemId(id) && this.countItem(id) >= quantity);
+    return this.countStored(id) + (Object.values(this.clothing).includes(id) ? 1 : 0);
   }
 
   addItem(id: ItemId, quantity = 1) {
@@ -81,57 +166,130 @@ export class Inventory {
 
   addItems(items: readonly Stack[]) {
     if (items.some(({ quantity }) => !Number.isSafeInteger(quantity) || quantity <= 0)) return false;
-    const limit = items.some(item => item.id === 'backpack') ? 35 : this.maxWeight;
-    const added = items.reduce((weight, item) => weight + ITEMS[item.id].weight * item.quantity, 0);
-    if (this.getTotalWeight() + added > limit + 1e-8) return false;
-
-    for (const { id, quantity } of items) {
-      let remaining = quantity;
-      const item = ITEMS[id];
-      for (const stack of this.stacks) {
-        if (stack.id !== id || remaining === 0) continue;
-        const amount = Math.min(remaining, item.maxStack - stack.quantity);
-        stack.quantity += amount;
-        remaining -= amount;
-      }
-      while (remaining > 0) {
-        const amount = Math.min(remaining, item.maxStack);
-        this.stacks.push({ id, quantity: amount });
-        remaining -= amount;
-      }
-      const freeSlot = this.hotbar.indexOf(null);
-      if (freeSlot !== -1 && !this.hotbar.includes(id) && (item.weapon || item.consume)) this.hotbar[freeSlot] = id;
-    }
-    this.revision++;
+    const containers = copyContainers(this.containers);
+    if (items.some(stack => insert(containers, stack))) return false;
+    if (weightOf(containers, this.clothing) > this.maxWeight + 1e-8) return false;
+    this.commit(containers);
     return true;
   }
 
-  canRemoveItem(id: ItemId, quantity = 1) {
-    const count = this.countItem(id);
-    if (!Number.isSafeInteger(quantity) || quantity <= 0 || count < quantity) return false;
-    return id !== 'backpack' || count > quantity ||
-      this.getTotalWeight() - ITEMS[id].weight * quantity <= 25 + 1e-8;
+  firstSlot(id: ItemId): SlotRef | null {
+    for (const container of CONTAINERS) {
+      const index = this.containers[container].findIndex(stack => stack?.id === id);
+      if (index >= 0) return { container, index };
+    }
+    return null;
   }
 
-  removeItem(id: ItemId, quantity = 1) {
-    if (!this.canRemoveItem(id, quantity)) return false;
-    for (const stack of this.stacks) {
-      if (stack.id !== id || quantity === 0) continue;
-      const amount = Math.min(quantity, stack.quantity);
-      stack.quantity -= amount;
-      quantity -= amount;
+  takeOne({ container, index }: SlotRef) {
+    const stack = this.containers[container][index];
+    if (!stack) return false;
+    if (--stack.quantity === 0) this.containers[container][index] = null;
+    this.commit(this.containers);
+    return true;
+  }
+
+  moveSafe(ref: SlotRef) {
+    const containers = copyContainers(this.containers);
+    const stack = containers[ref.container][ref.index];
+    if (!stack) return false;
+    containers[ref.container][ref.index] = null;
+    if (insert(containers, stack, ref.container === 'safe' ? BODY : ['safe'])) return false;
+    this.commit(containers);
+    return true;
+  }
+
+  changeClothing(slot: BodySlot, ref?: SlotRef, drop?: (stacks: Stack[]) => boolean) {
+    const replacement = ref && this.stackAt(ref);
+    if (ref && (!replacement || ITEMS[replacement.id].equipSlot !== slot)) return false;
+    const previous = this.clothing[slot];
+    if (!previous && !replacement) return false;
+
+    const clothing = { ...this.clothing };
+    const containers = copyContainers(this.containers);
+    if (ref) containers[ref.container][ref.index] = null;
+    const displaced = containers[slot].filter((stack): stack is Stack => !!stack);
+    if (replacement) clothing[slot] = replacement.id;
+    else delete clothing[slot];
+    if (previous) displaced.push({ id: previous, quantity: 1 });
+    containers[slot] = emptyCells(replacement ? ITEMS[replacement.id].containerSlots! : 0);
+
+    const overflow: Stack[] = [];
+    const limit = clothing.backpack ? 35 : 25;
+    let weight = weightOf(containers, clothing);
+    for (const stack of displaced) {
+      const fits = Math.max(0, Math.floor((limit - weight + 1e-8) / ITEMS[stack.id].weight));
+      const quantity = Math.min(stack.quantity, fits);
+      const inserted = quantity - insert(containers, { ...stack, quantity });
+      weight += inserted * ITEMS[stack.id].weight;
+      if (inserted < stack.quantity) overflow.push({ ...stack, quantity: stack.quantity - inserted });
     }
-    this.stacks = this.stacks.filter(stack => stack.quantity > 0);
-    if (!this.countItem(id)) {
-      this.hotbar = this.hotbar.map(value => value === id ? null : value);
-      if (this.equipped === id) this.equipped = null;
+    // Ao retirar a mochila, a carga que permanece noutros bolsos também conta.
+    for (const container of [...BODY].reverse()) {
+      const cells = containers[container];
+      for (let index = cells.length - 1; weight > limit + 1e-8 && index >= 0; index--) {
+        const stack = cells[index];
+        if (!stack) continue;
+        overflow.push(stack);
+        weight -= ITEMS[stack.id].weight * stack.quantity;
+        cells[index] = null;
+      }
+    }
+    if (weight > limit + 1e-8 || (overflow.length && !drop?.(overflow))) return false;
+    this.clothing = clothing;
+    this.commit(containers);
+    return true;
+  }
+
+  exchange(ingredients: readonly ItemQuantity[], output: ItemQuantity | null) {
+    const containers = copyContainers(this.containers);
+    const clothing = { ...this.clothing };
+    for (const { itemId, qty } of ingredients) {
+      if (!isItemId(itemId)) return false;
+      let remaining = qty;
+      for (const slot of CONTAINERS) {
+        const cells = containers[slot];
+        for (let index = 0; remaining && index < cells.length; index++) {
+          const stack = cells[index];
+          if (stack?.id !== itemId) continue;
+          const amount = Math.min(stack.quantity, remaining);
+          remaining -= amount;
+          stack.quantity -= amount;
+          if (!stack.quantity) cells[index] = null;
+        }
+      }
+      if (!remaining) continue;
+      const slot = ITEMS[itemId].equipSlot;
+      if (remaining !== 1 || !slot || clothing[slot] !== itemId) return false;
+      delete clothing[slot];
+    }
+    const displaced = BODY.flatMap(slot => {
+      if (clothing[slot] || !containers[slot].length) return [];
+      const cells = containers[slot];
+      containers[slot] = [];
+      return cells.filter((stack): stack is Stack => !!stack);
+    });
+    if (displaced.some(stack => insert(containers, stack))) return false;
+    if (output && (!isItemId(output.itemId) || insert(containers, { id: output.itemId, quantity: output.qty }))) return false;
+    if (weightOf(containers, clothing) > (clothing.backpack ? 35 : 25) + 1e-8) return false;
+    this.clothing = clothing;
+    this.commit(containers);
+    return true;
+  }
+
+  private commit(containers: Containers) {
+    this.containers = containers;
+    this.hotbar = this.hotbar.map(id => id && this.countStored(id) ? id : null);
+    if (this.equipped && !this.countStored(this.equipped)) this.equipped = null;
+    for (const { id } of stackList(containers)) {
+      const free = this.hotbar.indexOf(null);
+      if (free !== -1 && !this.hotbar.includes(id) && (ITEMS[id].weapon || ITEMS[id].consume)) this.hotbar[free] = id;
     }
     this.revision++;
-    return true;
   }
 
   equipWeapon(id: ItemId) {
-    if (!ITEMS[id].weapon || !this.countItem(id)) return false;
+    if (!ITEMS[id].weapon || !this.countStored(id)) return false;
     this.equipped = id;
     if (!this.hotbar.includes(id)) {
       const slot = this.hotbar.findIndex(item => item === null || ITEMS[item].weapon);
@@ -141,10 +299,10 @@ export class Inventory {
     return true;
   }
 
-  useItem(id: ItemId): string {
-    if (!this.countItem(id)) return 'Item indisponível.';
+  useItem(id: ItemId, ref = this.firstSlot(id)): string {
+    if (!ref || this.stackAt(ref)?.id !== id) return 'Item indisponível.';
     if (id === 'ammo_box') {
-      this.removeItem(id);
+      this.takeOne(ref);
       this.ammo += AMMO_PER_BOX;
       return `Caixa aberta · +${AMMO_PER_BOX} balas.`;
     }
@@ -152,7 +310,7 @@ export class Inventory {
     if (!effects) return 'Este item não é consumível.';
     const keys = Object.keys(effects) as (keyof typeof effects)[];
     if (keys.every(key => this.vitals[key] >= 100)) return 'Os vitais afetados já estão no máximo.';
-    this.removeItem(id);
+    this.takeOne(ref);
     for (const key of keys) this.changeVital(key, effects[key] ?? 0);
     return `Usaste ${ITEMS[id].name.toLowerCase()}.`;
   }
@@ -171,13 +329,20 @@ export class Inventory {
   }
 
   respawn() {
-    const { stacks, ammo } = this.snapshot();
-    this.stacks = [];
+    const stacks = BODY.flatMap(slot => [
+      ...this.containers[slot].filter((stack): stack is Stack => !!stack),
+      ...(this.clothing[slot] ? [{ id: this.clothing[slot]!, quantity: 1 }] : []),
+    ]);
+    const ammo = this.ammo;
+    const safe = this.containers.safe;
+    this.clothing = { ...STARTER_CLOTHING };
+    this.containers = containersFor(this.clothing);
+    this.containers.safe = safe;
     this.hotbar.fill(null);
     this.equipped = null;
     this.ammo = 0;
     this.vitals = { ...FULL_VITALS };
-    this.revision++;
+    this.commit(this.containers);
     return { stacks, ammo };
   }
 }
@@ -187,6 +352,8 @@ function clamp(value: number) { return Math.min(100, Math.max(0, value)); }
 export interface SaveData {
   inventory: InventoryState;
   pickups: unknown[];
+  skills: string;
+  stations: unknown;
 }
 
 export function loadSave(): Partial<SaveData> {

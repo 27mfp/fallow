@@ -1,0 +1,122 @@
+import type { Object3D } from 'three';
+import type { StationKind, UpgradeTarget } from './recipes';
+
+const MODULES = {
+  gpu_rig: Array.from({ length: 9 }, (_, i) => [`slot_gpu_${String(i + 1).padStart(2, '0')}`]),
+  drug_lab: [
+    ['stage_01_burner'], ['stage_02_condenser'],
+    ['stage_03_reagents', 'stage_03_stock'], ['stage_04_products'],
+  ],
+  workbench: [
+    ['upgrade_01_stock', 'upgrade_01_vise'], ['upgrade_02_board', 'upgrade_02_tools'],
+    ['upgrade_03_lamp', 'upgrade_03_shelf', 'upgrade_03_toolbox'],
+  ],
+  water_collector: [['level_01_water'], ['level_02_water'], ['level_03_water']],
+  garden_plot: [['stage_01_sprouts'], ['stage_02_supports'], ['stage_03_harvest']],
+};
+
+type ModularStation = keyof typeof MODULES;
+
+const INITIAL: Record<ModularStation, number> = {
+  gpu_rig: 0, drug_lab: 0, workbench: 1, water_collector: 1, garden_plot: 1,
+};
+const EXTRAS = { cooling: 'upgrade_cooling_fans', filter: 'upgrade_filter_carbon' } as const;
+
+const STAGES: Record<ModularStation, readonly string[]> = {
+  gpu_rig: [],
+  drug_lab: ['stage_1_frame', 'stage_2_condenser', 'stage_3_reagents', 'stage_4_production'],
+  workbench: ['level_1_vise', 'level_2_pegboard', 'level_3_advanced'],
+  water_collector: ['level_1_water', 'level_2_water', 'level_3_water'],
+  garden_plot: ['level_1_sprouts', 'level_2_supports', 'level_3_harvest'],
+};
+
+export const STATION_ACTIONS = {
+  workbench: 'Usar bancada',
+  campfire: 'Usar fogueira',
+  drug_lab: 'Usar laboratório',
+  garden_plot: 'Usar horta',
+  gpu_rig: 'Usar rig de GPUs',
+  water_collector: 'Usar recolhedor',
+  bed: 'Descansar na cama',
+} as const;
+
+export type StationProp = keyof typeof STATION_ACTIONS;
+export interface StationPoint { kind: StationProp; x: number; z: number }
+export const STATION_TAB: Record<Exclude<StationProp, 'bed'>, StationKind> = {
+  workbench: 'workbench', campfire: 'campfire', drug_lab: 'drug_lab', garden_plot: 'garden_plot',
+  gpu_rig: 'workbench', water_collector: 'workbench',
+};
+
+function isModularStation(name: string): name is ModularStation {
+  return Object.hasOwn(MODULES, name);
+}
+
+export class Stations {
+  private levels = { ...INITIAL };
+  private extras = { cooling: false, filter: false };
+  private models = new Map<ModularStation, Object3D>();
+
+  constructor(saved: unknown) {
+    if (!saved || typeof saved !== 'object') return;
+    const { levels, extras } = saved as Partial<ReturnType<Stations['snapshot']>>;
+    for (const name of Object.keys(INITIAL) as ModularStation[]) {
+      const level = levels?.[name];
+      if (typeof level === 'number' && Number.isInteger(level) && level >= INITIAL[name] && level <= MODULES[name].length) {
+        this.levels[name] = level;
+      }
+    }
+    this.extras.cooling = extras?.cooling === true && this.levels.gpu_rig > 0;
+    this.extras.filter = extras?.filter === true;
+  }
+
+  snapshot() { return { levels: { ...this.levels }, extras: { ...this.extras } }; }
+  level(station: ModularStation) { return this.levels[station]; }
+
+  bind(name: StationProp, model: Object3D) {
+    if (!isModularStation(name)) return;
+    this.models.set(name, model);
+    this.updateModel(name);
+  }
+
+  blockedReason({ station, stage }: UpgradeTarget): string | null {
+    if (!isModularStation(station)) return 'Estação indisponível.';
+    const current = this.levels[station];
+    if (station === 'gpu_rig') {
+      if (stage === 'base_frame') return 'A estrutura do rig já está montada.';
+      if (stage === 'slot_gpu_next') return current < MODULES.gpu_rig.length ? null : 'Os nove slots estão ocupados.';
+      if (stage === 'upgrade_cooling') {
+        if (this.extras.cooling) return 'O arrefecimento já está instalado.';
+        return current > 0 ? null : 'Instala primeiro uma GPU.';
+      }
+    }
+    if (station === 'water_collector' && stage === 'upgrade_filter') {
+      return this.extras.filter ? 'O filtro já está instalado.' : null;
+    }
+    const next = STAGES[station].indexOf(stage) + 1;
+    if (!next) return 'Melhoria indisponível.';
+    if (next <= current) return 'Melhoria já instalada.';
+    return next === current + 1 ? null : 'Conclui primeiro a etapa anterior.';
+  }
+
+  upgrade(target: UpgradeTarget) {
+    const { station, stage } = target;
+    if (!isModularStation(station) || this.blockedReason(target)) return false;
+    if (stage === 'upgrade_cooling') this.extras.cooling = true;
+    else if (stage === 'upgrade_filter') this.extras.filter = true;
+    else this.levels[station]++;
+    this.updateModel(station);
+    return true;
+  }
+
+  private updateModel(name: ModularStation) {
+    const model = this.models.get(name);
+    if (!model) return;
+    const visible = new Set(MODULES[name].slice(0, this.levels[name]).flat());
+    if (name === 'gpu_rig' && this.extras.cooling) visible.add(EXTRAS.cooling);
+    if (name === 'water_collector' && this.extras.filter) visible.add(EXTRAS.filter);
+    const modules = new Set([...MODULES[name].flat(), ...Object.values(EXTRAS)]);
+    model.traverse(node => {
+      if (modules.has(node.name)) node.visible = visible.has(node.name);
+    });
+  }
+}

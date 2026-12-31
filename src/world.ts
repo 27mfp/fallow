@@ -3,13 +3,14 @@ import { scene } from './scene';
 import { loadModels, instantiate, getModel } from './assets';
 import { ITEM_IDS, ITEMS } from './items';
 import { Pickups } from './pickups';
-import { RectCollider } from './collision';
+import { hasClearPath, type RectCollider } from './collision';
+import { STATION_ACTIONS, Stations, type StationPoint, type StationProp } from './stations';
 import { createPlayer, createMob, attachWeapon, PlayerEntity, Mob, MobKind } from './entities';
 
 export const WORLD_HALF = 32;
 export const WORLD_LIMIT = WORLD_HALF - 1;
 const RAIL_Z = 22;
-export const RESPAWN = { x: -26, z: -7.5 };
+export const RESPAWN = { x: -26, z: -4.65 };
 
 // Materiais procedurais só para chão/estrada (os edifícios e props vêm do Blender).
 const MAT = {
@@ -28,16 +29,37 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y:
   return m;
 }
 
-interface Building {
-  name: string;
-  group: THREE.Group;
+interface BuildingSpec {
+  width: number;
+  depth: number;
+  thickness: number;
+  gap: number;
+  centerZ?: number;
+  furniture?: readonly string[];
+}
+
+const BUILDING_SPECS = {
+  house_a: { width: 5.8, depth: 7.4, thickness: 0.24, gap: 0.85,
+    furniture: ['interior_bed', 'interior_bench_seat', 'interior_pantry_frame', 'interior_partition', 'interior_table'] },
+  house_b: { width: 7.8, depth: 8, thickness: 0.28, gap: 0.85,
+    furniture: ['interior_bed', 'interior_bench_seat', 'interior_pantry_frame', 'interior_partition', 'interior_table'] },
+  shop_small: { width: 10, depth: 8, thickness: 0.30, gap: 0.85,
+    furniture: ['interior_counter_top', 'interior_shelf_a_frame', 'interior_shelf_b_frame', 'interior_goods_frame'] },
+  hideout_shack: { width: 4, depth: 5, thickness: 0.20, gap: 0.85,
+    furniture: ['interior_bench_seat', 'interior_supplies_frame'] },
+  farm_barn: { width: 9.8, depth: 13.8, thickness: 0.28, gap: 3.3,
+    furniture: ['interior_hay_bale_0', 'interior_hay_bale_1', 'interior_stall_rail_1'] },
+  gas_station: { width: 6, depth: 5, thickness: 0.28, gap: 1.44, centerZ: 3,
+    furniture: ['interior_kiosk_counter_top', 'interior_kiosk_shelf', 'interior_snacks_frame'] },
+  train_station: { width: 12, depth: 4.8, thickness: 0.28, gap: 2.04, centerZ: 2,
+    furniture: ['interior_station_counter_top', 'interior_station_in_bench', 'interior_bench_seat'] },
+} satisfies Record<string, BuildingSpec>;
+
+interface Building extends RectCollider {
   roofs: THREE.Object3D[];
-  halfW: number;
-  halfD: number;
-  x: number;
-  z: number;
-  ry: number;
-  roofHidden: boolean;
+  walls: { material: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[];
+  floor: number;
+  inside: boolean;
 }
 
 export interface Footprint {
@@ -53,6 +75,11 @@ export interface Footprint {
 export interface World {
   player: PlayerEntity;
   mobs: Mob[];
+  lamps: { x: number; z: number }[];
+  setLamps: (intensity: number) => void;
+  nearbyStations: (pos: { x: number; z: number }) => StationPoint[];
+  surfaceAt: (x: number, z: number) => 'grass' | 'asphalt' | 'wood' | 'dirt';
+  heightAt: (x: number, z: number) => number;
   pickups: Pickups;
   equip: (model: string | null) => void;
   colliders: RectCollider[];
@@ -74,13 +101,14 @@ const MODELS_USED = [
   // Props
   'dead_tree_a', 'dead_tree_b', 'lamp_post', 'fence_segment', 'barrel', 'crate', 'dumpster',
   'bench', 'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio',
-  'safe', 'chest', 'loot_bag', 'street_sign',
+  'safe', 'chest', 'loot_bag', 'street_sign', 'campfire', 'bed', 'drug_lab',
+  'vending_machine', 'fire_hydrant', 'road_barrier', 'cardboard_boxes',
   // Personagens
   'survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
 ];
 
-export async function buildWorld(savedPickups?: unknown): Promise<World> {
-  const models = await loadModels([...MODELS_USED, ...ITEM_IDS.map(id => ITEMS[id].model)]);
+export async function buildWorld(stations: Stations, savedPickups?: unknown, seedStations = true): Promise<World> {
+  const models = await loadModels([...new Set([...MODELS_USED, ...ITEM_IDS.map(id => ITEMS[id].model)])]);
   const colliders: RectCollider[] = [];
   const footprints: Footprint[] = [];
 
@@ -106,63 +134,102 @@ export async function buildWorld(savedPickups?: unknown): Promise<World> {
   box(64, 0.26, 0.14, MAT.rail, 0, 0.04, RAIL_Z + 0.7);
 
   const buildings: Building[] = [];
+  const platforms: (RectCollider & { floor: number })[] = [];
+  const stationPoints: StationPoint[] = [];
+  const lamps: World['lamps'] = [];
+  const lampMaterials: THREE.MeshStandardMaterial[] = [];
 
-  // Caixa local (sem transformações de posição/rotação) para obter a pegada.
-  function localBox(group: THREE.Group, skipRoof: boolean) {
-    const box3 = new THREE.Box3();
-    group.position.set(0, 0, 0);
-    group.rotation.set(0, 0, 0);
-    group.scale.setScalar(1);
+  function localBox(group: THREE.Object3D, skipRoof = false) {
+    const bounds = new THREE.Box3();
     group.updateMatrixWorld(true);
-    group.traverse(o => {
-      if (skipRoof && o.name.startsWith('roof')) return;
-      if ((o as THREE.Mesh).isMesh) box3.expandByObject(o);
-    });
-    return box3;
+    function include(node: THREE.Object3D) {
+      if (skipRoof && node.name.startsWith('roof')) return;
+      if (node instanceof THREE.Mesh) {
+        node.geometry.computeBoundingBox();
+        bounds.union(node.geometry.boundingBox!.clone().applyMatrix4(node.matrixWorld));
+      }
+      for (const child of node.children) include(child);
+    }
+    include(group);
+    return bounds;
   }
 
-  function placeBuilding(name: string, x: number, z: number, ry: number) {
+  function transformBounds(
+    x: number, z: number, ry: number, lx: number, lz: number, halfW: number, halfD: number, label: string,
+  ): RectCollider {
+    return {
+      x: x + lx * Math.cos(ry) + lz * Math.sin(ry),
+      z: z - lx * Math.sin(ry) + lz * Math.cos(ry),
+      halfW, halfD, ry, label,
+    };
+  }
+
+  function fromBox(bounds: THREE.Box3, x: number, z: number, ry: number, label: string, scale = 1) {
+    const center = bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale);
+    const size = bounds.getSize(new THREE.Vector3()).multiplyScalar(scale / 2);
+    return transformBounds(x, z, ry, center.x, center.z, size.x, size.z, label);
+  }
+
+  function placeBuilding(name: keyof typeof BUILDING_SPECS, x: number, z: number, ry: number) {
     const group = instantiate(getModel(models, name));
-    const box3 = localBox(group, true);
-    const size = box3.getSize(new THREE.Vector3());
+    const bounds = localBox(group, true);
+    const spec: BuildingSpec = BUILDING_SPECS[name];
+    const { width, depth, thickness, gap, centerZ = 0, furniture = [] } = spec;
+    const add = (lx: number, lz: number, halfW: number, halfD: number, label: string) => {
+      colliders.push(transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${label}`));
+    };
+    const addNode = (node: THREE.Object3D, circle = false) => {
+      const collider = fromBox(localBox(node), x, z, ry, `${name}:${node.name}`);
+      if (circle) collider.radius = Math.max(collider.halfW, collider.halfD);
+      colliders.push(collider);
+    };
+
+    const front = centerZ - (depth - thickness) / 2;
+    const doorWall = (width - gap) / 2;
+    const offset = (gap + doorWall) / 2;
+    add(-offset, front, doorWall / 2, thickness / 2, 'frente-esq');
+    add(offset, front, doorWall / 2, thickness / 2, 'frente-dir');
+    add(0, centerZ + (depth - thickness) / 2, width / 2, thickness / 2, 'traseira');
+    add(-(width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'lado-esq');
+    add((width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'lado-dir');
+
     const roofs: THREE.Object3D[] = [];
-    group.traverse(o => {
-      if (o.name.startsWith('roof')) roofs.push(o);
+    const cloned = new Map<THREE.Material, Building['walls'][number]>();
+    function visit(node: THREE.Object3D, exterior = false) {
+      if (node.name.startsWith('roof')) roofs.push(node);
+      const isWall = exterior || node.name.startsWith('wall_ext_');
+      if (isWall && node instanceof THREE.Mesh) {
+        const prepare = (original: THREE.Material) => {
+          if (!cloned.has(original)) {
+            const material = original.clone();
+            const { opacity, transparent, depthWrite } = material;
+            cloned.set(original, { material, opacity, transparent, depthWrite });
+          }
+          return cloned.get(original)!.material;
+        };
+        node.material = Array.isArray(node.material) ? node.material.map(prepare) : prepare(node.material);
+      }
+      if (furniture.includes(node.name)) addNode(node);
+      if (name === 'farm_barn' && node.name === 'silo_base') addNode(node, true);
+      if (name === 'farm_barn' && node.name === 'silo_connector') addNode(node);
+      if (name === 'gas_station' && /^(island_curb|pillar_base|bollard_p)_/.test(node.name)) addNode(node);
+      if (name === 'train_station' && node.name === 'platform') {
+        const platform = localBox(node);
+        platforms.push({ ...fromBox(platform, x, z, ry, 'plataforma'), floor: platform.max.y });
+      }
+      for (const child of node.children) visit(child, isWall);
+    }
+    visit(group);
+
+    const floorNode = group.children.find(node => node.name.startsWith('floor_'));
+    buildings.push({
+      ...transformBounds(x, z, ry, 0, centerZ, width / 2, depth / 2, name),
+      roofs, walls: [...cloned.values()], floor: floorNode ? localBox(floorNode).max.y : 0, inside: false,
     });
+    footprints.push({ ...fromBox(bounds, x, z, ry, name), kind: 'building' });
     group.position.set(x, 0, z);
     group.rotation.y = ry;
     scene.add(group);
-
-    const b: Building = {
-      name, group, roofs,
-      halfW: size.x / 2, halfD: size.z / 2,
-      x, z, ry, roofHidden: false,
-    };
-    buildings.push(b);
-    footprints.push({ x, z, halfW: b.halfW, halfD: b.halfD, ry, label: name, kind: 'building' });
-    addBuildingColliders(b);
-  }
-
-  // Paredes em 4 segmentos, com vão de porta no centro da frente (-Z local).
-  function addBuildingColliders(b: Building) {
-    const t = 0.22;
-    const gap = 0.75;
-    const cos = Math.cos(b.ry), sin = Math.sin(b.ry);
-    const addLocal = (lx: number, lz: number, hw: number, hd: number, label: string) => {
-      colliders.push({
-        x: b.x + lx * cos + lz * sin,
-        z: b.z - lx * sin + lz * cos,
-        halfW: hw, halfD: hd, ry: b.ry, label,
-      });
-    };
-    const sideW = b.halfW - gap;
-    if (sideW > 0.1) {
-      addLocal(-(gap + sideW / 2), -b.halfD + t, sideW / 2, t, `${b.name}:frente-esq`);
-      addLocal(gap + sideW / 2, -b.halfD + t, sideW / 2, t, `${b.name}:frente-dir`);
-    }
-    addLocal(0, b.halfD - t, b.halfW, t, `${b.name}:traseira`);
-    addLocal(-(b.halfW - t), 0, t, b.halfD, `${b.name}:lado-esq`);
-    addLocal(b.halfW - t, 0, t, b.halfD, `${b.name}:lado-dir`);
   }
 
   function place(
@@ -173,22 +240,25 @@ export async function buildWorld(savedPickups?: unknown): Promise<World> {
     opts: { collider?: 'full' | 'shrink' | false; kind?: Footprint['kind']; scale?: number } = {},
   ) {
     const g = instantiate(getModel(models, name));
-    const box3 = localBox(g, false);
-    const size = box3.getSize(new THREE.Vector3());
     const scale = opts.scale ?? 1;
+    const bounds = fromBox(localBox(g), x, z, ry, name, scale);
+    const kind = opts.kind ?? 'prop';
+    if (opts.collider !== false) {
+      const k = opts.collider === 'shrink' ? 0.8 : 1;
+      const plinth = name === 'lamp_post' ? g.getObjectByName('plinth') : undefined;
+      const base = plinth ? fromBox(localBox(plinth), x, z, ry, name, scale) : bounds;
+      colliders.push({ ...base, halfW: base.halfW * k, halfD: base.halfD * k });
+    }
+    footprints.push({ ...bounds, kind });
     g.position.set(x, 0, z);
     g.rotation.y = ry;
     g.scale.setScalar(scale);
     scene.add(g);
-
-    const kind = opts.kind ?? 'prop';
-    const halfW = (size.x / 2) * scale;
-    const halfD = (size.z / 2) * scale;
-    if (opts.collider !== false) {
-      const k = opts.collider === 'shrink' ? 0.8 : 1;
-      colliders.push({ x, z, halfW: halfW * k, halfD: halfD * k, ry, label: name });
+    if (Object.hasOwn(STATION_ACTIONS, name)) {
+      const station = name as StationProp;
+      stations.bind(station, g);
+      stationPoints.push({ kind: station, x, z });
     }
-    footprints.push({ x, z, halfW, halfD, ry, label: name, kind });
     return g;
   }
 
@@ -196,9 +266,9 @@ export async function buildWorld(savedPickups?: unknown): Promise<World> {
   placeBuilding('house_a', -12, -11, Math.PI);
   placeBuilding('house_b', 14, -13, Math.PI);
   placeBuilding('shop_small', 26.5, -13, Math.PI / 2);
-  placeBuilding('gas_station', -15, 11.5, 0);
+  placeBuilding('gas_station', -15, 12.35, 0);
   placeBuilding('hideout_shack', -26, -8, Math.PI);
-  placeBuilding('farm_barn', -23.5, -21, Math.PI);
+  placeBuilding('farm_barn', -22.35, -22.6, Math.PI);
   placeBuilding('train_station', 13, 15.2, 0);
 
   // Veículos
@@ -209,8 +279,15 @@ export async function buildWorld(savedPickups?: unknown): Promise<World> {
   place('train_wagon', 12, RAIL_Z, Math.PI / 2, { collider: 'full', kind: 'vehicle' });
 
   // Postes de luz ao longo das estradas
-  for (const [x, z] of [[-24, 4.3], [10, 4.3], [-10, -4.3], [10, -4.3], [4.3, -9], [-4.3, -9], [4.3, 7], [-4.3, 7]]) {
-    place('lamp_post', x, z, faceTo(x, z, 0, 0), { collider: 'shrink' });
+  for (const [x, z] of [[-24, 4.3], [10, 4.3], [-10, -4.3], [10, -4.3], [4.3, -9], [-4.3, -9], [4.3, 7], [-4.3, 7], [-24.8, -14.85]]) {
+    const post = place('lamp_post', x, z, faceTo(x, z, 0, 0), { collider: 'shrink' });
+    const diffuser = post.getObjectByName('diffuser');
+    if (diffuser instanceof THREE.Mesh && diffuser.material instanceof THREE.MeshStandardMaterial) {
+      diffuser.material = diffuser.material.clone();
+      diffuser.material.emissive.setHex(0xffbb72);
+      lampMaterials.push(diffuser.material);
+    }
+    lamps.push({ x, z });
   }
 
   // Praça e rua
@@ -218,8 +295,13 @@ export async function buildWorld(savedPickups?: unknown): Promise<World> {
   place('bench', -6.5, 4.9, faceTo(-6.5, 4.9, 0, 0), { collider: 'shrink' });
   place('dumpster', 24, 12, 0.2, { collider: 'full' });
   place('barrel', -22.8, 8, 0.4, { collider: 'shrink' });
-  place('crate', -22.8, 9.6, 0.1, { collider: 'shrink' });
+  place('crate', -23.3, 9.6, 0.1, { collider: 'shrink' });
   place('crate', 23.6, 17.5, -0.3, { collider: 'shrink', scale: 0.8 });
+
+  place('fire_hydrant', 6.1, 4.5, 0, { collider: 'shrink' });
+  place('vending_machine', 20.8, -9.1, -Math.PI / 2);
+  place('road_barrier', -1.4, 11.6, 0.3);
+  place('cardboard_boxes', -16.25, -22, -0.25, { collider: 'shrink' });
 
   // Vedação a nascente
   for (let i = 0; i < 6; i++) place('fence_segment', 16 + i * 2, 29, Math.PI / 2, { collider: 'full' });
@@ -227,12 +309,16 @@ export async function buildWorld(savedPickups?: unknown): Promise<World> {
   // Quintal do hideout (a oeste, entre o celeiro e o abrigo)
   place('generator', -31, -12.3, 0.2, { collider: 'shrink' });
   place('water_collector', -28.8, -12.3, -0.1, { collider: 'shrink' });
-  place('gpu_rig', -26.3, -12.3, Math.PI / 2, { collider: 'shrink' });
+  place('gpu_rig', -22.1, -13.45, Math.PI / 2, { collider: 'shrink' });
   place('workbench', -23.8, -12.3, Math.PI / 2, { collider: 'shrink' });
   place('garden_plot', -20.5, -12.3, 0, { collider: 'shrink' });
   place('radio', -18.5, -12.3, 0.4, { collider: false });
   place('safe', -17.4, -12.3, 0, { collider: 'shrink' });
   place('chest', -16.2, -12.3, 0, { collider: 'shrink' });
+
+  place('campfire', -29.8, -10.3, 0.1, { collider: 'shrink' });
+  place('bed', -30.2, -7.7, Math.PI / 2);
+  place('drug_lab', -27.1, -14.15, 0);
 
   // Árvores mortas
   const trees: Array<[number, number]> = [
@@ -261,31 +347,58 @@ export async function buildWorld(savedPickups?: unknown): Promise<World> {
   spawnMob('trader', 20, -13, faceTo(20, -13, 0, 0), 6);
 
   const layoutIssues = validateLayout(footprints);
-  const pickups = new Pickups(models, colliders, WORLD_LIMIT, (x, z) => {
+  function contains(bounds: RectCollider, x: number, z: number, margin = 0) {
+    const dx = x - bounds.x, dz = z - bounds.z;
+    const cos = Math.cos(bounds.ry), sin = Math.sin(bounds.ry);
+    return Math.abs(dx * cos - dz * sin) <= bounds.halfW + margin &&
+      Math.abs(dx * sin + dz * cos) <= bounds.halfD + margin;
+  }
+  const floors = [...buildings, ...platforms];
+  function heightAt(x: number, z: number) {
+    const floor = floors.find(bounds => contains(bounds, x, z))?.floor;
+    if (floor) return floor;
     if (Math.abs(z - RAIL_Z) < 1.3) return 0.15;
     if (Math.abs(x) < 3.5 || Math.abs(z) < 3.5) return 0.131;
     if (Math.abs(x) < 7 && Math.abs(z) < 7) return 0.11;
     return 0;
-  }, savedPickups);
+  }
+  // O centro de cada estação fica no seu próprio colisor.
+  const approach = stationPoints.map(point => ({
+    point, obstacles: colliders.filter(collider => collider.label !== point.kind),
+  }));
+  const pickups = new Pickups(models, colliders, WORLD_LIMIT, heightAt, savedPickups, seedStations);
 
   return {
-    player,
-    mobs,
-    pickups,
+    player, mobs, pickups, lamps, heightAt,
+    setLamps: intensity => {
+      for (const material of lampMaterials) material.emissiveIntensity = intensity;
+    },
+    nearbyStations: pos => approach
+      .filter(({ point, obstacles }) => Math.hypot(pos.x - point.x, pos.z - point.z) < 2.8 && hasClearPath(pos, point, obstacles))
+      .map(({ point }) => point)
+      .sort((a, b) => Math.hypot(pos.x - a.x, pos.z - a.z) - Math.hypot(pos.x - b.x, pos.z - b.z)),
+    surfaceAt(x, z) {
+      if (buildings.some(b => contains(b, x, z))) return 'wood';
+      if (Math.abs(x) < 3.5 || Math.abs(z) < 3.5) return 'asphalt';
+      if (Math.abs(x) < 7 && Math.abs(z) < 7) return 'dirt';
+      return 'grass';
+    },
     equip: model => attachWeapon(player, model, model ? getModel(models, model) : null),
     colliders,
     footprints,
     layoutIssues,
     updateCutaway(px: number, pz: number) {
       for (const b of buildings) {
-        const dx = px - b.x, dz = pz - b.z;
-        const cos = Math.cos(b.ry), sin = Math.sin(b.ry);
-        const lx = dx * cos - dz * sin;
-        const lz = dx * sin + dz * cos;
-        const inside = Math.abs(lx) <= b.halfW + 0.25 && Math.abs(lz) <= b.halfD + 0.25;
-        if (inside === b.roofHidden) continue;
-        b.roofHidden = inside;
-        for (const r of b.roofs) r.visible = !inside;
+        const inside = contains(b, px, pz, 0.04);
+        if (inside === b.inside) continue;
+        b.inside = inside;
+        for (const roof of b.roofs) roof.visible = !inside;
+        for (const wall of b.walls) {
+          wall.material.opacity = inside ? wall.opacity * 0.22 : wall.opacity;
+          wall.material.transparent = inside || wall.transparent;
+          wall.material.depthWrite = !inside && wall.depthWrite;
+          wall.material.needsUpdate = true;
+        }
       }
     },
   };
@@ -316,6 +429,19 @@ function overlaps(a: Aabb, b: Aabb, pad = 0.02) {
   return a.minX < b.maxX - pad && a.maxX > b.minX + pad && a.minZ < b.maxZ - pad && a.maxZ > b.minZ + pad;
 }
 
+// Eixos separadores dos dois retângulos orientados.
+function footprintsOverlap(a: Footprint, b: Footprint) {
+  function reachesAxis(source: Footprint, other: Footprint, angle: number, half: number) {
+    const dx = other.x - source.x, dz = other.z - source.z;
+    const distance = Math.abs(dx * Math.cos(angle) - dz * Math.sin(angle));
+    const localAngle = angle - other.ry;
+    const reach = other.halfW * Math.abs(Math.cos(localAngle)) + other.halfD * Math.abs(Math.sin(localAngle));
+    return distance < half + reach - 0.02;
+  }
+  return reachesAxis(a, b, a.ry, a.halfW) && reachesAxis(a, b, a.ry + Math.PI / 2, a.halfD) &&
+    reachesAxis(b, a, b.ry, b.halfW) && reachesAxis(b, a, b.ry + Math.PI / 2, b.halfD);
+}
+
 const ROAD_STRIPS: Array<{ label: string; aabb: Aabb }> = [
   { label: 'estrada E-O', aabb: { minX: -32, maxX: 32, minZ: -3.5, maxZ: 3.5 } },
   { label: 'estrada N-S', aabb: { minX: -3.5, maxX: 3.5, minZ: -32, maxZ: 32 } },
@@ -340,9 +466,7 @@ function validateLayout(footprints: Footprint[]): string[] {
   for (let i = 0; i < aabbs.length; i++) {
     for (let j = i + 1; j < aabbs.length; j++) {
       const a = aabbs[i], b = aabbs[j];
-      if (a.f.kind === 'prop' && b.f.kind === 'prop') continue;
-      if (a.f.kind !== 'building' && b.f.kind !== 'building' && !(a.f.kind === 'vehicle' && b.f.kind === 'vehicle')) continue;
-      if (overlaps(a.box, b.box)) {
+      if (overlaps(a.box, b.box) && footprintsOverlap(a.f, b.f)) {
         issues.push(`${a.f.label} sobrepõe-se a ${b.f.label}`);
       }
     }
