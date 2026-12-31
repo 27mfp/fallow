@@ -1,88 +1,4 @@
-import type { MobKind } from './entities';
-import type { Footprint } from './world';
-
-// 88 × 88 m à escala original. Só a fábrica (25,49 × 32,65 m) e o
-// hospital (21,25 × 18,14 m) precisam de mais de 1 200 m². Os quatro
-// quarteirões deixam espaço para os restantes POIs, passeios e estação.
-export const CITY_HALF = 44;
-export const CITY_LIMIT = CITY_HALF - 1;
-export const CITY_RAIL_Z = 39;
-
-export interface CityPoint {
-  x: number;
-  z: number;
-}
-
-export interface CityPlacement extends CityPoint {
-  id: string;
-  model: string;
-  ry: number;
-}
-
-interface Aabb {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-export interface CityRoad extends Aabb {
-  name: string;
-  axis: 'x' | 'z' | 'intersection';
-  lanes: 2 | 4;
-  sidewalkWidth: number;
-}
-
-const SIDEWALK_WIDTH = 1.5;
-const ROAD_HALF = 3.5 + SIDEWALK_WIDTH;
-const RAIL_HALF_WIDTH = 2;
-
-export const CITY_RAIL: Readonly<Aabb> = {
-  minX: -CITY_HALF, maxX: CITY_HALF,
-  minZ: CITY_RAIL_Z - RAIL_HALF_WIDTH, maxZ: CITY_RAIL_Z + RAIL_HALF_WIDTH,
-};
-
-// Troços contíguos. Os passeios terminam antes da caixa do cruzamento.
-export const CITY_ROADS: readonly CityRoad[] = [
-  {
-    name: 'Avenida Central (poente)', axis: 'x', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
-    minX: -CITY_HALF, maxX: -ROAD_HALF, minZ: -ROAD_HALF, maxZ: ROAD_HALF,
-  },
-  {
-    name: 'Avenida Central (nascente)', axis: 'x', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
-    minX: ROAD_HALF, maxX: CITY_HALF, minZ: -ROAD_HALF, maxZ: ROAD_HALF,
-  },
-  {
-    name: 'Rua da Fábrica', axis: 'z', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
-    minX: -ROAD_HALF, maxX: ROAD_HALF, minZ: -CITY_HALF, maxZ: -ROAD_HALF,
-  },
-  {
-    name: 'Rua da Estação', axis: 'z', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
-    minX: -ROAD_HALF, maxX: ROAD_HALF, minZ: ROAD_HALF, maxZ: 35,
-  },
-  {
-    name: 'Cruzamento Central', axis: 'intersection', lanes: 4, sidewalkWidth: 0,
-    minX: -ROAD_HALF, maxX: ROAD_HALF, minZ: -ROAD_HALF, maxZ: ROAD_HALF,
-  },
-];
-
-export type CityTier = 1 | 2 | 3 | 4;
-export type CityEnemy = Exclude<MobKind, 'trader' | 'scavenger'>;
-
-interface EnemyPosition extends CityPoint {
-  kind: CityEnemy;
-  ry: number;
-}
-
-export interface CityPoi extends CityPlacement {
-  name: string;
-  tier: CityTier;
-  description: string;
-  annexes?: readonly CityPlacement[];
-  lootTable: readonly string[];
-  lootPoints: readonly CityPoint[];
-  enemies: readonly EnemyPosition[];
-}
+import { CITY_RAIL_Z, type CityEnemySpawn, type CityExtraction, type CityLootSpawn, type CityPlacement, type CityPoint, type CityPoi } from './types';
 
 // A frente dos GLB aponta para -Z antes da rotação.
 export const CITY_POIS: readonly CityPoi[] = [
@@ -178,17 +94,6 @@ export const CITY_POIS: readonly CityPoi[] = [
   },
 ];
 
-export interface CityZonePoint extends CityPoint {
-  poiId: string;
-  tier: CityTier;
-}
-
-export interface CityLootSpawn extends CityZonePoint {
-  lootTable: readonly string[];
-}
-
-export interface CityEnemySpawn extends CityZonePoint, EnemyPosition {}
-
 export const CITY_LOOT_SPAWNS: readonly CityLootSpawn[] = CITY_POIS.flatMap(poi =>
   poi.lootPoints.map(point => ({ ...point, poiId: poi.id, tier: poi.tier, lootTable: poi.lootTable })),
 );
@@ -236,18 +141,6 @@ export const CITY_PROPS: readonly CityPlacement[] = [
   { id: 'arvore-fabrica', model: 'dead_tree_b', x: -40, z: -32, ry: Math.PI / 2 },
 ];
 
-export type CityExtraction = CityPoint & (
-  | {
-    kind: 'train';
-    stationId: string;
-    vehicleId: string;
-    intervalSeconds: number;
-    windowSeconds: number;
-  }
-  | { kind: 'car'; vehicleId: string; allOf: readonly string[] }
-  | { kind: 'tunnel'; anyOf: readonly string[] }
-);
-
 export const CITY_ARRIVAL: Readonly<CityPoint> = { x: -10, z: 35 };
 
 export const CITY_EXTRACTIONS: readonly CityExtraction[] = [
@@ -258,76 +151,3 @@ export const CITY_EXTRACTIONS: readonly CityExtraction[] = [
   { kind: 'car', x: 35, z: 4.5, vehicleId: 'carro-extracao', allOf: ['battery', 'tire', 'fuel_can'] },
   { kind: 'tunnel', x: 39, z: 29, anyOf: ['key', 'lockpick_set'] },
 ];
-
-export interface CityFootprint extends Footprint {
-  // Centro da caixa local relativamente à origem do GLB, antes de aplicar ry.
-  localCenterX?: number;
-  localCenterZ?: number;
-}
-
-function toAabb(footprint: CityFootprint): Aabb {
-  const { x, z, ry, halfW, halfD, localCenterX = 0, localCenterZ = 0 } = footprint;
-  const cos = Math.cos(ry), sin = Math.sin(ry);
-  const centerX = x + localCenterX * cos + localCenterZ * sin;
-  const centerZ = z - localCenterX * sin + localCenterZ * cos;
-  const extentX = halfW * Math.abs(cos) + halfD * Math.abs(sin);
-  const extentZ = halfW * Math.abs(sin) + halfD * Math.abs(cos);
-  return {
-    minX: centerX - extentX, maxX: centerX + extentX,
-    minZ: centerZ - extentZ, maxZ: centerZ + extentZ,
-  };
-}
-
-// A mesma tolerância de contacto do layout rural.
-const CONTACT_PAD = 0.02;
-
-function overlaps(a: Aabb, b: Aabb) {
-  return a.minX < b.maxX - CONTACT_PAD && a.maxX > b.minX + CONTACT_PAD &&
-    a.minZ < b.maxZ - CONTACT_PAD && a.maxZ > b.minZ + CONTACT_PAD;
-}
-
-function contains(outer: Aabb, inner: Aabb) {
-  return inner.minX >= outer.minX && inner.maxX <= outer.maxX &&
-    inner.minZ >= outer.minZ && inner.maxZ <= outer.maxZ;
-}
-
-const CITY_BOUNDS: Aabb = { minX: -CITY_HALF, maxX: CITY_HALF, minZ: -CITY_HALF, maxZ: CITY_HALF };
-
-function carriageway(road: CityRoad): Aabb {
-  const x = road.axis === 'z' ? road.sidewalkWidth : 0;
-  const z = road.axis === 'x' ? road.sidewalkWidth : 0;
-  return { minX: road.minX + x, maxX: road.maxX - x, minZ: road.minZ + z, maxZ: road.maxZ - z };
-}
-
-// Usa o id da instância como label; identifica o vagão que ocupa a linha férrea.
-export function validateCityLayout(footprints: readonly CityFootprint[]): string[] {
-  const issues: string[] = [];
-  const placed = footprints.map(footprint => ({ footprint, box: toAabb(footprint) }));
-
-  for (const { footprint, box } of placed) {
-    const { label, kind } = footprint;
-    if (!contains(CITY_BOUNDS, box)) issues.push(`${label} fora dos limites da cidade`);
-
-    if (kind === 'vehicle' && label === CITY_TRAIN.id) {
-      if (!contains(CITY_RAIL, box)) issues.push(`${label} fora do corredor da linha férrea`);
-    } else if (overlaps(box, CITY_RAIL)) {
-      issues.push(`${label} sobrepõe-se à linha férrea`);
-    }
-
-    for (const road of CITY_ROADS) {
-      if (!overlaps(box, road)) continue;
-      if (kind === 'vehicle' && road.axis !== 'intersection' && contains(carriageway(road), box)) continue;
-      issues.push(`${label} sobrepõe-se a ${road.name}`);
-    }
-  }
-
-  for (let i = 0; i < placed.length; i++) {
-    for (let j = i + 1; j < placed.length; j++) {
-      const a = placed[i], b = placed[j];
-      if (overlaps(a.box, b.box)) {
-        issues.push(`${a.footprint.label} sobrepõe-se a ${b.footprint.label}`);
-      }
-    }
-  }
-  return issues;
-}

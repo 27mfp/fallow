@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRIP_NODE_POS, GRIP_NODE_ROT, getHandGrip } from './handGrips';
+import { GRIP_NODE_POS, GRIP_NODE_ROT, getHandGrip } from '../handGrips';
 
 export interface HandPoseRig {
   root: THREE.Object3D;
@@ -40,7 +40,7 @@ const _q2 = new THREE.Quaternion();
 const _q3 = new THREE.Quaternion();
 const _q4 = new THREE.Quaternion();
 const _q5 = new THREE.Quaternion();
-const _v0 = new THREE.Vector3();
+export const _v0 = new THREE.Vector3();
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
@@ -48,7 +48,7 @@ const _v4 = new THREE.Vector3();
 const _v5 = new THREE.Vector3();
 const _v6 = new THREE.Vector3();
 const _v7 = new THREE.Vector3();
-const _e0 = new THREE.Euler(0, 0, 0, 'XYZ');
+export const _e0 = new THREE.Euler(0, 0, 0, 'XYZ');
 
 const GRIP_OFFSET = new THREE.Vector3(GRIP_NODE_POS[0], GRIP_NODE_POS[1], GRIP_NODE_POS[2]);
 const GRIP_QUAT = new THREE.Quaternion().setFromEuler(
@@ -56,8 +56,8 @@ const GRIP_QUAT = new THREE.Quaternion().setFromEuler(
 );
 const GRIP_QUAT_INV = GRIP_QUAT.clone().invert();
 const WORLD_X = new THREE.Vector3(1, 0, 0);
-const POLE_R = new THREE.Vector3(-0.65, -0.75, -0.45);
-const POLE_L = new THREE.Vector3(0.55, -0.75, -0.45);
+export const POLE_R = new THREE.Vector3(-0.65, -0.75, -0.45);
+export const POLE_L = new THREE.Vector3(0.55, -0.75, -0.45);
 
 function findBone(root: THREE.Object3D, ...names: string[]): THREE.Bone | null {
   for (const name of names) {
@@ -168,7 +168,7 @@ export function createHandPoseRig(root: THREE.Object3D): HandPoseRig | null {
 }
 
 /** Resolve IK de 2 ossos no espaço do `Chest` e mistura com a rotação atual do clip. */
-function solveArmIK(
+export function solveArmIK(
   rig: HandPoseRig,
   side: 'L' | 'R',
   targetInChest: THREE.Vector3,
@@ -231,7 +231,7 @@ function solveArmIK(
 }
 
 /** Posiciona `Arm.R` (filho de `Forearm.R`) para que `grip` fique exatamente na palma direita com `qGripInChest`. */
-function placeArmR(rig: HandPoseRig, qGripInChest: THREE.Quaternion, weight: number) {
+export function placeArmR(rig: HandPoseRig, qGripInChest: THREE.Quaternion, weight: number) {
   if (weight <= 1e-4) return;
   // Rotação desejada de Arm.R no espaço do Chest: qArmRInChest = qGripInChest * inv(GRIP_QUAT).
   const qArmRChest = _q3.copy(qGripInChest).multiply(GRIP_QUAT_INV);
@@ -255,7 +255,7 @@ function smoothstep(a: number, b: number, x: number): number {
 }
 
 /** Envelope [0..1] da fase de mira/disparo ou golpe dentro de um clip de ataque. */
-function attackEnvelope(clipName: string, frame: number, clipDuration: number): number {
+export function attackEnvelope(clipName: string, frame: number, clipDuration: number): number {
   if (clipName === 'AttackShoot') {
     if (frame <= 5) return smoothstep(0, 5, frame);
     if (frame <= 17) return 1;
@@ -277,125 +277,9 @@ function attackEnvelope(clipName: string, frame: number, clipDuration: number): 
 }
 
 /** Fator [0..1] de recuo da telha da bomba na `AttackShotgun` (frames 14 -> 17 -> 20). */
-function pumpFactor(clipName: string, frame: number): number {
+export function pumpFactor(clipName: string, frame: number): number {
   if (clipName !== 'AttackShotgun') return 0;
   if (frame <= 14 || frame >= 20) return 0;
   if (frame <= 17) return smoothstep(14, 17, frame);
   return 1 - smoothstep(17, 20, frame);
-}
-
-/**
- * Aplica a postura de transporte/mira a duas mãos e o IK exato das mãos sobre a pose
- * já calculada pelo `AnimationMixer`. Deve ser chamado imediatamente após `mixer.update(dt)`.
- */
-export function applyHandPose(
-  rig: HandPoseRig | null,
-  grip: THREE.Object3D | null,
-  itemName: string | null,
-  clipName: string,
-  clipTime: number,
-  dt = 0,
-  clipDuration = 0,
-  locoClip?: string,
-) {
-  if (!rig || !grip || !itemName) {
-    if (rig) rig.hasCarryState = false;
-    return;
-  }
-  const spec = getHandGrip(itemName);
-  const carry = spec.carry;
-  if (!carry) {
-    rig.hasCarryState = false;
-    return;
-  }
-
-  const frame = clipTime * 24;
-  const s = rig.armScale;
-
-  // 1) Pistola em AttackShoot: prende a mão esquerda exatamente ao punho/guarda-gatilho.
-  if (carry.mode === 'one_hand') {
-    if (carry.leftHand && clipName === 'AttackShoot') {
-      const w = attackEnvelope(clipName, frame, clipDuration);
-      if (w > 1e-4) {
-        rig.root.updateWorldMatrix(true, true);
-        const lhWorld = _v0.set(carry.leftHand[0], carry.leftHand[1], carry.leftHand[2]).applyMatrix4(grip.matrixWorld);
-        const lhChest = rig.chest.worldToLocal(lhWorld);
-        solveArmIK(rig, 'L', lhChest, POLE_L, w);
-        rig.root.updateWorldMatrix(true, true);
-      }
-    }
-    return;
-  }
-
-  // 2) Armas longas (rifle / caçadeira), melee pesado (machado / tacos) e carga pesada a duas mãos.
-  const isGunAttack = carry.mode === 'two_hand_gun' && (clipName === 'AttackShoot' || clipName === 'AttackShotgun');
-  const isMeleeAttack = carry.mode === 'two_hand_melee' && clipName === 'Attack';
-  const carryWeight = (isGunAttack || isMeleeAttack) ? 1 - attackEnvelope(clipName, frame, clipDuration) : 1;
-
-  if (carry.carryRight && carry.carryRot && carryWeight > 1e-4) {
-    const cr = carry.carryRight;
-    const poseClip = locoClip ?? clipName;
-    const crouched = poseClip === 'CrouchIdle' || poseClip === 'CrouchWalk';
-    const running = poseClip === 'Run';
-    const walking = poseClip === 'Walk' || poseClip === 'Jog';
-    // Em agachamento (~34°), corrida (~18°) e jog/marcha (~10°), compensamos o pitch e folga sobre os joelhos suavemente.
-    const tgtY = (crouched ? 0.080 : running ? 0.036 : walking ? 0.016 : 0) * s;
-    const tgtZ = (crouched ? 0.075 : running ? 0.036 : walking ? 0.014 : 0) * s;
-    const tgtPitch = crouched ? -34 : running ? -18 : walking ? -10 : 0;
-
-    if (dt > 0 && rig.hasCarryState) {
-      const a = 1 - Math.exp(-14 * dt);
-      rig.smoothShiftY += (tgtY - rig.smoothShiftY) * a;
-      rig.smoothShiftZ += (tgtZ - rig.smoothShiftZ) * a;
-      rig.smoothPitchDeg += (tgtPitch - rig.smoothPitchDeg) * a;
-    } else {
-      rig.smoothShiftY = tgtY;
-      rig.smoothShiftZ = tgtZ;
-      rig.smoothPitchDeg = tgtPitch;
-      rig.hasCarryState = true;
-    }
-
-    // Inércia subtil ligada ao passo em Walk/Run/CrouchWalk para a arma não parecer soldada ao peito.
-    const phase = clipDuration > 0 ? (clipTime / clipDuration) * Math.PI * 2 : 0;
-    const inertiaAmp = running ? 0.012 : walking ? 0.009 : poseClip === 'CrouchWalk' ? 0.005 : 0;
-    const bobY = inertiaAmp > 0 ? Math.sin(phase * 2 - 0.5) * inertiaAmp * s : 0;
-    const swayX = inertiaAmp > 0 ? Math.cos(phase - 0.4) * inertiaAmp * 0.7 * s : 0;
-
-    const targetR = new THREE.Vector3(
-      cr[0] * s + swayX,
-      cr[1] * s + rig.smoothShiftY + bobY,
-      cr[2] * s + rig.smoothShiftZ,
-    );
-    solveArmIK(rig, 'R', targetR, POLE_R, carryWeight);
-
-    _e0.set(
-      THREE.MathUtils.degToRad(carry.carryRot[0] + rig.smoothPitchDeg),
-      THREE.MathUtils.degToRad(carry.carryRot[1]),
-      THREE.MathUtils.degToRad(carry.carryRot[2]),
-    );
-    const qCarryChest = new THREE.Quaternion().setFromEuler(_e0);
-    placeArmR(rig, qCarryChest, carryWeight);
-  }
-
-  if (carry.leftHand) {
-    // Em golpes corpo a corpo (`Sword_Attack` de uma mão), liberta o braço esquerdo durante o arco
-    // para o contrapeso natural da UAL, voltando a agarrar o cabo suavemente no início e no fim.
-    const leftWeight = isMeleeAttack ? carryWeight : 1.0;
-    if (leftWeight > 1e-4) {
-      // Atualiza matrizes após posicionar o braço direito / Arm.R para obter a posição exata do ponto esquerdo.
-      rig.root.updateWorldMatrix(true, true);
-      const lh = carry.leftHand;
-      const pump = pumpFactor(clipName, frame);
-      let lx = lh[0], ly = lh[1], lz = lh[2];
-      if (pump > 1e-4 && carry.leftHandPump) {
-        lx += (carry.leftHandPump[0] - lh[0]) * pump;
-        ly += (carry.leftHandPump[1] - lh[1]) * pump;
-        lz += (carry.leftHandPump[2] - lh[2]) * pump;
-      }
-      const lhWorld = new THREE.Vector3(lx, ly, lz).applyMatrix4(grip.matrixWorld);
-      const lhChest = rig.chest.worldToLocal(lhWorld);
-      solveArmIK(rig, 'L', lhChest, POLE_L, leftWeight);
-      rig.root.updateWorldMatrix(true, true);
-    }
-  }
 }
