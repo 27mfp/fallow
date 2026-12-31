@@ -2,6 +2,7 @@
 
 Uso:
     blender --background --python blender/chars/rig_preview.py -- survivor:Walk:1,6,11,16 survivor:Attack:4,8 ...
+    blender --background --python blender/chars/rig_preview.py -- sheets
     (sem argumentos: conjunto por defeito -> /tmp/opencode/zm_anim_<char>_<clip>_<f>.png)
 
 Importa os GLB finais de assets/models/, aplica a action e renderiza cada frame
@@ -62,8 +63,8 @@ def setup_scene():
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.camera = cam
     sc.render.engine = "CYCLES"
-    sc.cycles.samples = 16
-    sc.cycles.use_denoising = False
+    sc.cycles.samples = 6
+    sc.cycles.use_denoising = True
     sc.cycles.device = "CPU"
     sc.render.resolution_x = 420
     sc.render.resolution_y = 480
@@ -96,10 +97,44 @@ def render(job, sc):
         print("[zm-prev]", sc.render.filepath)
 
 
+def sheets(sc):
+    """Pranchas de revisão a partir dos GLB reimportados. Requer ImageMagick."""
+    import subprocess
+    directory = os.path.join(ROOT, "gallery", "renders", "lote12_personagens_articulados")
+    os.makedirs(directory, exist_ok=True)
+    humans = ["survivor", "raider", "trader", "scavenger"]
+    infected = ["zombie_a", "zombie_b", "zombie_c", "boss"]
+    for title, chars, poses in (
+        ("chars_anatomy_front", humans + infected, [("Idle", 1, 24)]),
+        ("chars_anatomy_back", humans + infected, [("Idle", 1, 155)]),
+        ("anims_articulated_humans", humans, [("Idle", 12, 30), ("Walk", 18, 66), ("Attack", 7, 53)]),
+        ("anims_articulated_infected", infected, [("Idle", 12, 30), ("Walk", 18, 66), ("Attack", 7, 53)]),
+    ):
+        files = []
+        sc.render.resolution_x = 450 if len(chars) == 8 else 640
+        sc.render.resolution_y = 600
+        sc.camera.data.ortho_scale = 2.56 * max(1, sc.render.resolution_x / sc.render.resolution_y)
+        for clip, f, angle in poses:
+            a = math.radians(angle)
+            direction = Vector((math.sin(a), -math.cos(a), .23))
+            sc.camera.location = Vector((0, 0, 1.06)) + direction * 6
+            sc.camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+            for char in chars:
+                render(f"{char}:{clip}:{f}", sc)
+                files.extend(["-label", char + "   /   " + clip, sc.render.filepath])
+        subprocess.run(["magick", "montage", "-font", "Adwaita-Sans", "-pointsize", "19",
+                        "-background", "#202428", "-fill", "#e7e5d9", *files,
+                        "-tile", f"{len(chars)}x", "-geometry", "+2+5",
+                        os.path.join(directory, title + ".png")], check=True)
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     jobs = argv or DEFAULT
+    os.makedirs(DST, exist_ok=True)
     sc = setup_scene()
+    if argv == ["sheets"]:
+        return sheets(sc)
     for job in jobs:
         render(job, sc)
 

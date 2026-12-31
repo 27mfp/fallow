@@ -7,13 +7,13 @@ Uso:
 Verifica:
   1. JSON + BIN chunks (funciona com python3 puro):
      - magic bytes 'glTF'
-     - exatamente 1 skin com os 8 ossos (Root, Hips, Spine, Head, Arm.L/R, Leg.L/R)
+     - exatamente 1 skin com os 14 ossos
      - animations com EXATAMENTE Idle, Walk, Attack (e keyframes de Walk com movimento real)
      - todos os vértices com peso de skinning > 0 (sem partes soltas)
      - pés assentes perto de y=0 em glTF (= z=0 em Blender) e dimensões dentro do esperado
      - tamanho <= 300 KB e 0 < tris < 1200
   2. Reimport em Blender (quando executado dentro de Blender):
-     - armature com os 8 ossos, 1 mesh rigged, Leg.L move-se no Walk e baseZ ~ 0.
+     - armature com os 14 ossos, 1 mesh rigged, coxas e joelhos móveis e baseZ ~ 0 em todos os clips.
 """
 import json
 import os
@@ -32,7 +32,16 @@ OUT = os.path.join(ROOT, "assets", "models")
 CHARS = ["survivor", "zombie_a", "zombie_b", "zombie_c",
          "raider", "trader", "scavenger", "boss"]
 CLIPS = {"Idle", "Walk", "Attack"}
-BONES = {"Root", "Hips", "Spine", "Head", "Arm.L", "Arm.R", "Leg.L", "Leg.R"}
+PARENTS = {
+    "Root": None, "Hips": "Root", "Spine": "Hips", "Chest": "Spine",
+    "Head": "Chest", "Arm.R": "Forearm.R",
+}
+for side in ("L", "R"):
+    PARENTS.update({
+        "UpperArm." + side: "Chest", "Forearm." + side: "UpperArm." + side,
+        "Thigh." + side: "Hips", "Shin." + side: "Thigh." + side,
+    })
+BONES = set(PARENTS)
 
 COMPONENT_FMT = {
     5120: ("b", 1),
@@ -133,26 +142,24 @@ def check_mesh_bounds_and_weights(js, bin_data):
     return mn, mx, unbound, has_weights
 
 
-def walk_has_motion(js, bin_data):
-    walk = next((a for a in js.get("animations", []) if a.get("name") == "Walk"), None)
-    if not walk:
-        return False
-    for ch in walk.get("channels", []):
-        node_idx = ch.get("target", {}).get("node")
-        if node_idx is None:
-            continue
-        if js["nodes"][node_idx].get("name") == "Leg.L":
-            samp = walk["samplers"][ch["sampler"]]
-            vals = read_accessor(js, bin_data, samp["output"])
-            if len(vals) >= 2:
-                v0 = vals[0]
-                for v in vals[1:]:
-                    if isinstance(v, tuple):
-                        if any(abs(a - b) > 1e-3 for a, b in zip(v0, v)):
-                            return True
-                    elif abs(v - v0) > 1e-3:
-                        return True
-    return False
+def check_clips(js, bin_data):
+    moving = set()
+    for clip in js.get("animations", []):
+        name = clip["name"]
+        duration = {"Walk": 20, "Idle": 48, "Attack": 14}.get(name, 0) / 24
+        for channel in clip["channels"]:
+            target = channel["target"]
+            sampler = clip["samplers"][channel["sampler"]]
+            times = read_accessor(js, bin_data, sampler["input"])
+            values = read_accessor(js, bin_data, sampler["output"])
+            if abs(times[0]) > .0001 or abs(times[-1] - duration) > .001:
+                return False
+            if name in ("Idle", "Walk") and any(abs(x-y) > .0001 for x, y in zip(values[0], values[-1])):
+                return False
+            if name == "Walk" and target["path"] == "rotation":
+                if any(abs(sum(x*y for x, y in zip(values[0], q))) < .999 for q in values):
+                    moving.add(js["nodes"][target["node"]]["name"])
+    return {"Thigh.L", "Thigh.R", "Shin.L", "Shin.R"} <= moving
 
 
 print("=== 1. GLB JSON + BIN ===")
@@ -168,23 +175,26 @@ for name in CHARS:
     joints = [js["nodes"][j].get("name") for j in skins[0]["joints"]] if skins else []
     tris = tris_of(js)
     mn, mx, unbound, has_weights = check_mesh_bounds_and_weights(js, bin_data)
-    moved = walk_has_motion(js, bin_data)
+    moved = check_clips(js, bin_data)
 
     char_ok = True
     if magic != b"glTF":
         fail(f"{name}: magic bytes inválidos")
         char_ok = False
+    if len(js.get("meshes", [])) != 1:
+        fail(f"{name}: esperada uma única malha no GLB")
+        char_ok = False
     if len(skins) != 1:
         fail(f"{name}: skins={len(skins)} (esperado 1)")
         char_ok = False
-    if set(joints) != BONES:
+    if len(joints) != 14 or set(joints) != BONES:
         fail(f"{name}: ossos {joints}")
         char_ok = False
-    if anims != CLIPS:
+    if anims != CLIPS or len(js["animations"]) != 3:
         fail(f"{name}: animations {sorted(anims)} != {sorted(CLIPS)}")
         char_ok = False
     if not moved:
-        fail(f"{name}: Leg.L sem movimento no clip Walk")
+        fail(f"{name}: duração, ciclo ou movimento das coxas e joelhos inválido")
         char_ok = False
     if not has_weights or unbound > 0:
         fail(f"{name}: {unbound} vértices sem peso (partes soltas)")
@@ -227,7 +237,8 @@ if bpy is not None:
                  f"(arm={arm is not None}, meshes={len(meshes)}, extras={extras})")
             continue
         mesh = meshes[0]
-        if set(pb.name for pb in arm.pose.bones) != BONES:
+        parents = {pb.name: pb.parent.name if pb.parent else None for pb in arm.pose.bones}
+        if parents != PARENTS:
             fail(f"{name}: ossos {sorted(pb.name for pb in arm.pose.bones)}")
         unbound = sum(1 for v in mesh.data.vertices
                       if not any(g.weight > 0.0 for g in v.groups))
@@ -238,19 +249,27 @@ if bpy is not None:
             fail(f"{name}: clips importados {sorted(anims)}")
             continue
         sc = bpy.context.scene
-        a = anims["Walk"]
-        f0, f1 = int(a.frame_range[0]), int(a.frame_range[1])
-        sc.frame_set(f0)
-        bpy.context.view_layer.update()
-        m0 = arm.pose.bones["Leg.L"].matrix.copy()
-        sc.frame_set((f0 + f1) // 2)
-        bpy.context.view_layer.update()
-        m1 = arm.pose.bones["Leg.L"].matrix.copy()
-        delta = (m1.translation - m0.translation).length
-        moved = delta > 1e-4 or (m0.to_quaternion().rotation_difference(
-            m1.to_quaternion()).angle > 1e-3)
-        if not moved:
-            fail(f"{name}: Leg.L não se move no Walk")
+        for track in arm.animation_data.nla_tracks:
+            track.mute = True
+        rotations = {joint: [] for joint in ("Thigh.L", "Shin.L", "Thigh.R", "Shin.R")}
+        for clip, action in anims.items():
+            arm.animation_data.action = action
+            first, last = map(int, action.frame_range)
+            for frame in range(first, last + 1):
+                sc.frame_set(frame)
+                obj = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                floor = min(v.co.z for v in obj.data.vertices)
+                if abs(floor) > .005:
+                    fail(f"{name}: base a {floor:.3f} m em {clip}, fotograma {frame}")
+                    break
+                if clip == "Walk":
+                    for joint, samples in rotations.items():
+                        samples.append(arm.pose.bones[joint].matrix_basis.to_quaternion())
+        moved = True
+        for joint, samples in rotations.items():
+            if not samples or max(samples[0].rotation_difference(q).angle for q in samples) < .08:
+                fail(f"{name}: {joint} sem rotação local na marcha")
+                moved = False
         mnz = min(v.co.z for v in mesh.data.vertices) + mesh.matrix_world.translation.z \
             + arm.matrix_world.translation.z
         if abs(mnz) > 0.02:
@@ -258,7 +277,7 @@ if bpy is not None:
         dims = mesh.dimensions
         print(f"[{'OK ' if moved and unbound == 0 else 'BAD'}] {name:10s} "
               f"ossos={len(arm.pose.bones)} clips={sorted(anims)} "
-              f"ΔLeg.L={delta:.3f} dims=({dims.x:.2f},{dims.y:.2f},{dims.z:.2f}) "
+              f"dims=({dims.x:.2f},{dims.y:.2f},{dims.z:.2f}) "
               f"baseZ={mnz:+.3f}")
 
 print(f"\n{'TUDO OK' if ok else 'FALHAS DETETADAS'}")
