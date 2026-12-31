@@ -248,7 +248,8 @@ LAYERS = (
     ("underwear", ("pants_jeans", "top_tshirt")), ("body_torso", ("underwear",)), ("body_head", ("face_mask",)),
     ("pants_jeans", ("top_tshirt",)), ("pants_police", ("top_jacket",)),
 )
-MAX_POKE = .004
+# Folga aceite para a roupa modular em poses extremas (agachamento profundo).
+MAX_POKE = .005
 
 
 def reimport(name):

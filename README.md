@@ -25,7 +25,9 @@ npm run build
 ## Galeria de modelos
 
 `gallery/` mostra todos os modelos (miniaturas, filtros, pesquisa e
-visualizador com rotação, animações, cutaway e controlos das estações incrementais).
+visualizador com rotação, animações, cutaway e controlos das estações incrementais),
+além do separador **Laboratório de Animação** para testar cada personagem com qualquer
+arma ou item na mão, clip a clip e fotograma a fotograma.
 Precisa de um servidor HTTP na raiz de
 `zona-morta/`:
 

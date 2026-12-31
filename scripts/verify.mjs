@@ -197,10 +197,10 @@ async function motionCheck(browser) {
   const crouchEnd = await position(page);
   await page.keyboard.up('w');
   const crouchDist = distance(crouchStart, crouchEnd);
-  const crouchTs = crouch.speed / (1.07 / (20 / 24));
-  assert(crouch.anim === 'CrouchWalk' && crouch.speed > 1.2 && crouch.speed < 1.5, 'marcha agachada a ~1,35 m/s');
+  const crouchTs = crouch.speed / (0.36 / (20 / 24));
+  assert(crouch.anim === 'CrouchWalk' && crouch.speed > 0.65 && crouch.speed < 0.85, 'marcha agachada a ~0,75 m/s');
   assert(Math.abs(crouch.timeScale - crouchTs) < 0.02, 'timeScale agachado acompanha a velocidade real');
-  assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.536) <= 1, 'passos agachados sincronizados');
+  assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.18) <= 1, 'passos agachados sincronizados');
   await page.keyboard.press('Control');
   await step(page, 2);
   crouch = await state();
@@ -284,6 +284,18 @@ async function interactionCheck(browser) {
     'cursor muda sobre um item');
   await page.mouse.move(5, 5);
   assert(await page.locator('#item-tooltip').isHidden(), 'dica desaparece fora de itens');
+
+  // Armas mostram estatísticas na dica de rato.
+  const bat = await page.evaluate(() => window.__zm.pickups().find(p => p.stacks[0]?.id === 'wooden_bat'));
+  assert(!!bat, 'pickup de taco presente');
+  await page.evaluate(([x, z]) => { window.__zm.setPos(x - 1, z); window.__zm.step(0, 1); }, [bat.x, bat.z]);
+  const batAt = await page.evaluate(([x, z]) => window.__zm.screenOf(x, z, 0.2), [bat.x, bat.z]);
+  await page.mouse.move(batAt.x, batAt.y);
+  await page.waitForFunction(() => !document.querySelector('#item-tooltip')?.hidden);
+  const batTip = await page.locator('#item-tooltip').innerText();
+  assert(batTip.includes('Taco de madeira') && batTip.includes('Dano') && batTip.includes('Alcance'),
+    'dica de arma mostra nome, dano e alcance');
+  await page.mouse.move(5, 5);
 
   // Cada tipo de arma escolhe o clip de ataque adequado.
   for (const [id, clip] of [

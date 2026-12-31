@@ -301,19 +301,19 @@ BASES = {
 
 
 def crouch_stance(base):
-    """Base agachada: joelhos fletidos, anca baixa e tronco inclinado."""
+    """Base agachada: anca baixa, joelhos fletidos e afastados, tronco inclinado e mãos à frente."""
     p = dict(base)
     p.update(sx=base["sx"] + 18, cx=base["cx"] + 12, nx=base["nx"] - 20, plant=1)
-    for k, th, knee in (("L", 52, 76), ("R", 44, 68)):
+    for k, th, knee, ab, yaw in (("L", 52, 76, 2, 2), ("R", 44, 68, 2, 2)):
         p["th" + k] = th
         p["sh" + k] = th - knee
-        p["ab" + k] = base.get("ab" + k, 2) + 2
-        p["yaw" + k] = base.get("yaw" + k, 6) + 2
-    p["flL"] = base["flL"] + 22
-    p["flR"] = base["flR"] + 18
-    p["elL"] = base["elL"] + 22
-    p["elR"] = base["elR"] + 18
-    p["wp"] = base["wp"] - 8
+        p["ab" + k] = base.get("ab" + k, 2) + ab
+        p["yaw" + k] = base.get("yaw" + k, 6) + yaw
+    p["flL"] = base["flL"] + 40
+    p["flR"] = base["flR"] + 34
+    p["elL"] = base["elL"] + 58
+    p["elR"] = base["elR"] + 52
+    p["wp"] = base["wp"] - 10
     return p
 
 
@@ -330,18 +330,18 @@ def run(base, t):
 
 
 def stab(base, f):
-    """Facada: recua o braço, estica-o à frente e recupera."""
+    """Facada: recua o braço, estica-o à frente à altura do peito e recupera."""
     return keyed([
         (0, "lin", {}),
-        (2, "io", dict(hrz=-6, sz=-8, cz=-12, nz=14, sx=base["sx"] - 2, cx=base["cx"] - 2, hy=.02,
-                       flR=base["flR"] + 34, adR=base["adR"] + 14, elR=base["elR"] + 80, wp=base["wp"] + 22,
-                       flL=base["flL"] + 22, elL=base["elL"] + 32, adL=base["adL"] + 6, thL=base["thL"] + 6)),
-        (4, "in", dict(hrz=9, sz=10, cz=16, nz=-18, sx=base["sx"] + 4, cx=base["cx"] + 4, hy=-.045,
-                       flR=base["flR"] + 112, adR=base["adR"] - 4, elR=base["elR"] + 2, wp=base["wp"] + 18,
+        (2, "io", dict(hrz=-8, sz=-9, cz=-14, nz=16, sx=base["sx"] - 2, cx=base["cx"] - 2, hy=.03,
+                       flR=base["flR"] + 24, adR=base["adR"] + 16, elR=base["elR"] + 70, wp=base["wp"] + 20,
+                       flL=base["flL"] + 24, elL=base["elL"] + 34, adL=base["adL"] + 6, thL=base["thL"] + 6)),
+        (4, "in", dict(hrz=9, sz=10, cz=16, nz=-18, sx=base["sx"] + 4, cx=base["cx"] + 4, hy=-.055,
+                       flR=base["flR"] + 92, adR=base["adR"] - 6, elR=base["elR"] - 14, wp=base["wp"] + 22,
                        flL=base["flL"] + 8, elL=base["elL"] + 26, adL=base["adL"] + 2, thL=base["thL"] + 14,
                        shL=base["shL"] + 1, thR=base["thR"] - 5, shR=base["shR"] - 20)),
-        (6, "out", dict(hrz=10, sz=11, cz=17, nz=-19, sx=base["sx"] + 4, cx=base["cx"] + 4, hy=-.045,
-                        flR=base["flR"] + 108, adR=base["adR"] - 5, elR=base["elR"] + 4, wp=base["wp"] + 14,
+        (6, "out", dict(hrz=10, sz=11, cz=17, nz=-19, sx=base["sx"] + 4, cx=base["cx"] + 4, hy=-.05,
+                        flR=base["flR"] + 88, adR=base["adR"] - 6, elR=base["elR"] - 10, wp=base["wp"] + 18,
                         flL=base["flL"] + 8, elL=base["elL"] + 26, adL=base["adL"] + 2, thL=base["thL"] + 14,
                         shL=base["shL"] + 1, thR=base["thR"] - 5, shR=base["shR"] - 20)),
         (12, "io", {}),
@@ -353,40 +353,51 @@ def shoot(base, f, heavy=False):
     if not heavy:
         return keyed([
             (0, "lin", {}),
-            (2, "io", dict(flR=base["flR"] + 80, elR=base["elR"] + 10, adR=base["adR"] + 2, wp=base["wp"] + 14,
+            (2, "io", dict(flR=base["flR"] + 78, elR=base["elR"] + 12, adR=base["adR"] + 2, wp=base["wp"] + 14,
                            flL=base["flL"] + 58, elL=base["elL"] + 48, adL=base["adL"] + 6, nz=6)),
             (3, "out", dict(sx=base["sx"] - 4, cx=base["cx"] - 5, nx=base["nx"] + 8, hy=.025,
-                            flR=base["flR"] + 96, elR=base["elR"] + 6, adR=base["adR"] - 8, wp=base["wp"] + 30,
+                            flR=base["flR"] + 88, elR=base["elR"] + 8, adR=base["adR"] - 6, wp=base["wp"] + 22,
                             flL=base["flL"] + 64, elL=base["elL"] + 54, adL=base["adL"] + 4,
                             thL=base["thL"] + 6, thR=base["thR"] - 8)),
-            (5, "io", dict(sx=base["sx"] - 1, cx=base["cx"] - 1, flR=base["flR"] + 84, elR=base["elR"] + 10,
+            (5, "io", dict(sx=base["sx"] - 1, cx=base["cx"] - 1, flR=base["flR"] + 80, elR=base["elR"] + 12,
                            adR=base["adR"] + 2, wp=base["wp"] + 14, flL=base["flL"] + 58, elL=base["elL"] + 48,
                            adL=base["adL"] + 6, nz=6)),
             (10, "io", {}),
         ], f, base)
     return keyed([
         (0, "lin", {}),
-        (2, "io", dict(flR=base["flR"] + 82, elR=base["elR"] + 10, adR=base["adR"] + 2, wp=base["wp"] + 16,
+        (2, "io", dict(flR=base["flR"] + 80, elR=base["elR"] + 12, adR=base["adR"] + 2, wp=base["wp"] + 14,
                        flL=base["flL"] + 62, elL=base["elL"] + 50, adL=base["adL"] + 6, nz=7)),
         (4, "out", dict(sx=base["sx"] - 8, cx=base["cx"] - 9, nx=base["nx"] + 12, hy=.045,
-                        flR=base["flR"] + 104, elR=base["elR"] + 2, adR=base["adR"] - 12, wp=base["wp"] + 38,
+                        flR=base["flR"] + 96, elR=base["elR"] + 4, adR=base["adR"] - 10, wp=base["wp"] + 26,
                         flL=base["flL"] + 70, elL=base["elL"] + 58, adL=base["adL"] + 4,
                         thL=base["thL"] + 8, thR=base["thR"] - 12, shR=base["shR"] - 28)),
-        (8, "io", dict(sx=base["sx"] - 2, cx=base["cx"] - 2, flR=base["flR"] + 86, elR=base["elR"] + 10,
-                       adR=base["adR"] + 2, wp=base["wp"] + 18, flL=base["flL"] + 62, elL=base["elL"] + 50,
+        (8, "io", dict(sx=base["sx"] - 2, cx=base["cx"] - 2, flR=base["flR"] + 82, elR=base["elR"] + 12,
+                       adR=base["adR"] + 2, wp=base["wp"] + 14, flL=base["flL"] + 62, elL=base["elL"] + 50,
                        adL=base["adL"] + 6, nz=7)),
         (12, "io", {}),
     ], f, base)
 
 
 def crouch_walk(base, t):
-    """Marcha agachada, mais curta e com menos oscilação lateral."""
-    w = walk(t, dict(base=base, amp=.62, twist=5, roll=2, sway=.7, wide=4, toe=8, lean=18, arm=14, elbow=16, crouch=22))
-    w["sx"] += 12
-    w["cx"] += 9
-    w["nx"] -= 14
-    w["pitch"] = w.get("pitch", 0) + 4
-    return {**base, **w}
+    """Marcha agachada: parte da pose de agachamento e faz passos curtos sem endireitar."""
+    p = dict(base)
+    c = math.cos(math.tau * t)
+    p.update(sx=base["sx"] + 18, cx=base["cx"] + 14, nx=base["nx"] - 20, plant=1)
+    for k, off, th0, knee0, ab, yaw in (("L", 0, 52, 76, 2, 2), ("R", .5, 44, 68, 2, 3)):
+        swing = math.sin(math.tau * (t + off))
+        th = th0 + 2 * swing
+        knee = knee0 + 2 * swing
+        p["th" + k] = th
+        p["sh" + k] = th - knee
+        p["ab" + k] = base.get("ab" + k, 2) + ab
+        p["yaw" + k] = base.get("yaw" + k, 6) + yaw
+    p["flL"] = base["flL"] + 38 + 6 * c
+    p["flR"] = base["flR"] + 32 - 6 * c
+    p["elL"] = base["elL"] + 54
+    p["elR"] = base["elR"] + 50
+    p["wp"] = base["wp"] - 10
+    return p
 
 
 def jump_pose(base, f):

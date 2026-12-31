@@ -130,9 +130,11 @@ O motor escolhe o clip de ataque pelo tipo de arma (`Attack` para bastões/macha
 para faca, `AttackShoot` para pistola/rifle e `AttackShotgun` para caçadeira) e usa a fase do
 `Walk`/`Run`/`CrouchWalk` para disparar os passos no contacto do pé. O `Jump` começa e termina
 em pé. Os pés assentam no chão em todos os fotogramas: o solver ajusta a altura da anca pela
-sola mais baixa. As passadas cobrem ~1,54 m (`Walk`), ~2,00 m (`Run`) e ~1,07 m (`CrouchWalk`)
+sola mais baixa. As passadas cobrem ~1,54 m (`Walk`), ~2,00 m (`Run`) e ~0,36 m (`CrouchWalk`)
 por ciclo; o jogo deriva daí o `timeScale` para os pés não deslizarem. `scripts/anim-videos.mjs`
-grava vídeos e folhas de contacto em `gallery/renders/lote26_animacoes/` para revisão.
+grava vídeos e folhas de contacto em `gallery/renders/lote26_animacoes/` para revisão, e o
+separador **Laboratório de Animação** da galeria permite testar cada personagem com qualquer
+arma/item na mão, clip a clip e fotograma a fotograma.
 
 **Orçamento.** Menos de 2 200 triângulos por personagem fixo. `rig.py` retira os anéis
 redundantes e as faces que nenhuma câmara vê. Nos modulares, o corpo base fica abaixo de 2 300.
@@ -481,7 +483,10 @@ em [gallery.js](../gallery/gallery.js). O visualizador carrega-o de
 `../assets/models/<nome>.glb`. `WORLD_FRONT_NEG_Z` e `thumbYawFor()`
 orientam a miniatura por categoria. Confirma a contagem, a pesquisa, o
 filtro e as dimensões do modelo. Em personagens, confirma que o visualizador
-oferece os dez clips e que os reproduz corretamente.
+oferece os dez clips e que os reproduz corretamente. O separador **Laboratório de Animação**
+(`gallery/showcase-lab.js`) permite escolher personagem, fato e qualquer arma/item na mão,
+reproduzir ou avançar fotograma a fotograma, mudar o ângulo da câmara e ajustar a pega/escala
+do item para afinar animações e agarras.
 
 1. Produz renders Cycles frontal e traseiro para cada modelo alterado, e
    uma terceira vista de cutaway para edifícios, ocultando `roof*` no

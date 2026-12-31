@@ -1,5 +1,6 @@
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 const loaders = {
+  'panel-lab': () => import('./showcase-lab.js'),
   'panel-audio': () => import('./showcase-audio.js'),
   'panel-maps': () => import('./showcase-maps.js'),
   'panel-crafting': () => import('./showcase-crafting.js'),

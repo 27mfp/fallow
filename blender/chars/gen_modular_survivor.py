@@ -274,7 +274,7 @@ def fabric_pt(body, z, col, d):
 def top_jacket(b, body):
     z, d = body.z, JACKET
     hem, neck = z["hip"] - .030, z["neck"] - .030
-    coat = A.torso_shell(b, body, d, hem, neck, "olive", flare=.012, lining="olive_dark")
+    coat = A.torso_shell(b, body, d, hem, neck, "olive", flare=.022, lining="olive_dark")
     band = coat.offset(.003)
     b.grid(band.cut(0, band.t_at_z(hem + .030)), "olive_dark")
     A.collar(b, body, d, "olive_dark", h=.056)

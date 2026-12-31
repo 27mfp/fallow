@@ -488,8 +488,29 @@ function hoverPickupAt(x: number, y: number) {
   }
   const first = entry.stacks[0];
   const item = ITEMS[first.id];
-  hud.showWorldTip(`${entry.id}:${first.id}:${first.quantity}`, item.name,
-    `×${first.quantity} · ${item.weight.toFixed(2)} kg`, item.description, x, y);
+  const meta = [`×${first.quantity}`, `${item.weight.toFixed(2)} kg`];
+  if (item.weapon) {
+    const weapon = item.weapon;
+    meta.push(`Dano ${weapon.damage} · Alcance ${weapon.range} m`);
+    if (weapon.kind === 'ranged') {
+      meta.push(`${weapon.ammoCost} bala(s)`);
+      if (weapon.pellets && weapon.pellets > 1) meta.push(`${weapon.pellets} chumbos`);
+    }
+  }
+  if (item.containerSlots) meta.push(`${item.containerSlots} slots`);
+  if (item.damageReduction) meta.push(`-${Math.round(item.damageReduction * 100)}% dano`);
+  if (item.carryBonus) meta.push(`+${item.carryBonus} kg`);
+  if (item.speedBonus) meta.push(`+${Math.round(item.speedBonus * 100)}% velocidade`);
+  if (item.consume) {
+    const effect = item.consume;
+    const parts: string[] = [];
+    if (effect.hp) parts.push(`+${effect.hp} vida`);
+    if (effect.hunger) parts.push(`+${effect.hunger} fome`);
+    if (effect.thirst) parts.push(`+${effect.thirst} sede`);
+    if (effect.energy) parts.push(`+${effect.energy} energia`);
+    if (parts.length) meta.push(parts.join(' · '));
+  }
+  hud.showWorldTip(`${entry.id}:${first.id}:${first.quantity}`, item.name, meta.join(' · '), item.description, x, y);
 }
 
 function attack() {
@@ -605,14 +626,14 @@ function moveInput(): Vec2 {
 }
 
 // Velocidades em m/s. As passadas cobrem ~1,54 m (Walk), ~2,00 m (Run) e
-// ~1,07 m (CrouchWalk) por ciclo; o timeScale sai da velocidade real para os
+// ~0,36 m (CrouchWalk) por ciclo; o timeScale sai da velocidade real para os
 // pés não deslizarem.
 const WALK_SPEED = 3.0;
 const SPRINT_MULT = 1.35;
-const CROUCH_SPEED = 1.35;
+const CROUCH_SPEED = 0.75;
 const WALK_CYCLE = 1.54;
 const RUN_CYCLE = 2.0;
-const CROUCH_CYCLE = 1.07;
+const CROUCH_CYCLE = 0.36;
 const WALK_CLIP = 20 / 24;
 const RUN_CLIP = 16 / 24;
 const CROUCH_CLIP = 20 / 24;
@@ -620,7 +641,7 @@ const WALK_NATURAL = WALK_CYCLE / WALK_CLIP;
 const RUN_NATURAL = RUN_CYCLE / RUN_CLIP;
 const CROUCH_NATURAL = CROUCH_CYCLE / CROUCH_CLIP;
 const STEP_CONTACTS: Record<string, readonly number[]> = {
-  Walk: [0.05, 0.55], Run: [0.06, 0.56], CrouchWalk: [0.1, 0.6],
+  Walk: [0.05, 0.55], Run: [0.06, 0.56], CrouchWalk: [0.25, 0.75],
 };
 const LOCOMOTION = new Set(['Walk', 'Run', 'CrouchWalk']);
 const JUMP_VELOCITY = 4.2;
