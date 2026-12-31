@@ -1,5 +1,5 @@
 // Captura frame a frame para validar animações, movimentação e layout.
-// Uso: node scripts/capture.mjs [layout|walk|chase|all|inventory] [outDir]
+// Uso: node scripts/capture.mjs [layout|walk|chase|motion|all|inventory] [outDir]
 // Usa o Playwright instalado com o playwright-cli do sistema.
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, existsSync } from 'node:fs';
@@ -127,11 +127,66 @@ async function inventory(browser) {
   await page.close();
 }
 
+async function motion(browser) {
+  const dir = join(outDir, 'motion');
+  mkdirSync(dir, { recursive: true });
+  const { page, logs } = await openPage(browser, '&x=2&z=6&zoom=5', { width: 800, height: 800 });
+  await page.evaluate(() => {
+    document.querySelector('#hud').hidden = true;
+    const game = window.__zm;
+    game.setPos(2, 6);
+    game.aim.x = Math.SQRT1_2;
+    game.aim.z = Math.SQRT1_2;
+    game.step(0, 1);
+  });
+  const shot = name => page.screenshot({
+    path: join(dir, `${name}.png`), clip: { x: 260, y: 220, width: 280, height: 330 },
+  });
+
+  // Marcha: um ciclo completo (~0,51 s) em 8 quadros.
+  await page.evaluate(() => window.__zm.setInput(['w']));
+  await page.evaluate(() => window.__zm.step(1 / 60, 2));
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate(() => window.__zm.step(0.065, 1));
+    await shot(`walk-${i}`);
+  }
+  await page.evaluate(() => window.__zm.setInput([]));
+
+  // Agachado: Idle e um ciclo de CrouchWalk (~0,79 s) em 8 quadros.
+  await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
+  await page.keyboard.press('x');
+  await page.evaluate(() => window.__zm.step(1 / 60, 2));
+  await shot('crouch-idle');
+  await page.evaluate(() => window.__zm.setInput(['w']));
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate(() => window.__zm.step(0.1, 1));
+    await shot(`crouch-walk-${i}`);
+  }
+  await page.evaluate(() => window.__zm.setInput([]));
+
+  // Salto: arco completo (~0,7 s) em 8 quadros e aterragem.
+  await page.keyboard.press('x');
+  await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
+  await page.keyboard.press('Space');
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate(() => window.__zm.step(0.09, 1));
+    await shot(`jump-${i}`);
+  }
+  await page.evaluate(() => window.__zm.step(0.1, 1));
+  await shot('jump-land');
+  if (logs.some(log => /^(error:|PAGEERROR:)/.test(log))) {
+    throw new Error('Erros durante a captura de movimento');
+  }
+  console.log(logs.join('\n'));
+  await page.close();
+}
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   if (mode === 'layout' || mode === 'all') await layout(browser);
   if (mode === 'walk' || mode === 'all') await walk(browser);
   if (mode === 'chase' || mode === 'all') await chase(browser);
+  if (mode === 'motion' || mode === 'all') await motion(browser);
   if (mode === 'inventory') await inventory(browser);
 } finally {
   await browser.close();

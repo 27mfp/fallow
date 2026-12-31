@@ -1,4 +1,4 @@
-"""Gera os oito personagens fixos articulados, com os três clips a 24 fps.
+"""Gera os oito personagens fixos articulados, com os seis clips a 24 fps.
 
 Uso (a partir de zona-morta/):
     blender --background --python blender/chars/rig.py

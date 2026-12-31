@@ -6,7 +6,7 @@ import { RectCollider, hasClearPath, moveWithCollision } from './collision';
 import type { Inventory } from './inventory';
 import type { BodySlot, ItemId } from './items';
 
-// --- Animações (clips glTF: Idle, Walk, Attack) ---
+// --- Animações (clips glTF: Idle, Walk, Attack, CrouchIdle, CrouchWalk, Jump) ---
 
 export interface AnimSet {
   mixer: THREE.AnimationMixer;
@@ -53,6 +53,15 @@ export function playAnim(
 
 export function updateAnim(set: AnimSet | null, dt: number) {
   if (set) set.mixer.update(dt);
+}
+
+/** Fase normalizada [0, 1) do clip em curso, usada para disparar passos no contacto do pé. */
+export function animPhase(set: AnimSet | null, name: string): number | null {
+  const action = set?.actions.get(name);
+  if (!action) return null;
+  const duration = action.getClip().duration;
+  if (!(duration > 0)) return null;
+  return (((action.time % duration) + duration) % duration) / duration;
 }
 
 // --- Personagens e mobs ---
@@ -347,6 +356,7 @@ export function updateMobs(
   onHit: (damage: number) => void,
   danger?: DangerModifiers,
   onGroan?: (variant: 'a' | 'b' | 'c' | 'boss') => void,
+  playerCrouched = false,
 ) {
   for (const mob of mobs) {
     if (mob.dead) continue;
@@ -370,7 +380,7 @@ export function updateMobs(
     const distPlayer = Math.hypot(player.x - mob.pos.x, player.z - mob.pos.z);
     const variant = mob.kind === 'zombie_a' ? 'a' : mob.kind === 'zombie_b' ? 'b'
       : mob.kind === 'zombie_c' ? 'c' : mob.kind === 'boss' ? 'boss' : null;
-    const aggro = mob.aggro * (variant ? danger?.zombieAggroMul ?? 1 : 1);
+    const aggro = mob.aggro * (variant ? danger?.zombieAggroMul ?? 1 : 1) * (variant && playerCrouched ? 0.65 : 1);
     const speed = mob.speed * (variant ? danger?.zombieSpeedMul ?? 1 : 1);
 
     if (aggro > 0 && distPlayer < aggro) {

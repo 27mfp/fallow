@@ -60,7 +60,7 @@ sobrescrevem os GLB correspondentes em `assets/models/`.
 ```sh
 # Combina os itens e as armas a regenerar numa lista explícita.
 blender --background --python blender/chars/generate.py -- food_can pistol
-# Personagens com armature e os três clips.
+# Personagens com armature e os seis clips.
 blender --background --python blender/chars/rig.py -- survivor boss
 # Jogáveis modulares, com as 26 peças vestíveis.
 blender --background --python blender/chars/gen_modular_survivor.py -- male female
@@ -111,4 +111,4 @@ python3 -m http.server 8765 --bind 0.0.0.0
 Abre [a galeria local](http://127.0.0.1:8765/gallery/). O servidor escuta em
 todas as interfaces. Regista novos modelos em `CATEGORIES` de
 [gallery.js](gallery/gallery.js) e confirma a miniatura, a orientação e a
-ficha do modelo. Para personagens, percorre `Idle`, `Walk` e `Attack`.
+ficha do modelo. Para personagens, percorre `Idle`, `Walk`, `Attack`, `CrouchIdle`, `CrouchWalk` e `Jump`.

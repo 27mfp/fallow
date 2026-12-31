@@ -186,8 +186,8 @@ export class SoundEngine {
     this.mixer?.ambience(this.weather);
   }
 
-  playFootstep(surface: 'grass' | 'asphalt' | 'wood' | 'dirt' = 'dirt') {
-    this.active?.play(`footstep_${surface}`, 0.32);
+  playFootstep(surface: 'grass' | 'asphalt' | 'wood' | 'dirt' = 'dirt', gain = 0.32) {
+    this.active?.play(`footstep_${surface}`, gain);
   }
 
   playMeleeSwing(heavy = false) {

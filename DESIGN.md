@@ -92,7 +92,8 @@ A lista de POIs está decidida. A repartição por distrito, o loot e o risco s�
 - **Criação**: 8 backgrounds (ex-militar, mecânico, médico, agricultor, hacker, comerciante, criminoso, estudante) que dão níveis iniciais + +15% XP em 2–3 skills; **2 traits positivos + 1 negativo** (ex.: Mãos de ouro, Sangue-frio, Estômago de ferro, Mochileiro / Fome nervosa, Pernas curtas, Fraco, Azarado).
 
 ## Combate — tempo real twin-stick
-- **WASD** anda, **rato** aponta no plano do chão, **clique esquerdo** dispara/golpeia; **R** recarrega. O movimento continua ativo com inventário, crafting ou contentor aberto; o clique para combater fica bloqueado nesses painéis.
+- **WASD** anda, **rato** aponta no plano do chão, **clique esquerdo** dispara/golpeia; **R** recarrega; **X** alterna agachado; **Espaço** salta. O movimento continua ativo com inventário, crafting ou contentor aberto; o clique para combater fica bloqueado nesses painéis.
+- Velocidade sincronizada com a passada: `Walk` cobre ~1,54 m por ciclo e `CrouchWalk` ~1,07 m, com `timeScale` calculado a partir da velocidade real e passos no contacto do pé (3,0 m/s a andar, 4,05 m/s a correr, 1,35 m/s agachado).
 - Corpo a corpo em arco; armas de fogo com precisão que cai com distância e movimento.
 - Stamina, recarga, durabilidade/condição, mods simples (mira, silenciador, carregador).
 - Inimigos: zombies lentos/rápidos (som/visão), saqueadores (patrulha, persegue, atira, recua), chefe por dungeon.

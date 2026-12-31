@@ -102,7 +102,7 @@ Os dez personagens partilham a mesma anatomia. Humanos e zombies medem entre 1,7
 | Ficheiro em [chars/](../blender/chars/) | Responsabilidade |
 |---|---|
 | [anatomy.py](../blender/chars/anatomy.py) | Perfis do corpo, grelhas com pesos, peças de roupa genéricas, armature e exportação. |
-| [motion.py](../blender/chars/motion.py) | Poses, marcha, IK dos braços e os clips `Idle`, `Walk` e `Attack`. |
+| [motion.py](../blender/chars/motion.py) | Poses, marcha, IK dos braços e os clips `Idle`, `Walk`, `Attack`, `CrouchIdle`, `CrouchWalk` e `Jump`. |
 | [characters.py](../blender/chars/characters.py) | Os oito personagens fixos. [rig.py](../blender/chars/rig.py) exporta-os. |
 | [gen_modular_survivor.py](../blender/chars/gen_modular_survivor.py) | `survivor_male` e `survivor_female`, com 26 malhas vestíveis. |
 
@@ -124,9 +124,12 @@ na palma direita e, em repouso, a arma aponta para `+Z` no glTF. `entities.ts` d
 valores. Os clips animam `Arm.R` à parte do antebraço para manter o cano orientado. O rifle, o
 cajado e o cutelo pertencem-lhe, e as mãos do `raider` e do `scavenger` chegam ao adereço por IK.
 
-**Clips.** `Idle` tem 48 fotogramas, `Walk` 20 e `Attack` 14, a 24 fps. O motor aplica o dano
-perto do fotograma 6, onde fica o impacto. Os pés assentam no chão em todos os fotogramas: o
-solver ajusta a altura da anca pela sola mais baixa.
+**Clips.** `Idle` tem 48 fotogramas, `Walk` 20, `Attack` 14, `CrouchIdle` 48, `CrouchWalk` 20
+e `Jump` 18, a 24 fps. O motor aplica o dano perto do fotograma 6 do `Attack` e usa a fase do
+`Walk`/`CrouchWalk` para disparar os passos no contacto do pé. O `Jump` começa e termina em pé.
+Os pés assentam no chão em todos os fotogramas: o solver ajusta a altura da anca pela sola mais
+baixa. A marcha humana cobre ~1,54 m por ciclo e a agachada ~1,07 m; o jogo deriva daí o
+`timeScale` para os pés não deslizarem.
 
 **Orçamento.** Menos de 2 200 triângulos por personagem fixo. `rig.py` retira os anéis
 redundantes e as faces que nenhuma câmara vê. Nos modulares, o corpo base fica abaixo de 2 300.
@@ -470,7 +473,7 @@ em [gallery.js](../gallery/gallery.js). O visualizador carrega-o de
 `../assets/models/<nome>.glb`. `WORLD_FRONT_NEG_Z` e `thumbYawFor()`
 orientam a miniatura por categoria. Confirma a contagem, a pesquisa, o
 filtro e as dimensões do modelo. Em personagens, confirma que o visualizador
-oferece os três clips e que os reproduz corretamente.
+oferece os seis clips e que os reproduz corretamente.
 
 1. Produz renders Cycles frontal e traseiro para cada modelo alterado, e
    uma terceira vista de cutaway para edifícios, ocultando `roof*` no

@@ -5,9 +5,10 @@ Uso (a partir de zona-morta/):
     blender --background --python blender/chars/validate_rig.py                 # inclui o reimport
     blender --background --python blender/chars/validate_rig.py -- boss trader  # só alguns
 
-1. JSON + BIN, com python3 puro: 14 ossos e hierarquia, clips `Idle`, `Walk` e `Attack` com a
-   duração certa e ciclos fechados, pesos normalizados, chão em y = 0, altura, triângulos e
-   tamanho. Nos dois jogáveis, as 26 malhas exatas, todas ligadas ao mesmo skin.
+1. JSON + BIN, com python3 puro: 14 ossos e hierarquia, clips `Idle`, `Walk`, `Attack`,
+   `CrouchIdle`, `CrouchWalk` e `Jump` com a duração certa e ciclos fechados, pesos
+   normalizados, chão em y = 0, altura, triângulos e tamanho. Nos dois jogáveis, as 26
+   malhas exatas, todas ligadas ao mesmo skin.
 2. Reimport em Blender: chão em todos os fotogramas, movimento dos joelhos, mãos nos adereços,
    orientação de `Arm.R` e roupa sem corpo a furar o tecido.
 """
@@ -33,14 +34,14 @@ FIXED = {
 }
 MODULAR = {"survivor_male": (1.76, 1.84), "survivor_female": (1.68, 1.76)}
 MAX_TRIS, MAX_BASE_TRIS = 2200, 2300
-MAX_BYTES = {**dict.fromkeys(FIXED, 320 * 1024), **dict.fromkeys(MODULAR, 1400 * 1024)}
+MAX_BYTES = {**dict.fromkeys(FIXED, 384 * 1024), **dict.fromkeys(MODULAR, 1400 * 1024)}
 BASE = {"body_head", "body_torso", "body_arms", "body_legs", "underwear", "hair_default"}
 SLOTS = BASE | {
     "head_beanie", "head_cap", "head_hat", "face_sunglasses", "face_mask", "top_tshirt", "top_jacket", "top_coat",
     "vest_rig", "vest_armor", "waist_belt", "waist_pouch", "waist_holster", "pants_jeans", "pants_police",
     "shoes_sneakers", "shoes_boots", "bag_small", "bag_medium", "bag_large",
 }
-FRAMES = {"Idle": 48, "Walk": 20, "Attack": 14}
+FRAMES = {"Idle": 48, "Walk": 20, "Attack": 14, "CrouchIdle": 48, "CrouchWalk": 20, "Jump": 18}
 CLIPS = set(FRAMES)
 PARENTS = {
     "Root": None, "Hips": "Root", "Spine": "Hips", "Chest": "Spine",
@@ -283,7 +284,15 @@ def reimport(name):
             if clip == "Walk":
                 for k in "LR":
                     bend.setdefault(k, []).append(arm.pose.bones["Shin." + k].matrix_basis.to_quaternion().angle)
-            if name in MODULAR and (frame % 5 == 0 and clip != "Idle" or clip == "Idle" and frame % 24 == 0 or clip == "Attack" and frame == 6):
+            sample = (
+                clip == "Idle" and frame % 24 == 0
+                or clip == "Walk" and frame % 5 == 0
+                or clip == "Attack" and frame == 6
+                or clip == "CrouchIdle" and frame in (0, 24)
+                or clip == "CrouchWalk" and frame in (0, 5, 10, 15)
+                or clip == "Jump" and frame in (3, 6, 10, 14)
+            )
+            if name in MODULAR and sample:
                 found, where = clipping(meshes, dg, BVHTree)
                 if found > poke:
                     poke, poke_at = found, f"{where} em {clip} {frame}"

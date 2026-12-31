@@ -40,7 +40,8 @@ python3 -m http.server 8765 --bind 127.0.0.1
 node scripts/capture.mjs layout   # valida sobreposições e tira mapa top-down
 node scripts/capture.mjs walk     # frames do ciclo de marcha
 node scripts/capture.mjs chase    # perseguição/ataque de zombies
-node scripts/verify.mjs           # regressão de WASD, alcance e cutaway
+node scripts/capture.mjs motion   # quadros de marcha, agachado e salto
+node scripts/verify.mjs           # regressão de WASD, movimento, alcance e cutaway
 ```
 
 ## Coordenação (T3 Code)

@@ -127,7 +127,7 @@ async function movement(browser) {
   await page.evaluate(() => { window.__zm.setPos(1, 5.8); window.__zm.step(0, 1); });
   assert((await groundLabels(page)).includes('Lata de conserva'), 'item próximo aparece na coluna Ao redor');
   await page.keyboard.down('w');
-  await step(page, 30);
+  await step(page, 90);
   await page.keyboard.up('w');
   await step(page, 1, 0);
   assert(!(await groundLabels(page)).includes('Lata de conserva'), 'item sai da lista ao afastar-se a andar');
@@ -136,10 +136,101 @@ async function movement(browser) {
   await page.evaluate(() => { window.__zm.setPos(-12.8, -8); window.__zm.step(0, 1); });
   assert((await containerIds(page)).includes('container-house_a:fridge-0'), 'móvel próximo aparece ao alcance');
   await page.keyboard.down('d');
-  await step(page, 30);
+  await step(page, 110);
   await page.keyboard.up('d');
   await step(page, 1, 0);
   assert(!(await containerIds(page)).includes('container-house_a:fridge-0'), 'móvel sai da lista ao afastar-se a andar');
+
+  assert(errors.length === 0, `sem erros de consola no movimento (${errors.join('; ')})`);
+  await page.close();
+}
+
+async function motionCheck(browser) {
+  const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
+  await step(page, 1, 0);
+  const state = () => page.evaluate(() => window.__zm.motion());
+  const reset = () => page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
+
+  // Marcha: velocidade e ciclo sincronizados com a passada real.
+  const start = await position(page);
+  const idle = await state();
+  await page.keyboard.down('w');
+  await step(page, 90);
+  const walk = await state();
+  const end = await position(page);
+  await page.keyboard.up('w');
+  const walkDist = distance(start, end);
+  const walkTs = walk.speed / (1.54 / (20 / 24));
+  assert(idle.anim === 'Idle' && idle.grounded && !idle.crouched, 'estado inicial em pé e parado');
+  assert(walk.anim === 'Walk' && walk.speed > 2.8 && walk.speed < 3.2, 'marcha a ~3,0 m/s');
+  assert(Math.abs(walk.timeScale - walkTs) < 0.02, 'timeScale da marcha acompanha a velocidade real');
+  assert(Math.abs((walk.steps - idle.steps) - walkDist / 0.769) <= 1, 'passos disparam no contacto do pé');
+
+  // Crouch: alterna X, baixa a velocidade e usa CrouchIdle/CrouchWalk.
+  await reset();
+  await page.keyboard.press('x');
+  await step(page, 2);
+  let crouch = await state();
+  assert(crouch.crouched && crouch.anim === 'CrouchIdle', 'X agacha e mostra CrouchIdle');
+  const crouchStart = await position(page);
+  const crouch0 = await state();
+  await page.keyboard.down('w');
+  await step(page, 90);
+  crouch = await state();
+  const crouchEnd = await position(page);
+  await page.keyboard.up('w');
+  const crouchDist = distance(crouchStart, crouchEnd);
+  const crouchTs = crouch.speed / (1.07 / (20 / 24));
+  assert(crouch.anim === 'CrouchWalk' && crouch.speed > 1.2 && crouch.speed < 1.5, 'marcha agachada a ~1,35 m/s');
+  assert(Math.abs(crouch.timeScale - crouchTs) < 0.02, 'timeScale agachado acompanha a velocidade real');
+  assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.536) <= 1, 'passos agachados sincronizados');
+  await page.keyboard.press('x');
+  await step(page, 2);
+  crouch = await state();
+  assert(!crouch.crouched && crouch.anim === 'Idle', 'X volta a pôr de pé');
+
+  // Salto: Space descola, atinge o vértice e aterra, voltando a Idle.
+  await reset();
+  await page.keyboard.press('Space');
+  await step(page, 1);
+  let air = await state();
+  assert(!air.grounded && air.anim === 'Jump' && air.jumpHeight > 0, 'Space inicia o salto com Jump');
+  await step(page, 15);
+  const apex = await state();
+  assert(!apex.grounded && apex.jumpHeight > 0.5, 'salto atinge o vértice');
+  await page.evaluate(() => window.__zm.attack());
+  await step(page, 1);
+  const attackedAir = await state();
+  assert(attackedAir.anim === 'Jump' && !attackedAir.grounded, 'ataque é ignorado durante o salto');
+  await page.keyboard.press('Space');
+  await step(page, 1);
+  const secondSpace = await state();
+  assert(!secondSpace.grounded && secondSpace.jumpHeight > 0.4, 'segundo Espaço no ar não reinicia o salto');
+  await step(page, 60);
+  const landed = await state();
+  assert(landed.grounded && landed.jumpHeight === 0 && landed.anim === 'Idle', 'salto aterra e volta a Idle');
+
+  // Saltar a partir de agachado levanta o personagem e X é ignorado no ar.
+  await page.keyboard.press('x');
+  await step(page, 1);
+  await page.keyboard.press('Space');
+  await step(page, 1);
+  const fromCrouch = await state();
+  assert(!fromCrouch.crouched && !fromCrouch.grounded && fromCrouch.anim === 'Jump', 'saltar cancela o agachamento');
+  await page.keyboard.press('x');
+  await step(page, 1);
+  const midair = await state();
+  assert(!midair.crouched && !midair.grounded, 'X é ignorado durante o salto');
+  await step(page, 60);
+
+  // Espaço salta mesmo com um botão do HUD focado e o painel fechado.
+  await page.evaluate(() => document.querySelector('#inventory-toggle')?.focus());
+  await page.keyboard.press('Space');
+  await step(page, 1);
+  const focusedJump = await state();
+  assert(!focusedJump.grounded && focusedJump.anim === 'Jump', 'Espaço salta com botão focado e painel fechado');
+  await step(page, 60);
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
 
   assert(errors.length === 0, `sem erros de consola no movimento (${errors.join('; ')})`);
   await page.close();
@@ -256,6 +347,7 @@ async function cutawayCheck(browser) {
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   await movement(browser);
+  await motionCheck(browser);
   await cutawayCheck(browser);
   console.log('VERIFICAÇÃO OK');
 } finally {

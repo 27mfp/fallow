@@ -1,9 +1,11 @@
 import './style.css';
+import * as THREE from 'three';
 import { initRenderer, render, updateCamera, setZoom, cam, screenRay, scene } from './scene';
 import { buildWorld, RESPAWN, WORLD_LIMIT } from './world';
 import { moveWithCollision } from './collision';
 import {
-  PLAYER_RADIUS, playAnim, syncPlayerAppearance, updateAnim, updateMobs, visibleOutfit, type Gender,
+  PLAYER_RADIUS, animPhase, playAnim, syncPlayerAppearance, updateAnim, updateMobs, visibleOutfit,
+  type AnimSet, type Gender,
 } from './entities';
 import type { World } from './world';
 import { Combat } from './combat';
@@ -52,6 +54,10 @@ interface DebugApi {
   cutaway: () => ReturnType<World['cutawayState']>;
   setGender: (gender: Gender) => void;
   appearance: () => { gender: Gender; nodes: string[]; anim: string; armed: boolean };
+  motion: () => {
+    crouched: boolean; grounded: boolean; jumpHeight: number; speed: number;
+    anim: string; timeScale: number; steps: number;
+  };
 }
 
 declare global {
@@ -83,7 +89,21 @@ let gender = loadGender();
 let damageTimer = 0;
 let graceTimer = 0;
 let saveTimer = 0;
-let footstepDistance = 0;
+let crouched = false;
+let grounded = true;
+let jumpHeight = 0;
+let jumpVelocity = 0;
+let lastStepPhase: number | null = null;
+let stepCount = 0;
+let currentSpeed = 0;
+let currentTimeScale = 1;
+
+const shadowMaterial = new THREE.MeshBasicMaterial({
+  color: 0x10140f, transparent: true, opacity: 0.28, depthWrite: false,
+});
+const playerShadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), shadowMaterial);
+playerShadow.rotation.x = -Math.PI / 2;
+scene.add(playerShadow);
 
 for (const event of ['pointerdown', 'keydown']) {
   addEventListener(event, () => { void audio.unlock(); }, { capture: true, once: true });
@@ -449,7 +469,7 @@ function aimAt(x: number, y: number) {
 }
 
 function attack() {
-  if (!world || hud.isOpen || !inventory.vitals.hp) return;
+  if (!world || hud.isOpen || !inventory.vitals.hp || !grounded) return;
   if (combat.attack(world, inventory, pos, aim, message => hud.toast(message),
     (id, xp) => reward(gainSkillXp(skills, id, xp)))) refresh();
 }
@@ -467,12 +487,14 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (isEditableTarget(e.target)) return;
   const key = e.key.toLowerCase();
-  // O Tab pertence ao inventário, mesmo com um botão focado ou o Shift da corrida premido.
-  if (key === 'tab') e.preventDefault();
+  const onButton = e.target instanceof HTMLButtonElement;
+  const spaceOnPanel = onButton && hud.isOpen;
+  // O Tab pertence ao inventário; Espaço salta durante o jogo e ativa botões com um painel aberto.
+  if (key === 'tab' || (key === ' ' && !spaceOnPanel)) e.preventDefault();
   if (!world) return;
   if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
     // WASD continua a mover o personagem com inventário, crafting ou contentor aberto.
-    if (!(key === 'shift' && e.target instanceof HTMLButtonElement)) keys.add(key);
+    if (!(key === 'shift' && onButton)) keys.add(key);
     return;
   }
   if (e.repeat) return;
@@ -481,6 +503,10 @@ addEventListener('keydown', e => {
     toggleInventory();
   } else if (key === 'c') {
     toggleInventory('crafting');
+  } else if (key === 'x') {
+    toggleCrouch();
+  } else if ((key === ' ' || e.code === 'Space') && !spaceOnPanel) {
+    jump();
   } else if (key === 'm') {
     toggleMute();
   } else if (key === 'f') {
@@ -527,7 +553,45 @@ function moveInput(): Vec2 {
   return len > 0 ? { x: mx / len, z: mz / len } : { x: 0, z: 0 };
 }
 
-const SPEED = 6.5; // unidades/s
+// Velocidades em m/s. A passada de `Walk` cobre ~1,54 m por ciclo e a de
+// `CrouchWalk` ~1,07 m; o timeScale sai da velocidade real para os pés não deslizarem.
+const WALK_SPEED = 3.0;
+const SPRINT_MULT = 1.35;
+const CROUCH_SPEED = 1.35;
+const WALK_CYCLE = 1.54;
+const CROUCH_CYCLE = 1.07;
+const WALK_CLIP = 20 / 24;
+const CROUCH_CLIP = 20 / 24;
+const WALK_NATURAL = WALK_CYCLE / WALK_CLIP;
+const CROUCH_NATURAL = CROUCH_CYCLE / CROUCH_CLIP;
+const STEP_CONTACTS = [0.05, 0.55] as const;
+const JUMP_VELOCITY = 4.2;
+const JUMP_GRAVITY = 12;
+
+function toggleCrouch() {
+  if (!world || !grounded) return;
+  crouched = !crouched;
+  hud.toast(crouched ? 'Agachado' : 'De pé');
+  updateHud(0);
+  if (paused) render();
+}
+
+function jump() {
+  if (!world || !grounded || !inventory.vitals.hp || world.player.attackTimer > 0) return;
+  crouched = false;
+  grounded = false;
+  jumpHeight = 0;
+  jumpVelocity = JUMP_VELOCITY;
+  playAnim(world.player.anim, 'Jump', { once: true, fade: 0.06 });
+  if (paused) render();
+}
+
+function syncWalkPhase(set: AnimSet | null, name: string, phase: number) {
+  const action = set?.actions.get(name);
+  if (!action) return;
+  const duration = action.getClip().duration;
+  if (duration > 0) action.time = Math.max(0, Math.min(0.9999, phase)) * duration;
+}
 
 function updateAtmosphere(dt: number) {
   atmosphere.update(dt, { ...pos, y: world?.heightAt(pos.x, pos.z) ?? 0 }, aim);
@@ -542,32 +606,77 @@ function simulate(dt: number) {
   const player = world.player;
 
   const input = moveInput();
-  const sprint = keys.has('shift') && inventory.vitals.stamina >= 8 && inventory.vitals.energy > 0;
-  const speed = SPEED * inventory.speedMultiplier * (sprint ? 1.48 : 1);
+  const sprint = keys.has('shift') && !crouched && inventory.vitals.stamina >= 8 && inventory.vitals.energy > 0;
+  const maxSpeed = (crouched ? CROUCH_SPEED : WALK_SPEED * (sprint ? SPRINT_MULT : 1)) * inventory.speedMultiplier;
   const ox = pos.x, oz = pos.z;
-  moveWithCollision(pos, input.x * speed * dt, input.z * speed * dt, PLAYER_RADIUS, world.colliders, WORLD_LIMIT);
+  moveWithCollision(pos, input.x * maxSpeed * dt, input.z * maxSpeed * dt, PLAYER_RADIUS, world.colliders, WORLD_LIMIT);
   const movedDist = Math.hypot(pos.x - ox, pos.z - oz);
   player.moving = movedDist > 1e-4;
+  const actualSpeed = dt > 0 ? movedDist / dt : 0;
+  currentSpeed = actualSpeed;
 
-  player.group.position.set(pos.x, world.heightAt(pos.x, pos.z), pos.z);
+  if (!grounded) {
+    jumpHeight += jumpVelocity * dt;
+    jumpVelocity -= JUMP_GRAVITY * dt;
+    if (jumpHeight <= 0 && jumpVelocity < 0) {
+      jumpHeight = 0;
+      jumpVelocity = 0;
+      grounded = true;
+      audio.playFootstep(world.surfaceAt(pos.x, pos.z), 0.28);
+    }
+  }
+
+  const ground = world.heightAt(pos.x, pos.z);
+  player.group.position.set(pos.x, ground + jumpHeight, pos.z);
   if (aim.x || aim.z) player.group.rotation.y = Math.atan2(aim.x, aim.z);
+  playerShadow.position.set(pos.x, ground + 0.012, pos.z);
+  const shrink = Math.max(0.55, 1 - jumpHeight * 0.45);
+  playerShadow.scale.set(shrink, shrink, 1);
+  shadowMaterial.opacity = 0.28 * Math.max(0.35, 1 - jumpHeight * 0.7);
 
+  const previousAnim = player.anim?.current ?? '';
+  const previousPhase = lastStepPhase;
+  let animTimeScale = 1;
   if (player.attackTimer > 0) {
     player.attackTimer = Math.max(0, player.attackTimer - dt);
     if (player.attackTimer === 0) playAnim(player.anim, 'Idle');
+  } else if (!grounded) {
+    if (player.anim?.current !== 'Jump') playAnim(player.anim, 'Jump', { once: true, fade: 0.06 });
+  } else if (crouched) {
+    if (player.moving) {
+      animTimeScale = Math.max(0.5, Math.min(2.2, actualSpeed / CROUCH_NATURAL));
+      playAnim(player.anim, 'CrouchWalk', { timeScale: animTimeScale });
+      if (previousAnim === 'Walk' && previousPhase !== null) syncWalkPhase(player.anim, 'CrouchWalk', previousPhase);
+    } else {
+      playAnim(player.anim, 'CrouchIdle');
+    }
   } else if (player.moving) {
-    playAnim(player.anim, 'Walk', { timeScale: sprint ? 1.65 : 1.15 });
+    animTimeScale = Math.max(0.4, Math.min(2.6, actualSpeed / WALK_NATURAL));
+    playAnim(player.anim, 'Walk', { timeScale: animTimeScale });
+    if (previousAnim === 'CrouchWalk' && previousPhase !== null) syncWalkPhase(player.anim, 'Walk', previousPhase);
   } else {
     playAnim(player.anim, 'Idle');
   }
+  currentTimeScale = animTimeScale;
   updateAnim(player.anim, dt);
 
-  if (player.moving) {
-    footstepDistance += movedDist;
-    if (footstepDistance >= (sprint ? 2.4 : 2.0)) {
-      audio.playFootstep(world.surfaceAt(pos.x, pos.z));
-      footstepDistance = 0;
+  const stepClip = crouched ? 'CrouchWalk' : 'Walk';
+  const phase = grounded && player.moving && player.attackTimer === 0 ? animPhase(player.anim, stepClip) : null;
+  if (phase === null) {
+    lastStepPhase = null;
+  } else {
+    if (lastStepPhase !== null) {
+      const wrapped = phase < lastStepPhase;
+      for (const contact of STEP_CONTACTS) {
+        const crossed = (lastStepPhase < phase && contact > lastStepPhase && contact <= phase) ||
+          (wrapped && (contact > lastStepPhase || contact <= phase));
+        if (crossed) {
+          stepCount++;
+          audio.playFootstep(world.surfaceAt(pos.x, pos.z), crouched ? 0.18 : sprint ? 0.38 : 0.32);
+        }
+      }
     }
+    lastStepPhase = phase;
   }
 
   combat.update(dt);
@@ -582,12 +691,17 @@ function simulate(dt: number) {
     damageTimer = 0.4;
     graceTimer = 0.45;
     if (inventory.vitals.hp > 0) persist();
-  }, danger, variant => audio.playZombieGroan(variant));
+  }, danger, variant => audio.playZombieGroan(variant), crouched);
   for (const mob of world.mobs) mob.group.position.y = world.heightAt(mob.pos.x, mob.pos.z);
   if (inventory.vitals.hp <= 0) {
     const { stacks, ammo } = inventory.respawn();
     if (stacks.length || ammo) world.pickups.spawn({ ...pos, stacks, ammo, bag: true }, { fallback: pos });
     Object.assign(pos, RESPAWN);
+    crouched = false;
+    grounded = true;
+    jumpHeight = 0;
+    jumpVelocity = 0;
+    lastStepPhase = null;
     player.group.position.set(pos.x, world.heightAt(pos.x, pos.z), pos.z);
     player.attackTimer = 0;
     cam.initialized = false;
@@ -648,6 +762,10 @@ async function start() {
       appearance: () => ({
         gender, nodes: visibleOutfit(world!.player), anim: world!.player.anim?.current ?? '',
         armed: world!.player.grip.children.length > 0,
+      }),
+      motion: () => ({
+        crouched, grounded, jumpHeight, speed: currentSpeed,
+        anim: world!.player.anim?.current ?? '', timeScale: currentTimeScale, steps: stepCount,
       }),
       setPos: (x: number, z: number) => { pos.x = x; pos.z = z; cam.initialized = false; },
     };
