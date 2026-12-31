@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,6 +9,29 @@
 </head>
 <body>
 <div id="stage"></div>
+<div id="hud" hidden>
+  <div id="damage" aria-hidden="true"></div>
+  <section class="status-card" aria-label="Estado do sobrevivente">
+    <div id="vitals"></div>
+    <div class="weight-row"><span>Peso</span><strong id="carry-weight"></strong></div>
+  </section>
+  <button id="inventory-toggle" type="button" aria-controls="inventory" aria-expanded="false">Mochila <kbd>I</kbd></button>
+  <section id="inventory" aria-labelledby="inventory-title" hidden>
+    <header>
+      <div><h1 id="inventory-title">Inventário</h1><p id="panel-weight"></p></div>
+      <button id="inventory-close" type="button">Fechar <kbd>Esc</kbd></button>
+    </header>
+    <div id="item-list"></div>
+  </section>
+  <div class="action-area">
+    <div id="interaction" hidden><kbd>E</kbd><span></span></div>
+    <section class="equipment" aria-label="Equipamento rápido">
+      <div class="equipment-info"><strong id="equipped"></strong><span id="ammo"></span></div>
+      <div id="hotbar"></div>
+    </section>
+  </div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { hasClearPath, rayColliderDistance } from './collision';
+import { hurtMob, startPlayerAttack, type Mob } from './entities';
+import { type Inventory, type Stack } from './inventory';
+import { ITEMS, type WeaponDef } from './items';
+import { scene } from './scene';
+import { WORLD_LIMIT, type World } from './world';
+
+type Point = { x: number; z: number };
+
+const FISTS: WeaponDef = { kind: 'melee', damage: 15, range: 1.5, cooldown: 0.5, arcDeg: 90 };
+const TRACER = new THREE.MeshBasicMaterial({ color: 0xffdf8f });
+const FLASH = new THREE.MeshBasicMaterial({ color: 0xffbc60 });
+const TRACE_GEOMETRY = new THREE.CylinderGeometry(0.018, 0.018, 1, 5);
+const FLASH_GEOMETRY = new THREE.OctahedronGeometry(0.115);
+const UP = new THREE.Vector3(0, 1, 0);
+
+const MOB_LOOT: Partial<Record<Mob['kind'], Stack>> = {
+  zombie_a: { id: 'cloth_rags', quantity: 2 },
+  zombie_b: { id: 'scrap_parts', quantity: 3 },
+  zombie_c: { id: 'bandage', quantity: 1 },
+  boss: { id: 'medkit', quantity: 2 },
+  raider: { id: 'ammo_box', quantity: 2 },
+};
+
+export class Combat {
+  private cooldown = 0;
+  private effects: { object: THREE.Object3D; time: number }[] = [];
+
+  update(dt: number) {
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.effects = this.effects.filter(effect => {
+      effect.time -= dt;
+      if (effect.time > 0) return true;
+      effect.object.removeFromParent();
+      return false;
+    });
+  }
+
+  attack(world: World, inventory: Inventory, pos: Point, aim: Point, toast: (message: string) => void) {
+    if (this.cooldown > 0) return false;
+    const equipped = inventory.equipped;
+    const weapon = (equipped && ITEMS[equipped].weapon) || FISTS;
+    const stamina = weapon.kind === 'ranged' ? 3 : equipped === 'melee_axe' ? 18 : 12;
+    if (inventory.vitals.stamina < stamina) {
+      toast('Sem stamina para atacar.');
+      return false;
+    }
+    if (weapon.kind === 'ranged' && inventory.ammo < weapon.ammoCost) {
+      toast('Sem balas · [R] Abrir caixa de munições.');
+      return false;
+    }
+
+    this.cooldown = weapon.cooldown;
+    inventory.changeVital('stamina', -stamina);
+    world.player.group.position.set(pos.x, 0, pos.z);
+    const angle = Math.atan2(aim.x, aim.z);
+    world.player.group.rotation.y = angle;
+    startPlayerAttack(world.player, Math.min(weapon.cooldown, 0.45));
+
+    const targets = world.mobs.filter(mob => mob.maxHp && !mob.dead);
+    const hits = new Map<Mob, number>();
+    if (weapon.kind === 'melee') {
+      const minDot = Math.cos(weapon.arcDeg * Math.PI / 360);
+      for (const mob of targets) {
+        const x = mob.pos.x - pos.x, z = mob.pos.z - pos.z;
+        const distance = Math.hypot(x, z);
+        if (distance > weapon.range || x * aim.x + z * aim.z < distance * minDot) continue;
+        if (hasClearPath(pos, mob.pos, world.colliders)) hits.set(mob, weapon.damage);
+      }
+    } else {
+      inventory.ammo -= weapon.ammoCost;
+      const muzzle = new THREE.Vector3(pos.x, 1, pos.z);
+      world.player.muzzle?.getWorldPosition(muzzle);
+      const flash = new THREE.Mesh(FLASH_GEOMETRY, FLASH);
+      flash.position.copy(muzzle);
+      this.addEffect(flash, 0.095);
+      const pellets = weapon.pellets ?? 1;
+      for (let i = 0; i < pellets; i++) {
+        const shotAngle = angle + (i - (pellets - 1) / 2) * 0.055;
+        const direction = { x: Math.sin(shotAngle), z: Math.cos(shotAngle) };
+        let distance = rayColliderDistance(pos, direction, weapon.range, world.colliders);
+        let hit: Mob | null = null;
+        for (const target of targets) {
+          const entry = mobDistance(pos, direction, target);
+          if (entry >= distance) continue;
+          distance = entry;
+          hit = target;
+        }
+        if (hit) hits.set(hit, (hits.get(hit) ?? 0) + weapon.damage);
+        this.trace(muzzle, new THREE.Vector3(pos.x + direction.x * distance, muzzle.y, pos.z + direction.z * distance));
+      }
+    }
+
+    for (const [mob, damage] of hits) {
+      const dead = hurtMob(mob, damage, aim, weapon.kind === 'melee' ? 0.38 : 0.14, world.colliders, WORLD_LIMIT);
+      if (dead) {
+        const drop = MOB_LOOT[mob.kind];
+        if (drop) world.pickups.spawn({ ...mob.pos, stacks: [{ ...drop }] }, { fallback: pos });
+        toast(mob.kind === 'raider' ? 'Saqueador abatido.' : 'Infetado abatido.');
+      }
+    }
+    return true;
+  }
+
+  private addEffect(object: THREE.Object3D, time: number) {
+    scene.add(object);
+    this.effects.push({ object, time });
+  }
+
+  private trace(from: THREE.Vector3, to: THREE.Vector3) {
+    const delta = to.clone().sub(from);
+    const length = delta.length();
+    if (length < 0.08) return;
+    if (length > 8) from = to.clone().addScaledVector(delta, -8 / length);
+    const trace = new THREE.Mesh(TRACE_GEOMETRY, TRACER);
+    trace.position.copy(from).lerp(to, 0.5);
+    trace.quaternion.setFromUnitVectors(UP, delta.normalize());
+    trace.scale.y = Math.min(length, 8);
+    this.addEffect(trace, 0.095);
+  }
+}
+
+function mobDistance(origin: Point, direction: Point, mob: Mob) {
+  const x = mob.pos.x - origin.x, z = mob.pos.z - origin.z;
+  const along = x * direction.x + z * direction.z;
+  const side = x * direction.z - z * direction.x;
+  const radius = mob.kind === 'boss' || mob.kind === 'zombie_b' ? 0.55 : 0.42;
+  if (along < -radius || Math.abs(side) > radius) return Infinity;
+  const halfChord = Math.sqrt(radius * radius - side * side);
+  return along + halfChord >= 0 ? Math.max(0, along - halfChord) : Infinity;
+}

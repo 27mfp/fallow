@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ModelAsset, instantiate } from './assets';
-import { RectCollider, moveWithCollision } from './collision';
+import { camera } from './scene';
+import { RectCollider, hasClearPath, moveWithCollision } from './collision';
 
 // --- Animações (clips glTF: Idle, Walk, Attack) ---
 
@@ -61,17 +62,18 @@ interface MobSpec {
   attackRange: number;
   cooldown: number;
   wander: boolean;
-  label: string;
+  hp: number;
+  damage: number;
 }
 
 const MOB_SPECS: Record<MobKind, MobSpec> = {
-  zombie_a: { speed: 1.7, aggro: 9, attackRange: 1.35, cooldown: 1.4, wander: true, label: 'Zombie' },
-  zombie_b: { speed: 1.25, aggro: 8, attackRange: 1.5, cooldown: 1.8, wander: true, label: 'Bruto' },
-  zombie_c: { speed: 3.0, aggro: 11, attackRange: 1.3, cooldown: 1.1, wander: true, label: 'Corredor' },
-  boss: { speed: 1.5, aggro: 12, attackRange: 1.8, cooldown: 1.6, wander: false, label: 'Chefe' },
-  raider: { speed: 1.6, aggro: 0, attackRange: 0, cooldown: 0, wander: false, label: 'Saqueador' },
-  trader: { speed: 0, aggro: 0, attackRange: 0, cooldown: 0, wander: false, label: 'Mercador' },
-  scavenger: { speed: 0, aggro: 0, attackRange: 0, cooldown: 0, wander: false, label: 'Scavenger' },
+  zombie_a: { speed: 1.7, aggro: 9, attackRange: 1.35, cooldown: 1.4, wander: true, hp: 60, damage: 16 },
+  zombie_b: { speed: 1.25, aggro: 8, attackRange: 1.5, cooldown: 1.8, wander: true, hp: 110, damage: 24 },
+  zombie_c: { speed: 3.0, aggro: 11, attackRange: 1.3, cooldown: 1.1, wander: true, hp: 45, damage: 12 },
+  boss: { speed: 1.5, aggro: 12, attackRange: 1.8, cooldown: 1.6, wander: false, hp: 250, damage: 34 },
+  raider: { speed: 1.6, aggro: 8, attackRange: 5, cooldown: 1.85, wander: false, hp: 90, damage: 18 },
+  trader: { speed: 0, aggro: 0, attackRange: 0, cooldown: 0, wander: false, hp: 0, damage: 0 },
+  scavenger: { speed: 0, aggro: 0, attackRange: 0, cooldown: 0, wander: false, hp: 0, damage: 0 },
 };
 
 export interface Mob {
@@ -91,12 +93,22 @@ export interface Mob {
   wanderTimer: number;
   patrol: { a: { x: number; z: number }; b: { x: number; z: number }; toB: boolean } | null;
   moving: boolean;
-  mode: 'idle' | 'chase' | 'attack' | 'patrol';
+  mode: 'idle' | 'chase' | 'attack' | 'patrol' | 'dead';
   rng: () => number;
+  hp: number;
+  maxHp: number;
+  dead: boolean;
+  hitFlashTimer: number;
+  strikePending: boolean;
+  healthBar: THREE.Group | null;
+  healthFill: THREE.Mesh | null;
+  hitMaterials: { material: THREE.MeshStandardMaterial; emissive: THREE.Color }[];
 }
 
 export interface PlayerEntity {
   group: THREE.Group;
+  grip: THREE.Group;
+  muzzle: THREE.Object3D | null;
   anim: AnimSet | null;
   attackTimer: number;
   moving: boolean;
@@ -118,7 +130,52 @@ export function createPlayer(asset: ModelAsset): PlayerEntity {
   const group = instantiate(asset);
   const anim = createAnimSet(group, asset.animations);
   playAnim(anim, 'Idle');
-  return { group, anim, attackTimer: 0, moving: false };
+  const grip = new THREE.Group();
+  const arm = group.getObjectByName('ArmR') ?? group.getObjectByName('Arm.R');
+  if (arm) {
+    grip.position.set(0, 0.57, 0);
+    grip.rotation.set(Math.PI, 0, 0.12);
+    arm.add(grip);
+  } else {
+    grip.position.set(0.28, 0.83, 0);
+    group.add(grip);
+  }
+  return { group, anim, grip, muzzle: null, attackTimer: 0, moving: false };
+}
+
+const GRIP_OFFSETS: Record<string, number> = { knife: 0.066, melee_axe: 0.21, pistol: -0.024 };
+
+export function attachWeapon(player: PlayerEntity, model: string | null, asset: ModelAsset | null) {
+  player.grip.clear();
+  player.muzzle = null;
+  if (!model || !asset) return;
+  const weapon = instantiate(asset);
+  weapon.scale.setScalar(1.25);
+  weapon.position.set(0.018, 0, GRIP_OFFSETS[model] ?? 0);
+  player.grip.add(weapon);
+  const bounds = new THREE.Box3().setFromObject(asset.scene);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, bounds.max.y - 0.025, bounds.max.z);
+  weapon.add(muzzle);
+  player.muzzle = muzzle;
+}
+
+const BAR_GEOMETRY = new THREE.PlaneGeometry(1, 1);
+const BAR_BG = new THREE.MeshBasicMaterial({ color: 0x24262a });
+const BAR_FG = new THREE.MeshBasicMaterial({ color: 0xd27566 });
+
+function createHealthBar(group: THREE.Group, height: number) {
+  const bar = new THREE.Group();
+  const background = new THREE.Mesh(BAR_GEOMETRY, BAR_BG);
+  background.scale.set(0.86, 0.12, 1);
+  const fill = new THREE.Mesh(BAR_GEOMETRY, BAR_FG);
+  fill.position.z = 0.012;
+  fill.scale.set(0.8, 0.065, 1);
+  bar.add(background, fill);
+  bar.visible = false;
+  bar.position.y = height + 0.21;
+  group.add(bar);
+  return { bar, fill };
 }
 
 export function createMob(
@@ -135,13 +192,17 @@ export function createMob(
   group.rotation.y = facing;
   const anim = createAnimSet(group, asset.animations);
   playAnim(anim, 'Idle');
+  const height = new THREE.Box3().setFromObject(group).max.y;
+  const { bar, fill } = spec.hp ? createHealthBar(group, height) : { bar: null, fill: null };
   const mob: Mob = {
     kind, group, pos: { x, z }, home: { x, z }, facing, anim,
     speed: spec.speed, aggro: spec.aggro, attackRange: spec.attackRange,
     cooldownMax: spec.cooldown, cooldown: 0, attackTimer: 0,
     wanderTarget: null, wanderTimer: 0, patrol: null, moving: false,
     mode: spec.wander ? 'idle' : kind === 'raider' ? 'patrol' : 'idle',
-    rng: makeRng(seed),
+    rng: makeRng(seed), hp: spec.hp, maxHp: spec.hp,
+    dead: false, hitFlashTimer: 0, strikePending: false,
+    healthBar: bar, healthFill: fill, hitMaterials: [],
   };
   if (kind === 'raider') {
     mob.patrol = { a: { x, z }, b: { x, z: z + 4.5 }, toB: true };
@@ -165,6 +226,7 @@ function startAttack(mob: Mob) {
   mob.attackTimer = 0.55;
   mob.cooldown = mob.cooldownMax;
   mob.mode = 'attack';
+  mob.strikePending = true;
   playAnim(mob.anim, 'Attack', { once: true, fade: 0.08 });
 }
 
@@ -194,13 +256,21 @@ export function updateMobs(
   player: { x: number; z: number },
   colliders: RectCollider[],
   limit: number,
+  onHit: (damage: number) => void,
 ) {
   for (const mob of mobs) {
+    if (mob.dead) continue;
+    updateHitVisuals(mob, dt);
     mob.moving = false;
     mob.cooldown = Math.max(0, mob.cooldown - dt);
 
     if (mob.attackTimer > 0) {
       mob.attackTimer -= dt;
+      if (mob.strikePending && mob.attackTimer <= 0.30) {
+        mob.strikePending = false;
+        if (Math.hypot(player.x - mob.pos.x, player.z - mob.pos.z) <= mob.attackRange &&
+            hasClearPath(mob.pos, player, colliders)) onHit(MOB_SPECS[mob.kind].damage);
+      }
       if (mob.aggro > 0) turnToward(mob, angleTo(mob.pos.x, mob.pos.z, player.x, player.z), dt);
       mob.group.position.set(mob.pos.x, 0, mob.pos.z);
       updateAnim(mob.anim, dt);
@@ -212,7 +282,7 @@ export function updateMobs(
     if (mob.aggro > 0 && distPlayer < mob.aggro) {
       // Perseguição (zombies e chefe)
       mob.wanderTarget = null;
-      if (distPlayer < mob.attackRange) {
+      if (distPlayer < mob.attackRange && hasClearPath(mob.pos, player, colliders)) {
         turnToward(mob, angleTo(mob.pos.x, mob.pos.z, player.x, player.z), dt);
         if (mob.cooldown <= 0) {
           startAttack(mob);
@@ -255,6 +325,7 @@ export function updateMobs(
 
     // Animação consoante o estado
     if (!mob.moving) {
+      mob.mode = 'idle';
       playAnim(mob.anim, 'Idle');
     } else {
       const ts = Math.max(0.6, Math.min(1.6, mob.speed / 2));
@@ -266,8 +337,61 @@ export function updateMobs(
   }
 }
 
-export function startPlayerAttack(player: PlayerEntity) {
-  if (player.attackTimer > 0) return;
-  player.attackTimer = 0.45;
+export function startPlayerAttack(player: PlayerEntity, duration: number) {
+  player.attackTimer = duration;
   playAnim(player.anim, 'Attack', { once: true, fade: 0.08 });
+}
+
+export function hurtMob(
+  mob: Mob, damage: number, direction: { x: number; z: number }, knockback: number,
+  colliders: RectCollider[], limit: number,
+) {
+  if (mob.dead || !mob.maxHp) return false;
+  mob.hp = Math.max(0, mob.hp - damage);
+  if (!mob.hp) {
+    mob.dead = true;
+    mob.mode = 'dead';
+    mob.group.removeFromParent();
+    mob.anim?.mixer.stopAllAction();
+    for (const { material } of mob.hitMaterials) material.dispose();
+    return true;
+  }
+  if (!mob.hitMaterials.length) {
+    const materials = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    mob.group.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const clone = (material: THREE.Material) => {
+        if (!(material instanceof THREE.MeshStandardMaterial)) return material;
+        const existing = materials.get(material);
+        if (existing) return existing;
+        const cloned = material.clone();
+        materials.set(material, cloned);
+        mob.hitMaterials.push({ material: cloned, emissive: cloned.emissive.clone() });
+        return cloned;
+      };
+      object.material = Array.isArray(object.material) ? object.material.map(clone) : clone(object.material);
+    });
+  }
+  mob.hitFlashTimer = 0.18;
+  for (const { material } of mob.hitMaterials) material.emissive.setHex(0x9b2218);
+  moveWithCollision(mob.pos, direction.x * knockback, direction.z * knockback, MOB_RADIUS, colliders, limit);
+  mob.group.position.set(mob.pos.x, 0, mob.pos.z);
+  if (mob.healthBar && mob.healthFill) {
+    mob.healthBar.visible = true;
+    mob.healthFill.scale.x = 0.8 * mob.hp / mob.maxHp;
+    mob.healthFill.position.x = (mob.healthFill.scale.x - 0.8) / 2;
+  }
+  return false;
+}
+
+function updateHitVisuals(mob: Mob, dt: number) {
+  if (mob.hitFlashTimer > 0) {
+    mob.hitFlashTimer = Math.max(0, mob.hitFlashTimer - dt);
+    if (!mob.hitFlashTimer) {
+      for (const { material, emissive } of mob.hitMaterials) material.emissive.copy(emissive);
+    }
+  }
+  if (mob.healthBar?.visible) {
+    mob.healthBar.quaternion.copy(mob.group.quaternion).invert().multiply(camera.quaternion);
+  }
 }

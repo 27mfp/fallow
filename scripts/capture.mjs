@@ -1,5 +1,5 @@
 // Captura frame a frame para validar animações, movimentação e layout.
-// Uso: node scripts/capture.mjs [layout|walk|chase|all] [outDir]
+// Uso: node scripts/capture.mjs [layout|walk|chase|all|inventory] [outDir]
 // Usa o Playwright instalado com o playwright-cli do sistema.
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, existsSync } from 'node:fs';
@@ -26,8 +26,8 @@ function findChromium() {
 
 const url = 'file://' + resolve(process.cwd(), 'dist/index.html') + '#debug&pause=1';
 
-async function openPage(browser, hash = '') {
-  const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
+async function openPage(browser, hash = '', viewport = { width: 960, height: 600 }) {
+  const page = await browser.newPage({ viewport });
   const logs = [];
   page.on('console', m => logs.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', e => logs.push(`PAGEERROR: ${e.message}`));
@@ -83,11 +83,54 @@ async function chase(browser) {
   await page.close();
 }
 
+async function inventory(browser) {
+  const { page, logs } = await openPage(browser, '&x=-0.9&z=6.8&zoom=5', { width: 1280, height: 900 });
+  await page.evaluate(() => {
+    const game = window.__zm;
+    const axe = game.pickups().find(p => p.stacks[0]?.id === 'melee_axe');
+    if (!axe) throw new Error('Machado ausente do mundo');
+    game.setPos(axe.x, axe.z);
+    if (!game.pickupNearest()) throw new Error('Machado indisponível');
+    game.setPos(-0.9, 6.8);
+    game.aim.x = -0.42;
+    game.aim.z = 0.9075;
+  });
+  await page.keyboard.press('5');
+  await page.evaluate(() => window.__zm.step(1 / 60, 2));
+  await page.locator('#interaction').waitFor();
+  await page.screenshot({ path: join(outDir, 'hud_world.png') });
+
+  await page.evaluate(() => {
+    const game = window.__zm;
+    for (const id of ['food_can', 'ammo_box']) {
+      const pickup = game.pickups().find(p => p.stacks[0]?.id === id);
+      if (!pickup) throw new Error(`Item ausente do mundo: ${id}`);
+      game.setPos(pickup.x, pickup.z);
+      if (!game.pickupNearest()) throw new Error(`Recolha indisponível: ${id}`);
+    }
+    game.setPos(-0.9, 6.8);
+    game.step(1 / 60, 2);
+  });
+  await page.keyboard.press('i');
+  await page.locator('#inventory').waitFor();
+  await page.evaluate(() => new Promise(resolve => {
+    requestAnimationFrame(() => {
+      window.__zm.step(1 / 60);
+      requestAnimationFrame(resolve);
+    });
+  }));
+  await page.screenshot({ path: join(outDir, 'inventory_open.png') });
+  console.log(logs.join('\n'));
+  if (logs.some(log => /^(error:|PAGEERROR:)/.test(log))) throw new Error('Erros durante a captura do inventário');
+  await page.close();
+}
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   if (mode === 'layout' || mode === 'all') await layout(browser);
   if (mode === 'walk' || mode === 'all') await walk(browser);
   if (mode === 'chase' || mode === 'all') await chase(browser);
+  if (mode === 'inventory') await inventory(browser);
 } finally {
   await browser.close();
 }

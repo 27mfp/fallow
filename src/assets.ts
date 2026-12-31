@@ -4,7 +4,81 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 
 // O Vite inline os .glb (assetsInlineLimit alto no vite.config) para o build
 // continuar a ser um único HTML.
-const modelUrls = import.meta.glob('../assets/models/*.glb', {
+const modelUrls = import.meta.glob([
+  '../assets/models/alcohol_bottle.glb',
+  '../assets/models/ammo_box.glb',
+  '../assets/models/backpack.glb',
+  '../assets/models/bandage.glb',
+  '../assets/models/barrel.glb',
+  '../assets/models/battery.glb',
+  '../assets/models/bench.glb',
+  '../assets/models/book.glb',
+  '../assets/models/car_pickup.glb',
+  '../assets/models/car_sedan.glb',
+  '../assets/models/car_van.glb',
+  '../assets/models/car_wreck.glb',
+  '../assets/models/chest.glb',
+  '../assets/models/circuit_board.glb',
+  '../assets/models/cloth_rags.glb',
+  '../assets/models/cooked_meal.glb',
+  '../assets/models/crate.glb',
+  '../assets/models/crypto_coin.glb',
+  '../assets/models/dead_tree_a.glb',
+  '../assets/models/dead_tree_b.glb',
+  '../assets/models/drug_pack.glb',
+  '../assets/models/drug_plant.glb',
+  '../assets/models/duct_tape.glb',
+  '../assets/models/dumpster.glb',
+  '../assets/models/farm_barn.glb',
+  '../assets/models/fence_segment.glb',
+  '../assets/models/flashlight.glb',
+  '../assets/models/food_can.glb',
+  '../assets/models/fuel_can.glb',
+  '../assets/models/garden_plot.glb',
+  '../assets/models/gas_station.glb',
+  '../assets/models/generator.glb',
+  '../assets/models/gpu.glb',
+  '../assets/models/gpu_rig.glb',
+  '../assets/models/gunpowder.glb',
+  '../assets/models/hammer.glb',
+  '../assets/models/hideout_shack.glb',
+  '../assets/models/house_a.glb',
+  '../assets/models/house_b.glb',
+  '../assets/models/key.glb',
+  '../assets/models/knife.glb',
+  '../assets/models/lamp_post.glb',
+  '../assets/models/laptop.glb',
+  '../assets/models/loot_bag.glb',
+  '../assets/models/medkit.glb',
+  '../assets/models/melee_axe.glb',
+  '../assets/models/nails_box.glb',
+  '../assets/models/pistol.glb',
+  '../assets/models/radio.glb',
+  '../assets/models/raider.glb',
+  '../assets/models/rifle.glb',
+  '../assets/models/rope.glb',
+  '../assets/models/safe.glb',
+  '../assets/models/scrap_parts.glb',
+  '../assets/models/seeds_pack.glb',
+  '../assets/models/shop_small.glb',
+  '../assets/models/shotgun.glb',
+  '../assets/models/steel_pipe.glb',
+  '../assets/models/street_sign.glb',
+  '../assets/models/survivor.glb',
+  '../assets/models/tire.glb',
+  '../assets/models/trader.glb',
+  '../assets/models/train_station.glb',
+  '../assets/models/train_wagon.glb',
+  '../assets/models/water_bottle.glb',
+  '../assets/models/water_collector.glb',
+  '../assets/models/wire_spool.glb',
+  '../assets/models/wood_planks.glb',
+  '../assets/models/workbench.glb',
+  '../assets/models/wrench.glb',
+  '../assets/models/zombie_a.glb',
+  '../assets/models/zombie_b.glb',
+  '../assets/models/zombie_c.glb',
+], {
   eager: true,
   query: '?url',
   import: 'default',
@@ -43,6 +117,8 @@ export function instantiate(asset: ModelAsset): THREE.Group {
   return skeletonClone(asset.scene) as THREE.Group;
 }
 
-export function modelNames(): string[] {
-  return [...urls.keys()];
+export function getModel(models: Models, name: string): ModelAsset {
+  const model = models.get(name);
+  if (!model) throw new Error(`Modelo não carregado: ${name}`);
+  return model;
 }

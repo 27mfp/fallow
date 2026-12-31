@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { scene } from './scene';
-import { loadModels, instantiate, Models, ModelAsset } from './assets';
+import { loadModels, instantiate, getModel } from './assets';
+import { ITEM_IDS, ITEMS } from './items';
+import { Pickups } from './pickups';
 import { RectCollider } from './collision';
-import { createPlayer, createMob, PlayerEntity, Mob, MobKind } from './entities';
+import { createPlayer, createMob, attachWeapon, PlayerEntity, Mob, MobKind } from './entities';
 
 export const WORLD_HALF = 32;
 export const WORLD_LIMIT = WORLD_HALF - 1;
 const RAIL_Z = 22;
+export const RESPAWN = { x: -26, z: -7.5 };
 
 // Materiais procedurais só para chão/estrada (os edifícios e props vêm do Blender).
 const MAT = {
@@ -50,6 +53,8 @@ export interface Footprint {
 export interface World {
   player: PlayerEntity;
   mobs: Mob[];
+  pickups: Pickups;
+  equip: (model: string | null) => void;
   colliders: RectCollider[];
   footprints: Footprint[];
   layoutIssues: string[];
@@ -71,11 +76,11 @@ const MODELS_USED = [
   'bench', 'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio',
   'safe', 'chest', 'loot_bag', 'street_sign',
   // Personagens
-  'survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader', 'scavenger',
+  'survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
 ];
 
-export async function buildWorld(): Promise<World> {
-  const models = await loadModels(MODELS_USED);
+export async function buildWorld(savedPickups?: unknown): Promise<World> {
+  const models = await loadModels([...MODELS_USED, ...ITEM_IDS.map(id => ITEMS[id].model)]);
   const colliders: RectCollider[] = [];
   const footprints: Footprint[] = [];
 
@@ -228,7 +233,6 @@ export async function buildWorld(): Promise<World> {
   place('radio', -18.5, -12.3, 0.4, { collider: false });
   place('safe', -17.4, -12.3, 0, { collider: 'shrink' });
   place('chest', -16.2, -12.3, 0, { collider: 'shrink' });
-  place('loot_bag', -16.0, -11.0, 0.8, { collider: false });
 
   // Árvores mortas
   const trees: Array<[number, number]> = [
@@ -257,10 +261,18 @@ export async function buildWorld(): Promise<World> {
   spawnMob('trader', 20, -13, faceTo(20, -13, 0, 0), 6);
 
   const layoutIssues = validateLayout(footprints);
+  const pickups = new Pickups(models, colliders, WORLD_LIMIT, (x, z) => {
+    if (Math.abs(z - RAIL_Z) < 1.3) return 0.15;
+    if (Math.abs(x) < 3.5 || Math.abs(z) < 3.5) return 0.131;
+    if (Math.abs(x) < 7 && Math.abs(z) < 7) return 0.11;
+    return 0;
+  }, savedPickups);
 
   return {
     player,
     mobs,
+    pickups,
+    equip: model => attachWeapon(player, model, model ? getModel(models, model) : null),
     colliders,
     footprints,
     layoutIssues,
@@ -277,12 +289,6 @@ export async function buildWorld(): Promise<World> {
       }
     },
   };
-}
-
-function getModel(models: Models, name: string): ModelAsset {
-  const m = models.get(name);
-  if (!m) throw new Error(`Modelo não carregado: ${name}`);
-  return m;
 }
 
 // --- Verificação de layout: sobreposições e limites ---
