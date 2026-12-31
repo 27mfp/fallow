@@ -1,6 +1,7 @@
 import {
   AMMO_PER_BOX, BODY_SLOTS, ITEMS, isItemId, WEAPON_SLOTS, type BodySlot, type ItemId, type WeaponSlot,
 } from './items';
+import type { Gender } from './entities';
 import type { ItemQuantity } from './recipes';
 
 export interface Stack { id: ItemId; quantity: number }
@@ -16,9 +17,11 @@ const WEAPONS = Object.keys(WEAPON_SLOTS) as WeaponSlot[];
 const STORAGE: ContainerId[] = [...BODY, 'safe'];
 const CONTAINERS: ContainerId[] = [...STORAGE, ...WEAPONS];
 export const HOTBAR_SIZE = 6;
-const STARTER_CLOTHING: Clothing = { torso: 'tshirt', legs: 'jeans' };
+/** Roupa atribuída aos saves anteriores ao vestuário. */
+const LEGACY_CLOTHING: Clothing = { torso: 'tshirt', legs: 'jeans' };
 const FULL_VITALS: Vitals = { hp: 100, stamina: 100, hunger: 100, thirst: 100, energy: 100 };
 const SAVE_KEY = 'zona_morta_save_v1';
+const GENDER_KEY = 'zona_morta_gender_v1';
 
 interface InventoryState {
   stacks: Stack[];
@@ -74,7 +77,14 @@ function defaultOrder(id: ItemId): ContainerId[] {
   return ITEMS[id].sidearm ? ['holster', ...STORAGE, 'primary1', 'primary2'] : ['primary1', 'primary2', ...STORAGE];
 }
 
-function weightLimit(clothing: Clothing) { return clothing.backpack ? 35 : 25; }
+/** Soma um efeito numérico das peças vestidas. */
+function clothingBonus(clothing: Clothing, effect: 'damageReduction' | 'carryBonus' | 'speedBonus') {
+  return Object.values(clothing).reduce((total, id) => total + (ITEMS[id][effect] ?? 0), 0);
+}
+
+function weightLimit(clothing: Clothing) {
+  return (clothing.backpack ? 35 : 25) + clothingBonus(clothing, 'carryBonus');
+}
 
 function insert(containers: Containers, { id, quantity }: Stack, order = defaultOrder(id)) {
   const max = ITEMS[id].maxStack;
@@ -108,8 +118,22 @@ function weightOf(containers: Containers, clothing: Clothing) {
     + Object.values(clothing).reduce((weight, id) => weight + ITEMS[id].weight, 0);
 }
 
+/** Novo jogo: roupa interior, faca nas mãos e provisões no contentor seguro. */
+export function createInitialInventory(): Partial<InventoryState> {
+  return {
+    clothing: {},
+    containers: {
+      ...containersFor({}),
+      holster: [{ id: 'knife', quantity: 1 }],
+      safe: [{ id: 'bandage', quantity: 1 }, { id: 'water_bottle', quantity: 1 }],
+    },
+    hotbar: ['knife', 'bandage', 'water_bottle'],
+    equipped: 'knife',
+  };
+}
+
 export class Inventory {
-  private clothing: Clothing = { ...STARTER_CLOTHING };
+  private clothing: Clothing = {};
   private containers = containersFor(this.clothing);
   private hotbar: (ItemId | null)[] = Array(HOTBAR_SIZE).fill(null);
   /** Itens já vistos, para o atalho automático não repor o que o jogador retirou. */
@@ -120,12 +144,8 @@ export class Inventory {
   ammo = 0;
   revision = 0;
 
-  constructor(saved?: Partial<InventoryState>) {
-    if (!saved) {
-      this.addItem('knife');
-      this.equipWeapon('knife');
-      return;
-    }
+  constructor(state?: Partial<InventoryState>) {
+    const saved = state ?? createInitialInventory();
     if (saved.clothing && saved.containers) {
       this.clothing = {};
       for (const slot of BODY) {
@@ -144,6 +164,7 @@ export class Inventory {
     } else {
       const stacks = readStacks(saved.stacks);
       const backpack = stacks.find(stack => stack.id === 'backpack');
+      this.clothing = { ...LEGACY_CLOTHING };
       if (backpack) this.clothing.backpack = backpack.id;
       this.containers = containersFor(this.clothing);
       for (const stack of stacks) {
@@ -175,10 +196,12 @@ export class Inventory {
 
   slot(index: number) { return this.hotbar[index] ?? null; }
   get maxWeight() { return weightLimit(this.clothing); }
-  get armor() { return this.clothing.vest === 'armor_vest' ? ITEMS.armor_vest.damageReduction! : 0; }
+  get armor() { return clothingBonus(this.clothing, 'damageReduction'); }
+  get speedMultiplier() { return 1 + clothingBonus(this.clothing, 'speedBonus'); }
   get slotCount() { return STORAGE.reduce((total, slot) => total + this.containers[slot].length, 0); }
   get occupiedSlots() { return STORAGE.reduce((total, slot) => total + this.containers[slot].filter(Boolean).length, 0); }
   equippedClothing(slot: BodySlot) { return this.clothing[slot]; }
+  wornItems() { return Object.values(this.clothing); }
   cells(slot: ContainerId): readonly (Readonly<Stack> | null)[] { return this.containers[slot]; }
   stackAt(ref: SlotRef): Readonly<Stack> | null { return this.containers[ref.container][ref.index] ?? null; }
   /** Peças vestidas nestes slots, com o respetivo conteúdo. */
@@ -200,15 +223,29 @@ export class Inventory {
     return this.countStored(id) + (Object.values(this.clothing).includes(id) ? 1 : 0);
   }
 
-  addItem(id: ItemId, quantity = 1) {
-    return this.addItems([{ id, quantity }]);
-  }
-
   addItems(items: readonly Stack[]) {
     if (items.some(({ quantity }) => !Number.isSafeInteger(quantity) || quantity <= 0)) return false;
     const containers = copyContainers(this.containers);
     if (items.some(stack => insert(containers, stack))) return false;
     return this.commitWithin(containers);
+  }
+
+  /** Apanha tudo ou nada. Veste as peças cujo slot do corpo está livre e guarda o resto. */
+  collect(items: readonly Stack[]) {
+    const clothing = { ...this.clothing };
+    const containers = copyContainers(this.containers);
+    const rest = items.filter(({ id }) => {
+      const slot = ITEMS[id].equipSlot;
+      if (!slot || clothing[slot]) return true;
+      clothing[slot] = id;
+      containers[slot] = emptyCells(ITEMS[id].containerSlots ?? 0);
+      return false;
+    });
+    if (rest.some(stack => insert(containers, stack))) return false;
+    if (weightOf(containers, clothing) > weightLimit(clothing) + 1e-8) return false;
+    this.clothing = clothing;
+    this.commit(containers);
+    return true;
   }
 
   /** Guarda um item vindo de fora num contentor, de preferência na célula indicada. */
@@ -466,7 +503,7 @@ export class Inventory {
     });
     const ammo = this.ammo;
     const safe = this.containers.safe;
-    this.clothing = { ...STARTER_CLOTHING };
+    this.clothing = {};
     this.containers = containersFor(this.clothing);
     this.containers.safe = safe;
     this.hotbar.fill(null);
@@ -513,5 +550,24 @@ export function resetSave() {
     localStorage.removeItem(SAVE_KEY);
   } catch {
     // O armazenamento pode estar indisponível.
+  }
+}
+
+/** Preferência do jogador, guardada à parte do progresso. */
+export function loadGender(): Gender {
+  if (location.hash.startsWith('#debug')) return 'male';
+  try {
+    return localStorage.getItem(GENDER_KEY) === 'female' ? 'female' : 'male';
+  } catch {
+    return 'male';
+  }
+}
+
+export function saveGender(gender: Gender) {
+  if (location.hash.startsWith('#debug')) return;
+  try {
+    localStorage.setItem(GENDER_KEY, gender);
+  } catch {
+    // A escolha mantém-se até ao fim da sessão.
   }
 }

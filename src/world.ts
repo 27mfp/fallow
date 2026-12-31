@@ -5,7 +5,7 @@ import { ACCESSORY_IDS, ITEM_IDS, ITEMS, type ItemId } from './items';
 import { Pickups } from './pickups';
 import { hasClearPath, type RectCollider } from './collision';
 import { STATION_ACTIONS, Stations, type StationPoint, type StationProp } from './stations';
-import { createPlayer, createMob, attachWeapon, PlayerEntity, Mob, MobKind } from './entities';
+import { createPlayer, createMob, attachWeapon, replacePlayerModel, Gender, PlayerEntity, Mob, MobKind } from './entities';
 
 export const WORLD_HALF = 32;
 export const WORLD_LIMIT = WORLD_HALF - 1;
@@ -83,6 +83,7 @@ export interface World {
   heightAt: (x: number, z: number) => number;
   pickups: Pickups;
   equip: (model: string | null) => void;
+  setPlayerGender: (gender: Gender) => void;
   colliders: RectCollider[];
   footprints: Footprint[];
   layoutIssues: string[];
@@ -105,7 +106,7 @@ const MODELS_USED = [
   'safe', 'chest', 'loot_bag', 'street_sign', 'campfire', 'bed', 'drug_lab',
   'vending_machine', 'fire_hydrant', 'road_barrier', 'cardboard_boxes',
   // Personagens
-  'survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
+  'survivor_male', 'survivor_female', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
 ];
 
 export async function buildWorld(stations: Stations, savedPickups?: unknown, seedStations = true, seededAccessories?: unknown): Promise<World> {
@@ -337,7 +338,7 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
   );
 
   // Personagens: jogador + mobs
-  const player = createPlayer(getModel(models, 'survivor'));
+  const player = createPlayer(getModel(models, 'survivor_male'));
   scene.add(player.group);
 
   const mobs: Mob[] = [];
@@ -391,6 +392,7 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
       return 'grass';
     },
     equip: model => attachWeapon(player, model, model ? getModel(models, model) : null),
+    setPlayerGender: gender => replacePlayerModel(player, getModel(models, `survivor_${gender}`)),
     colliders,
     footprints,
     layoutIssues,

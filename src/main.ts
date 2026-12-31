@@ -2,12 +2,14 @@ import './style.css';
 import { initRenderer, render, updateCamera, setZoom, cam, screenRay, scene } from './scene';
 import { buildWorld, RESPAWN, WORLD_LIMIT } from './world';
 import { moveWithCollision } from './collision';
-import { PLAYER_RADIUS, playAnim, updateAnim, updateMobs } from './entities';
+import {
+  PLAYER_RADIUS, playAnim, syncPlayerAppearance, updateAnim, updateMobs, visibleOutfit, type Gender,
+} from './entities';
 import type { World } from './world';
 import { Combat } from './combat';
 import { Hud } from './hud';
 import { warmIcons } from './icons';
-import { HOTBAR_SIZE, Inventory, loadSave, saveGame, type SlotRef, type Stack } from './inventory';
+import { HOTBAR_SIZE, Inventory, loadGender, loadSave, saveGame, saveGender, type SlotRef, type Stack } from './inventory';
 import { ITEM_IDS, ITEMS, type BodySlot, type ItemId } from './items';
 import type { PanelTab } from './panel';
 import { pickupLabel, type Pickup } from './pickups';
@@ -44,6 +46,8 @@ interface DebugApi {
   setTime: (hour: number) => void;
   setWeather: (weather: Weather) => void;
   openTab: (tab: PanelTab) => boolean;
+  setGender: (gender: Gender) => void;
+  appearance: () => { gender: Gender; nodes: string[]; anim: string; armed: boolean };
 }
 
 declare global {
@@ -71,6 +75,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#stage canvas')!;
 let world: World | null = null;
 let paused = false;
 let equippedModel: string | null = null;
+let gender = loadGender();
 let damageTimer = 0;
 let graceTimer = 0;
 let saveTimer = 0;
@@ -83,7 +88,9 @@ for (const event of ['pointerdown', 'keydown']) {
 const hud = new Hud(inventory, crafting, {
   slot: selectSlot, use: useItem, reload, stow, assign, dropOne, pickup, transfer,
   toggle: toggleInventory, station: useStation, craft, flashlight: toggleFlashlight, mute: toggleMute,
+  gender: setGender,
 });
+hud.setGender(gender);
 
 function persist() {
   if (world) saveGame({
@@ -100,8 +107,20 @@ function refresh() {
     world.equip(model);
     equippedModel = model;
   }
+  if (world) syncPlayerAppearance(world.player, inventory, gender);
   updateHud(0);
   persist();
+}
+
+function setGender(next: Gender) {
+  if (!world || next === gender) return;
+  gender = next;
+  world.setPlayerGender(gender);
+  syncPlayerAppearance(world.player, inventory, gender);
+  hud.setGender(gender);
+  saveGender(gender);
+  audio.playUiClick();
+  if (paused) render();
 }
 
 function interactionTarget(nearest: Pickup | null, station: StationPoint | undefined) {
@@ -159,7 +178,7 @@ function playPickup(id?: ItemId) {
 
 function pickup(entry: Pickup) {
   if (!world?.pickups.nearby(pos).includes(entry) || !world.pickups.reachable(pos, entry)) return false;
-  if (!inventory.addItems(entry.stacks)) return reject('Sem slots livres ou acima do limite de peso.');
+  if (!inventory.collect(entry.stacks)) return reject('Sem slots livres ou acima do limite de peso.');
   inventory.ammo += entry.ammo ?? 0;
   world.pickups.remove(entry);
   playPickup(entry.stacks[0]?.id);
@@ -209,7 +228,7 @@ function takeFromGround(entry: Pickup, index: number, target: ItemTarget) {
   const taken = target.kind === 'cell' ? inventory.addTo(stack, target.ref.container, target.ref.index)
     : target.kind === 'container' ? inventory.addTo(stack, target.container)
       : target.kind === 'body' ? changeClothing(target.slot, { item: stack.id })
-        : inventory.addItems([stack]);
+        : inventory.collect([stack]);
   if (!taken) return false;
   if (target.kind === 'hands') inventory.equipWeapon(stack.id);
   if (target.kind === 'hotbar') inventory.assignSlot(target.index, stack.id);
@@ -430,7 +449,7 @@ function simulate(dt: number) {
 
   const input = hud.isOpen ? { x: 0, z: 0 } : moveInput();
   const sprint = keys.has('shift') && inventory.vitals.stamina >= 8 && inventory.vitals.energy > 0;
-  const speed = sprint ? SPEED * 1.48 : SPEED;
+  const speed = SPEED * inventory.speedMultiplier * (sprint ? 1.48 : 1);
   const ox = pos.x, oz = pos.z;
   moveWithCollision(pos, input.x * speed * dt, input.z * speed * dt, PLAYER_RADIUS, world.colliders, WORLD_LIMIT);
   const movedDist = Math.hypot(pos.x - ox, pos.z - oz);
@@ -495,6 +514,7 @@ let lastFrame = performance.now();
 async function start() {
   world = await buildWorld(stations, saved.pickups, !saved.stations, saved.accessories);
   hud.setModels(world.models);
+  if (gender !== 'male') world.setPlayerGender(gender);
   atmosphere.registerLampPosts(world.lamps);
   if (inventory.migratedOverflow.length) dropStacks(inventory.migratedOverflow);
   if (debug) {
@@ -528,6 +548,11 @@ async function start() {
         updateHud(0);
         return open;
       },
+      setGender,
+      appearance: () => ({
+        gender, nodes: visibleOutfit(world!.player), anim: world!.player.anim?.current ?? '',
+        armed: world!.player.grip.children.length > 0,
+      }),
       setPos: (x: number, z: number) => { pos.x = x; pos.z = z; cam.initialized = false; },
     };
     const params = new URLSearchParams(location.hash.slice('#debug'.length).replace(/^&/, ''));

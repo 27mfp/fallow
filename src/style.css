@@ -268,6 +268,10 @@ kbd {
 }
 #inventory :is(h1, h2) { font-size: 15px; font-weight: 700; }
 .panel-header p { color: var(--muted); }
+.gender-switch { display: flex; align-self: center; padding: 2px; background: var(--slot); border: 1px solid var(--border); border-radius: 4px; }
+#hud .gender-switch button { min-height: 24px; padding: 2px 9px; font-size: 11px; }
+#hud .gender-switch button[aria-pressed="false"] { color: var(--muted); background: transparent; border-color: transparent; }
+#hud .gender-switch button[aria-pressed="false"]:hover { color: var(--text); background: var(--raised); }
 #panel-weight.low { --meter: var(--amber); }
 
 #body-sections { flex: 1; }

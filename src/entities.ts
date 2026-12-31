@@ -3,6 +3,8 @@ import { ModelAsset, instantiate } from './assets';
 import { camera } from './scene';
 import type { DangerModifiers } from './atmosphere';
 import { RectCollider, hasClearPath, moveWithCollision } from './collision';
+import type { Inventory } from './inventory';
+import type { BodySlot, ItemId } from './items';
 
 // --- Animações (clips glTF: Idle, Walk, Attack) ---
 
@@ -106,6 +108,8 @@ export interface Mob {
   hitMaterials: { material: THREE.MeshStandardMaterial; emissive: THREE.Color }[];
 }
 
+export type Gender = 'male' | 'female';
+
 export interface PlayerEntity {
   group: THREE.Group;
   grip: THREE.Group;
@@ -127,8 +131,58 @@ function makeRng(seed: number) {
   };
 }
 
+const BASE_NODES = ['body_head', 'body_torso', 'body_arms', 'body_legs'];
+
+/** Nó dos modelos modulares que corresponde a cada peça vestida. */
+const GARMENT_NODES: Partial<Record<ItemId, string>> = {
+  beanie: 'head_beanie', cap: 'head_cap', boonie_hat: 'head_hat',
+  sunglasses: 'face_sunglasses', balaclava: 'face_mask',
+  tshirt: 'top_tshirt', tactical_jacket: 'top_jacket',
+  chest_rig: 'vest_rig', armor_vest: 'vest_armor',
+  belt: 'waist_belt', tactical_pouch: 'waist_pouch',
+  jeans: 'pants_jeans', police_pants: 'pants_police',
+  sneakers: 'shoes_sneakers', boots: 'shoes_boots',
+  small_bag: 'bag_small', backpack: 'bag_medium', large_backpack: 'bag_large',
+};
+
+/** Todos os nós alternáveis. O casaco comprido ainda não tem item. */
+const OUTFIT_NODES = new Set([
+  ...BASE_NODES, 'underwear', 'hair_default', 'top_coat', 'waist_holster', ...Object.values(GARMENT_NODES),
+]);
+
+function showNodes(group: THREE.Group, visible: ReadonlySet<string>) {
+  group.traverse(node => {
+    if (OUTFIT_NODES.has(node.name)) node.visible = visible.has(node.name);
+  });
+}
+
+/** Mostra no modelo a roupa vestida no inventário. */
+export function syncPlayerAppearance(player: PlayerEntity, inventory: Inventory, gender: Gender) {
+  const worn = (slot: BodySlot) => inventory.equippedClothing(slot);
+  const visible = new Set(BASE_NODES);
+  for (const id of inventory.wornItems()) {
+    const node = GARMENT_NODES[id];
+    if (node) visible.add(node);
+  }
+  // No modelo feminino a peça inclui o top.
+  if (!worn('legs') || (gender === 'female' && !worn('torso'))) visible.add('underwear');
+  if (!worn('head') && worn('face') !== 'balaclava') visible.add('hair_default');
+  // Com a arma na mão, o coldre fica vazio.
+  if (inventory.stackAt({ container: 'holster', index: 0 }) && inventory.handsRef()?.container !== 'holster') {
+    visible.add('waist_holster');
+  }
+  showNodes(player.group, visible);
+}
+
+export function visibleOutfit(player: PlayerEntity) {
+  const nodes: string[] = [];
+  player.group.traverse(node => { if (OUTFIT_NODES.has(node.name) && node.visible) nodes.push(node.name); });
+  return nodes.sort();
+}
+
 export function createPlayer(asset: ModelAsset): PlayerEntity {
   const group = instantiate(asset);
+  showNodes(group, new Set([...BASE_NODES, 'underwear', 'hair_default']));
   const anim = createAnimSet(group, asset.animations);
   playAnim(anim, 'Idle');
   const grip = new THREE.Group();
@@ -142,6 +196,39 @@ export function createPlayer(asset: ModelAsset): PlayerEntity {
     group.add(grip);
   }
   return { group, anim, grip, muzzle: null, attackTimer: 0, moving: false };
+}
+
+/** Troca o corpo sem perder a posição, a animação em curso ou a arma. A roupa é reposta por `syncPlayerAppearance`. */
+export function replacePlayerModel(player: PlayerEntity, asset: ModelAsset) {
+  const { group, grip, anim } = player;
+  const next = createPlayer(asset);
+  next.group.position.copy(group.position);
+  // Copiar os ângulos e não o quaternião: o jogo só altera `rotation.y`.
+  next.group.rotation.copy(group.rotation);
+  for (const child of [...grip.children]) next.grip.add(child);
+
+  const from = anim?.actions.get(anim.current);
+  const to = anim && next.anim?.actions.get(anim.current);
+  if (from && to) {
+    next.anim!.mixer.stopAllAction();
+    to.reset();
+    to.setLoop(from.loop, from.repetitions);
+    to.clampWhenFinished = from.clampWhenFinished;
+    to.setEffectiveTimeScale(from.getEffectiveTimeScale());
+    to.play();
+    to.time = from.time;
+    to.paused = from.paused;
+    next.anim!.current = anim.current;
+    next.anim!.mixer.update(0);
+  }
+
+  group.parent?.add(next.group);
+  group.removeFromParent();
+  anim?.mixer.stopAllAction();
+  group.traverse(node => { if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose(); });
+  player.group = next.group;
+  player.grip = next.grip;
+  player.anim = next.anim;
 }
 
 const GRIP_OFFSETS: Record<string, number> = { knife: 0.066, melee_axe: 0.21, pistol: -0.024 };

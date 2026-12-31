@@ -38,14 +38,17 @@ const RURAL_LOOT: [ItemId, number, number, number][] = [
   ['food_can', 1, 1, 7.3], ['water_bottle', 1, 2.9, 7.5],
   ['ammo_box', 1, -0.5, 7.6], ['bandage', 1, -1.6, 8.5],
   ['backpack', 1, 16.8, -7.3], ['key', 1, 14.2, -6.1],
+  // Roupa básica junto ao início e à porta do abrigo.
+  ['tshirt', 1, 0.6, 5.5], ['jeans', 1, 3.3, 5.4],
+  ['tshirt', 1, -27.4, -4.3], ['jeans', 1, -24.6, -4.3],
 ];
 
 const STATION_LOOT: typeof RURAL_LOOT = [
   ['tactical_pouch', 1, 3.7, 7], ['small_bag', 1, 4.2, 8.6],
   ['wooden_bat', 1, 5.3, 6.7], ['barbed_wire', 1, -1.5, 10.1],
-  ['police_pants', 1, -13.6, -6.5], ['tactical_jacket', 1, 16.6, -8.7],
-  ['chest_rig', 1, 21.1, -12], ['armor_vest', 1, 23.1, 16.3],
-  ['large_backpack', 1, 10.1, 13.4], ['gpu', 2, 22.2, -11],
+  ['police_pants', 1, -22.2, -4.4], ['tactical_jacket', 1, -23, -5.9],
+  ['chest_rig', 1, -21.2, -6.2], ['armor_vest', 1, -22.6, -7.6],
+  ['large_backpack', 1, -20.8, -8], ['gpu', 2, 22.2, -11],
   ['blueprint', 1, 26.4, -5.8], ['circuit_board', 3, 27, -6.1],
   ['wire_spool', 4, 25.3, -6.2], ['alcohol_bottle', 3, -28.9, -17],
   ['duct_tape', 4, -19.1, -17.2], ['wood_planks', 6, -17.3, -21.2],
@@ -55,10 +58,12 @@ const STATION_LOOT: typeof RURAL_LOOT = [
 ];
 
 const ACCESSORY_LOOT: typeof RURAL_LOOT = [
-  ['sneakers', 1, 5.6, 9.6], ['cap', 1, -3.4, 7.2],
-  ['beanie', 1, -10.9, -6.4], ['belt', 1, -22.4, -16.6],
-  ['boots', 1, 22.1, -9.4], ['boonie_hat', 1, -18.6, 5],
-  ['sunglasses', 1, 15.6, -6.1], ['balaclava', 1, 24.1, 16.9],
+  // Terreiro junto ao início.
+  ['sneakers', 1, 2, 4.4], ['belt', 1, 0.5, 4.2],
+  ['cap', 1, 3.4, 4.1], ['beanie', 1, -0.8, 5],
+  ['sunglasses', 1, -0.7, 6.3], ['boonie_hat', 1, -2, 6.1],
+  // Quintal do abrigo.
+  ['boots', 1, -23.2, -4.4], ['balaclava', 1, -19.8, -6.6],
 ];
 
 /** Alcance da proximidade mostrada no inventário, em metros. */

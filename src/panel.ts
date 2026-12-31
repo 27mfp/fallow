@@ -1,6 +1,7 @@
 import type { Models } from './assets';
 import { FISTS } from './combat';
 import type { Crafting } from './crafting';
+import type { Gender } from './entities';
 import { button, el, formatNumber, get, image, kg, replaceContents, setPressed, setText } from './dom';
 import { getItemIcon, icon, type UiIcon } from './icons';
 import { HOTBAR_SIZE, isQuickItem, type ContainerId, type Inventory, type SlotRef } from './inventory';
@@ -25,6 +26,7 @@ export interface PanelActions {
   pickup: (entry: Pickup) => void;
   station: (kind: StationProp) => void;
   craft: (id: string) => void;
+  gender: (gender: Gender) => void;
 }
 
 export interface GroundEntry { entry: Pickup; reachable: boolean }
@@ -71,6 +73,7 @@ const CATEGORY_NAMES = {
 };
 const PANELS: Record<PanelTab, string> = { inventory: 'equipment-panel', crafting: 'recipe-panel', skills: 'skill-panel' };
 const TAB_ICONS: Record<PanelTab, UiIcon> = { inventory: 'hand', crafting: 'craft', skills: 'star' };
+const GENDERS: readonly Gender[] = ['male', 'female'];
 const TABS = Object.keys(PANELS) as PanelTab[];
 
 /** Painel de três zonas: corpo e contentores, chão à volta e equipamento ativo. */
@@ -97,9 +100,14 @@ export class InventoryPanel {
       control.prepend(icon(TAB_ICONS[tab]));
       control.addEventListener('click', () => this.show(tab));
     }
+    for (const gender of GENDERS) get(`gender-${gender}`).addEventListener('click', () => this.actions.gender(gender));
     get('inventory-close').append(icon('close'));
     this.mark(get('ground-zone'), { targets: [{ kind: 'ground' }] });
     this.listen();
+  }
+
+  setGender(gender: Gender) {
+    for (const name of GENDERS) setPressed(get(`gender-${name}`), name === gender);
   }
 
   get isOpen() { return !this.root.hidden; }
@@ -201,7 +209,9 @@ export class InventoryPanel {
     const lines: string[] = [];
     if (item.weapon) lines.push(`Dano ${weaponDamage(item.weapon)} · Alcance ${formatNumber(item.weapon.range)} m`);
     if (item.containerSlots) lines.push(`${item.containerSlots} slots`);
-    if (item.damageReduction) lines.push(`−${item.damageReduction * 100}% de dano recebido`);
+    if (item.damageReduction) lines.push(`−${Math.round(item.damageReduction * 100)}% de dano recebido`);
+    if (item.carryBonus) lines.push(`+${kg(item.carryBonus)} de peso máximo`);
+    if (item.speedBonus) lines.push(`+${Math.round(item.speedBonus * 100)}% de velocidade`);
     const hint = this.primary(source)?.label;
     return {
       title: item.name,

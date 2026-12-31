@@ -1,6 +1,7 @@
 import type { Models } from './assets';
 import { formatClock, type AtmosphereState, type DayPhase, type Weather } from './atmosphere';
 import type { Crafting } from './crafting';
+import type { Gender } from './entities';
 import { button, el, formatNumber, get, image, kg, setPressed, setText } from './dom';
 import { getItemIcon, icon, setIcon, type UiIcon } from './icons';
 import { HOTBAR_SIZE, type Inventory, type Vitals } from './inventory';
@@ -102,6 +103,8 @@ export class Hud {
     return false;
   }
 
+  setGender(gender: Gender) { this.panel.setGender(gender); }
+
   assignHovered(index: number) { return this.panel.assignHovered(index); }
 
   private updateExpanded() {
@@ -164,7 +167,7 @@ export class Hud {
     setText(get('carry-slots'), `${inventory.occupiedSlots}/${inventory.slotCount}`);
     get('weight-badge').classList.toggle('low', weight > inventory.maxWeight * 0.85);
     get('armor-badge').hidden = !inventory.armor;
-    setText(get('armor'), `${inventory.armor * 100}%`);
+    setText(get('armor'), `${Math.round(inventory.armor * 100)}%`);
   }
 
   private updateHotbar() {

@@ -25,6 +25,10 @@ export interface ItemDef {
   equipSlot?: BodySlot;
   containerSlots?: number;
   damageReduction?: number;
+  /** Peso máximo adicional, em kg. */
+  carryBonus?: number;
+  /** Fração somada à velocidade de marcha. */
+  speedBonus?: number;
   weapon?: WeaponDef;
   /** Arma curta que cabe no coldre. */
   sidearm?: true;
@@ -78,9 +82,9 @@ const CATALOG = {
   small_bag: ['Mala pequena', 'clothing', 0.6, 1, 'Mala ligeira com oito slots.', { equipSlot: 'backpack', containerSlots: 8 }],
   backpack: ['Mochila', 'clothing', 1.1, 1, 'Mochila com 16 slots.', { equipSlot: 'backpack', containerSlots: 16 }],
   large_backpack: ['Mala grande', 'clothing', 1.8, 1, 'Mala de carga com 24 slots.', { equipSlot: 'backpack', containerSlots: 24 }],
-  boots: ['Botas de combate', 'clothing', 1.2, 1, 'Botas de couro de cano alto.', { equipSlot: 'feet' }],
-  sneakers: ['Sapatilhas', 'clothing', 0.5, 1, 'Calçado leve para o dia a dia.', { equipSlot: 'feet' }],
-  belt: ['Cinto', 'clothing', 0.25, 1, 'Cinto resistente com fivela metálica.', { equipSlot: 'waist' }],
+  boots: ['Botas de combate', 'clothing', 1.2, 1, 'Botas de couro de cano alto que protegem as pernas.', { equipSlot: 'feet', damageReduction: 0.05 }],
+  sneakers: ['Sapatilhas', 'clothing', 0.5, 1, 'Calçado leve que acelera a marcha.', { equipSlot: 'feet', speedBonus: 0.08 }],
+  belt: ['Cinto', 'clothing', 0.25, 1, 'Cinto resistente que ajuda a suportar a carga.', { equipSlot: 'waist', carryBonus: 3 }],
   beanie: ['Gorro', 'clothing', 0.1, 1, 'Gorro de malha para noites frias.', { equipSlot: 'head' }],
   cap: ['Boné', 'clothing', 0.12, 1, 'Boné de pala curva.', { equipSlot: 'head' }],
   boonie_hat: ['Chapéu de abas', 'clothing', 0.15, 1, 'Chapéu de campo com aba larga.', { equipSlot: 'head' }],
@@ -97,7 +101,7 @@ const CATALOG = {
   barrel: ['Barril', 'material', 2.8, 1, 'Recipiente reaproveitável para montagens do abrigo.'],
   water_collector: ['Recolhedor de água', 'loot', 3.2, 1, 'Recolhedor montado na bancada.'],
   generator: ['Gerador', 'loot', 7.5, 1, 'Gerador montado na bancada.'],
-} satisfies Record<string, [string, ItemCategory, number, number, string, (Pick<ItemDef, 'weapon' | 'sidearm' | 'consume' | 'equipSlot' | 'containerSlots' | 'damageReduction'>)?]>;
+} satisfies Record<string, [string, ItemCategory, number, number, string, (Pick<ItemDef, 'weapon' | 'sidearm' | 'consume' | 'equipSlot' | 'containerSlots' | 'damageReduction' | 'carryBonus' | 'speedBonus'>)?]>;
 
 export type ItemId = keyof typeof CATALOG;
 export const ITEM_IDS = Object.keys(CATALOG) as ItemId[];
