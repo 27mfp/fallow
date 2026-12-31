@@ -72,20 +72,23 @@ export class Combat {
     world.player.group.position.set(pos.x, world.heightAt(pos.x, pos.z), pos.z);
     const angle = Math.atan2(aim.x, aim.z);
     world.player.group.rotation.y = angle;
+    const pistolClip = equipped === 'pistol' && world.player.anim?.actions.has('PistolShoot');
     const attackClip = weapon.kind === 'ranged'
-      ? (equipped === 'shotgun' ? 'AttackShotgun' : 'AttackShoot')
+      ? (equipped === 'shotgun' ? 'AttackShotgun' : pistolClip ? 'PistolShoot' : 'AttackShoot')
       : (equipped === 'knife' ? 'AttackStab' : 'Attack');
-    const alreadyShouldered = attackClip === 'AttackShoot'
+    const shoulderedClip = attackClip === 'AttackShoot' || attackClip === 'PistolShoot';
+    const alreadyShouldered = shoulderedClip
       && world.player.attackTimer > 0
-      && world.player.attackClip === 'AttackShoot';
+      && world.player.attackClip === attackClip;
     const animDuration = alreadyShouldered ? 0.62
       : attackClip === 'AttackShotgun' ? 1.05
         : attackClip === 'AttackShoot' ? 0.85
-          : attackClip === 'AttackStab' ? 0.65 : 0.78;
+          : attackClip === 'PistolShoot' ? 0.62
+            : attackClip === 'AttackStab' ? 0.65 : 0.78;
     // Em movimento, aplica o ataque só na camada superior para o personagem não patinar.
     startPlayerAttack(world.player, animDuration, attackClip, {
       upperOnly: world.player.moving,
-      startTime: alreadyShouldered ? 7 / 24 : undefined,
+      startTime: alreadyShouldered ? (attackClip === 'PistolShoot' ? 5 / 24 : 7 / 24) : undefined,
     });
 
     if (weapon.kind === 'melee') {

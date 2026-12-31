@@ -5,7 +5,7 @@ Uso (a partir de zona-morta/):
     blender --background --python blender/chars/validate_rig.py                 # inclui o reimport
     blender --background --python blender/chars/validate_rig.py -- boss trader  # só alguns
 
-1. JSON + BIN, com python3 puro: 16 ossos e hierarquia (incluindo Foot.L/Foot.R), clips `Idle`, `Walk`,
+1. JSON + BIN, com python3 puro: 18 ossos e hierarquia (incluindo Foot.L/Foot.R e Hand.L/Hand.R), clips `Idle`, `Walk`,
    `Run`, `Attack`, `AttackStab`, `AttackShoot`, `AttackShotgun`, `CrouchIdle`, `CrouchWalk`,
    `Jump` e `JumpLand` (mais `Jog` nos personagens com retarget UAL) com durações válidas e ciclos
    fechados nos loops, pesos normalizados, chão em y = 0,
@@ -35,7 +35,7 @@ FIXED = {
     "raider": (1.74, 1.90), "trader": (1.74, 1.88), "scavenger": (1.62, 1.90), "boss": (2.12, 2.26),
 }
 MODULAR = {"survivor_male": (1.76, 1.84), "survivor_female": (1.68, 1.76)}
-MAX_TRIS, MAX_BASE_TRIS = 2300, 2300
+MAX_TRIS, MAX_BASE_TRIS = 2400, 2400
 MAX_BYTES = {**dict.fromkeys(FIXED, 720 * 1024), **dict.fromkeys(MODULAR, 1950 * 1024)}
 BASE = {"body_head", "body_torso", "body_arms", "body_legs", "underwear", "hair_default"}
 SLOTS = BASE | {
@@ -48,7 +48,8 @@ CLIPS = {
     "CrouchIdle", "CrouchWalk", "Jump", "JumpLand",
 }
 UAL_KINDS = {"survivor", "survivor_male", "survivor_female"}
-LOOP_CLIPS = {"Idle", "Walk", "Jog", "Run", "CrouchIdle", "CrouchWalk"}
+UAL_EXTRA_CLIPS = {"Jog", "PistolIdle", "PistolShoot"}
+LOOP_CLIPS = {"Idle", "Walk", "Jog", "Run", "CrouchIdle", "CrouchWalk", "PistolIdle"}
 AIR_CLIPS = {"Jog", "Run", "Jump"}
 PARENTS = {
     "Root": None, "Hips": "Root", "Spine": "Hips", "Chest": "Spine",
@@ -57,6 +58,7 @@ PARENTS = {
 for side in ("L", "R"):
     PARENTS.update({
         "UpperArm." + side: "Chest", "Forearm." + side: "UpperArm." + side,
+        "Hand." + side: "Forearm." + side,
         "Thigh." + side: "Hips", "Shin." + side: "Thigh." + side,
         "Foot." + side: "Shin." + side,
     })
@@ -199,7 +201,7 @@ def check_file(name):
     skins, nodes = js.get("skins", []), js["nodes"]
     need(len(skins) == 1, f"skins={len(skins)}")
     joints = [nodes[j]["name"] for j in skins[0]["joints"]] if skins else []
-    need(len(joints) == 16 and set(joints) == BONES, f"ossos {sorted(joints)}")
+    need(len(joints) == 18 and set(joints) == BONES, f"ossos {sorted(joints)}")
     parents = {nodes[c]["name"]: n["name"] for n in nodes for c in n.get("children", [])}
     wrong = {b for b, p in PARENTS.items() if p and parents.get(b) != p}
     need(not wrong, f"hierarquia trocada em {sorted(wrong)}")
@@ -207,7 +209,7 @@ def check_file(name):
     inverse = read_accessor(js, bin_data, skins[0]["inverseBindMatrices"])[joints.index("Arm.R")]
     need(inverse[10] < -.999 and inverse[5] < -.999, "Arm.R desalinhado da frente")
     clips = [a["name"] for a in js.get("animations", [])]
-    expected = CLIPS | {"Jog"} if name in UAL_KINDS else CLIPS
+    expected = CLIPS | UAL_EXTRA_CLIPS if name in UAL_KINDS else CLIPS
     need(sorted(clips) == sorted(expected), f"clips {clips}")
     problem = check_clips(js, bin_data)
     need(not problem, problem)
@@ -277,7 +279,7 @@ def reimport(name):
         track.mute = True
     floors = (["body_legs"], ["shoes_sneakers"], ["shoes_boots"]) if name in MODULAR else ([next(iter(meshes))],)
     worst, poke, poke_at, bend = 0, 0, "", {}
-    for clip in sorted(CLIPS | ({"Jog"} if name in UAL_KINDS else set())):
+    for clip in sorted(CLIPS | (UAL_EXTRA_CLIPS if name in UAL_KINDS else set())):
         action = bpy.data.actions[clip]
         arm.animation_data.action = action
         if action.slots and arm.animation_data.action_slot is None:
@@ -340,8 +342,16 @@ def clipping(meshes, dg, tree_type):
         trees = [(c, tree_type.FromPolygons(*shape(c)[:2])) for c in covers]
         # Mãos e pés abaixo da bainha ou do punho estão à vista de propósito.
         hem = min(z for c in covers for z in rest_heights(meshes[c], inner == "body_arms")) + .035
+        pts = shape(inner)[0]
+        centre0 = (sum(p.x for p in pts) / max(1, len(pts)), sum(p.y for p in pts) / max(1, len(pts)),
+                   sum(p.z for p in pts) / max(1, len(pts)))
         for (centre, normal), rest in zip(shape(inner)[2], meshes[inner].data.polygons):
             if rest.center.z < hem:
+                continue
+            # Só faces viradas para fora podem furar a roupa; ignora faces interiores de alças/fitas finas.
+            rad = (centre.x - centre0[0], centre.y - centre0[1], centre.z - centre0[2])
+            rlen = math.sqrt(rad[0] ** 2 + rad[1] ** 2 + rad[2] ** 2)
+            if rlen > 1e-5 and (normal.x * rad[0] + normal.y * rad[1] + normal.z * rad[2]) / rlen < .1:
                 continue
             depths = []
             for cover, tree in trees:

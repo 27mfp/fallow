@@ -37,6 +37,8 @@ CLIP_MAP = {
     "JumpLand": ("Jump_Land", 0, 18, False, False, 0.20),
     "Attack": ("Sword_Attack", 0, 28, False, False, 0.0),
     "AttackStab": ("Punch_Cross", 2, 22, False, False, 0.0),
+    "PistolIdle": ("Pistol_Idle_Loop", 0, 40, True, False, 0.0),
+    "PistolShoot": ("Pistol_Shoot", 0, 15, False, False, 0.0),
 }
 
 # Personagens que usam o pipeline híbrido (clips CC0 retargetados + disparos táticos procedurais).
@@ -168,6 +170,17 @@ def _arm_rest_align(body, side, ual):
     return q_up, q_fo
 
 
+def _hand_rest_align(body, side, ual):
+    """Rotação fixa que alinha o osso da mão do Zona Morta (pulso->palma) com `DEF-hand` da UAL em T-pose."""
+    s = 1 if side == "L" else -1
+    wr = Vector((body.wr.x * s, body.wr.y, body.wr.z))
+    palm = Vector((body.palm.x * s, body.palm.y, body.palm.z))
+    h_zm = (palm - wr).normalized()
+    h_src = (ual["rest_tail"]["DEF-hand." + side] - ual["rest_head"]["DEF-hand." + side]).normalized()
+    fwd = Vector((0, -1, 0))
+    return (_basis_from_axes(h_src, fwd) @ _basis_from_axes(h_zm, fwd).transposed()).to_quaternion()
+
+
 def _hand_r_align(ual):
     """Alinha o referencial de `Arm.R` (cano -Y, topo +Z) com `DEF-hand.R` em T-pose."""
     r_rest = ual["rest_rot"]["DEF-hand.R"]
@@ -270,7 +283,9 @@ def retarget_clip(body, soles, clip_name):
 
     q_up_L, q_fo_L = _arm_rest_align(body, "L", ual)
     q_up_R, q_fo_R = _arm_rest_align(body, "R", ual)
-    q_hand_R = _hand_r_align(ual)
+    q_hand_L = _hand_rest_align(body, "L", ual)
+    q_hand_R = _hand_rest_align(body, "R", ual)
+    q_hand_R_weapon = _hand_r_align(ual)
 
     # Centro horizontal médio da anca no clip para manter o personagem centrado em (x=0, y=0).
     hip_slice = [src_frames[min(len(src_frames) - 1, f_start + i)]["hips"] for i in range(n_out + 1)]
@@ -349,10 +364,12 @@ def retarget_clip(body, soles, clip_name):
         set_bone("Forearm.L", q_fl)
         set_bone("UpperArm.R", q_ur)
         set_bone("Forearm.R", q_fr)
+        set_bone("Hand.L", d["DEF-hand.L"] @ q_hand_L)
+        set_bone("Hand.R", d["DEF-hand.R"] @ q_hand_R)
 
         # Arm.R acompanha a mão direita real na palma.
-        palm = P["Forearm.R"] + D["Forearm.R"] @ (palm_r - rest["Forearm.R"][0])
-        D["Arm.R"] = d["DEF-hand.R"] @ q_hand_R
+        palm = P["Hand.R"] + D["Hand.R"] @ (palm_r - rest["Hand.R"][0])
+        D["Arm.R"] = d["DEF-hand.R"] @ q_hand_R_weapon
         P["Arm.R"] = palm + D["Arm.R"] @ (rest["Arm.R"][0] - rest["Arm.R"][1])
 
         min_sole = min(

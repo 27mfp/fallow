@@ -4,7 +4,7 @@ import { initRenderer, render, updateCamera, setZoom, cam, camera, screenRay, sc
 import { buildWorld, RESPAWN, WORLD_LIMIT } from './world';
 import { moveWithCollision } from './collision';
 import {
-  PLAYER_RADIUS, animPhase, playAnim, stopUpperAnim, syncPlayerAppearance, updateAnim, updateMobs, updatePlayerPose, visibleOutfit,
+  PLAYER_RADIUS, animPhase, playAnim, playUpperLoop, stopUpperAnim, syncPlayerAppearance, updateAnim, updateMobs, updatePlayerPose, visibleOutfit,
   type AnimSet, type Gender,
 } from './entities';
 import type { World } from './world';
@@ -778,6 +778,10 @@ function simulate(dt: number) {
   }
   const attackingFull = player.attackTimer > 0 && !player.attackUpperOnly;
   const attackingUpper = player.attackTimer > 0 && player.attackUpperOnly;
+  // Com pistola equipada (personagens UAL), a postura de mira substitui o Idle e o tronco em marcha.
+  const pistol = !crouched && inventory.equipped === 'pistol' && Boolean(player.anim?.actions.has('PistolIdle'));
+  if (!pistol && player.anim?.upper === 'PistolIdle') stopUpperAnim(player.anim, 0.12);
+  const lowerOnly = attackingUpper || pistol;
 
   if (attackingFull) {
     // Ataque parado: o clip de corpo inteiro controla tronco e pernas.
@@ -798,18 +802,23 @@ function simulate(dt: number) {
     }
   } else if (player.moving && sprint) {
     animTimeScale = Math.max(0.6, Math.min(2.4, actualSpeed / RUN_NATURAL));
-    playAnim(player.anim, 'Run', { timeScale: animTimeScale, lowerOnly: attackingUpper });
+    playAnim(player.anim, 'Run', { timeScale: animTimeScale, lowerOnly });
     if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Run', previousPhase);
   } else if (player.moving && jog) {
     animTimeScale = Math.max(0.6, Math.min(2.2, actualSpeed / JOG_NATURAL));
-    playAnim(player.anim, 'Jog', { timeScale: animTimeScale, lowerOnly: attackingUpper });
+    playAnim(player.anim, 'Jog', { timeScale: animTimeScale, lowerOnly });
     if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Jog', previousPhase);
   } else if (player.moving) {
     animTimeScale = Math.max(0.4, Math.min(2.6, actualSpeed / WALK_NATURAL));
-    playAnim(player.anim, 'Walk', { timeScale: animTimeScale, lowerOnly: attackingUpper });
+    playAnim(player.anim, 'Walk', { timeScale: animTimeScale, lowerOnly });
     if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Walk', previousPhase);
+  } else if (pistol) {
+    playAnim(player.anim, 'PistolIdle', { lowerOnly: attackingUpper });
   } else {
     playAnim(player.anim, 'Idle', { lowerOnly: attackingUpper });
+  }
+  if (pistol && player.moving && !attackingUpper && grounded && landTimer <= 0) {
+    playUpperLoop(player.anim, 'PistolIdle', { timeScale: 1 });
   }
   currentTimeScale = animTimeScale;
   updateAnim(player.anim, dt);

@@ -325,7 +325,7 @@ async function interactionCheck(browser) {
   // Cada tipo de arma escolhe o clip de ataque adequado.
   for (const [id, clip] of [
     ['knife', 'AttackStab'], ['wooden_bat', 'Attack'], ['melee_axe', 'Attack'],
-    ['pistol', 'AttackShoot'], ['shotgun', 'AttackShotgun'], ['rifle', 'AttackShoot'],
+    ['pistol', 'PistolShoot'], ['shotgun', 'AttackShotgun'], ['rifle', 'AttackShoot'],
   ]) {
     await page.evaluate(weapon => {
       window.__zm.setAmmo(30);
@@ -333,8 +333,13 @@ async function interactionCheck(browser) {
       window.__zm.aim.x = Math.SQRT1_2;
       window.__zm.aim.z = Math.SQRT1_2;
       window.__zm.step(0, 1);
-      window.__zm.attack();
     }, id);
+    await step(page, 1);
+    if (id === 'pistol') {
+      const armed = await page.evaluate(() => window.__zm.motion());
+      assert(armed.anim === 'PistolIdle', 'pistol: em repouso usa PistolIdle');
+    }
+    await page.evaluate(() => window.__zm.attack());
     await step(page, 1);
     const state = await page.evaluate(() => window.__zm.motion());
     assert(state.anim === clip, `${id}: ataque usa ${clip}`);

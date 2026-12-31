@@ -425,7 +425,7 @@ def build_trader(b):
     A.add_shoes(b, body, "charcoal_dark", "black", shaft=.16, d=.016, flat=True)
     # Mala de couro: a pega passa dentro da mão esquerda.
     M = Matrix.Translation((body.palm.x + .012, body.palm.y, body.palm.z))
-    w = "Forearm.L"
+    w = "Hand.L"
     b.add(cyl(.011, .011, .110, 6), "leather_dark", rot=(90, 0, 0), parent=M, w=w)
     for y in (-.055, .055):
         b.seg(M @ Vector((0, y, .004)), M @ Vector((0, y * 1.05, -.052)), .014, .012, "brass", bone=w)

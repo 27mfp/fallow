@@ -21,11 +21,14 @@ FPS = 24
 LENGTH = {
     "Idle": 48, "Walk": 20, "Jog": 22, "Run": 16, "Attack": 18, "AttackStab": 16,
     "AttackShoot": 24, "AttackShotgun": 28, "CrouchIdle": 48, "CrouchWalk": 20,
-    "Jump": 18, "JumpLand": 14,
+    "Jump": 18, "JumpLand": 14, "PistolIdle": 40, "PistolShoot": 15,
 }
+# Clips que só existem nos personagens com retarget UAL (jogáveis).
+UAL_ONLY_CLIPS = {"Jog", "PistolIdle", "PistolShoot"}
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
-ORDER = ("Root", "Hips", "Spine", "Chest", "Head", "UpperArm.L", "Forearm.L", "UpperArm.R", "Forearm.R",
-         "Arm.R", "Thigh.L", "Shin.L", "Foot.L", "Thigh.R", "Shin.R", "Foot.R")
+ORDER = ("Root", "Hips", "Spine", "Chest", "Head", "UpperArm.L", "Forearm.L", "Hand.L",
+         "UpperArm.R", "Forearm.R", "Hand.R", "Arm.R",
+         "Thigh.L", "Shin.L", "Foot.L", "Thigh.R", "Shin.R", "Foot.R")
 SIGN = {"L": 1, "R": -1}
 
 # Parâmetros neutros. hx/hy/hz: anca. *x inclina para a frente, *y para +X, *z roda.
@@ -213,6 +216,7 @@ class Solver:
             else:
                 child(up, q_up_fk, True)
                 child(fo, q_fo_fk, True)
+            child("Hand." + k, Quaternion())
         palm = P["Forearm.R"] + D["Forearm.R"] @ (self.palm["R"] - rest["Forearm.R"][0])
         D["Arm.R"] = weapon
         P["Arm.R"] = palm + weapon @ (rest["Arm.R"][0] - rest["Arm.R"][1])
@@ -804,8 +808,8 @@ def animate(arm, body, kind, soles):
     use_ual = kind in UAL.UAL_KINDS
     idle0_dp = None
     for clip, length in LENGTH.items():
-        if clip == "Jog" and not use_ual:
-            continue  # Trote só existe nos personagens com retarget UAL (jogáveis).
+        if clip in UAL_ONLY_CLIPS and not use_ual:
+            continue  # Trote e pistola só existem nos personagens com retarget UAL (jogáveis).
         action = bpy.data.actions.new(clip)
         ad.action = action
         if use_ual and clip in UAL.CLIP_MAP:

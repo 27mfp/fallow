@@ -602,7 +602,8 @@ class Body:
         if arm_fix:
             A = [arm_fix(i, row) for i, row in enumerate(A)]
         upper, fore = {"UpperArm.L": 1.0}, {"Forearm.L": 1.0}
-        ws = [chest, blend(chest, upper, .35), blend(chest, upper, .82), upper, upper,
+        # A raiz do braço (dentro do peito) segue mais o peito para o ombro não furar a roupa quando roda à frente.
+        ws = [chest, blend(chest, upper, .18), blend(chest, upper, .50), blend(chest, upper, .86), upper,
               blend(upper, fore, .12), blend(upper, fore, .5), blend(upper, fore, .88), fore, fore]
         self.arm_rows = A
         self.arms = self._pair(tube_path([a[:3] for a in A], [a[3:] for a in A], ws, n=8))
@@ -669,6 +670,7 @@ class Body:
             j["Foot." + k] = m((x, 0, z["ankle"])), m((x, -.16, .035)), "Shin." + k
             j["UpperArm." + k] = m(self.sh), m(self.el), "Chest"
             j["Forearm." + k] = m(self.el), m(self.wr), "UpperArm." + k
+            j["Hand." + k] = m(self.wr), m(self.palm), "Forearm." + k
         # entities.ts prende a arma a 57 cm da origem, no eixo local Y. Com o osso
         # vertical em repouso, o cano aponta exatamente para -Y (+Z no glTF).
         palm = Vector((-self.palm.x, self.palm.y, self.palm.z))
@@ -803,13 +805,14 @@ def add_hands(b, body, mat=None, d=0.0, sides="LR", curl=1.0):
                     (.113, .014 * curl, .014, .041), (.123, .046 * curl, .012, .038), (.101, .063 * curl, .009, .033))
         if curl < .5:
             stations = stations[:3] + ((.120, .012, .013, .040), (.158, .026, .010, .036), (.186, .044, .007, .030))
+        fore_w, hand_w = {"Forearm." + k: 1.0}, {"Hand." + k: 1.0}
         g = tube_path([p(a, i) for a, i, _, _ in stations],
                       [((rx + d) * q, (ry + d) * q) for *_, rx, ry in stations],
-                      [{"Forearm." + k: 1.0}] * 6, n=6, phase=.5)
+                      [blend(fore_w, hand_w, .35), blend(fore_w, hand_w, .8), hand_w, hand_w, hand_w, hand_w], n=6, phase=.5)
         b.grid(g, mat, cap1=True)
         g = tube_path([p(.022, .004, .026), p(.060, .022, .052), p(.092, .046, .046)],
                       [((r + d) * q, (r + d) * q) for r in (.016, .0135, .009)],
-                      [{"Forearm." + k: 1.0}] * 3, n=4, phase=.5)
+                      [hand_w] * 3, n=4, phase=.5)
         b.grid(g, mat, cap1=True)
 
 

@@ -119,19 +119,23 @@ que se apoiam na superfície do tronco. Evita caixas em coordenadas fixas.
 
 **Lados.** `.R` é o lado direito anatómico, em `-X` no Blender, e `.L` o esquerdo.
 
-**Rig de 16 ossos.** `Root`, `Hips`, `Spine`, `Chest`, `Head`, `UpperArm.L/R`, `Forearm.L/R`,
-`Arm.R`, `Thigh.L/R`, `Shin.L/R` e `Foot.L/R`. `Arm.R` é um osso auxiliar vertical com 57 cm. A ponta fica
+**Rig de 18 ossos.** `Root`, `Hips`, `Spine`, `Chest`, `Head`, `UpperArm.L/R`, `Forearm.L/R`,
+`Hand.L/R`, `Arm.R`, `Thigh.L/R`, `Shin.L/R` e `Foot.L/R`. `Arm.R` é um osso auxiliar vertical com 57 cm. A ponta fica
 na palma direita e, em repouso, a arma aponta para `+Z` no glTF. `entities.ts` depende destes
 valores. Os clips animam `Arm.R` à parte do antebraço para manter o cano orientado. O rifle, o
 cajado e o cutelo pertencem-lhe, e as mãos do `raider` e do `scavenger` chegam ao adereço por IK.
-Os tornozelos `Foot.L/R` levam os pés e o calçado, incluindo a transição canela-pé.
+`Hand.L/R` leva a palma, dedos e polegar, e o `Foot.L/R` os pés e o calçado.
 
 **Clips.** A 24 fps: `Idle`, `Walk`, `Jog`, `Run`, `Attack`, `AttackStab`, `AttackShoot`,
-`AttackShotgun`, `CrouchIdle`, `CrouchWalk`, `Jump` e `JumpLand`. Nos três personagens com
-retarget UAL (`survivor`, `survivor_male`, `survivor_female`) as durações vêm de `CLIP_MAP` em
-`retarget_ual.py` (p. ex. `Walk` 32 f de `Walk_Loop`, `Jog` 22 f de `Jog_Fwd_Loop`, `Run` 16 f de
-`Sprint_Loop`, `CrouchWalk` 48 f); o `Jog` só existe nesses personagens. Nos restantes os clips
-são procedurais e as durações estão em `LENGTH` de `motion.py`.
+`AttackShotgun`, `CrouchIdle`, `CrouchWalk`, `Jump`, `JumpLand` e, nos personagens com retarget
+UAL, `PistolIdle` e `PistolShoot` (postura de pistola em repouso/movimento e disparo).
+Nos três personagens com retarget UAL (`survivor`, `survivor_male`, `survivor_female`) as
+durações vêm de `CLIP_MAP` em `retarget_ual.py` (p. ex. `Walk` 32 f de `Walk_Loop`, `Jog` 22 f
+de `Jog_Fwd_Loop`, `Run` 16 f de `Sprint_Loop`, `CrouchWalk` 48 f, `PistolIdle` 40 f de
+`Pistol_Idle_Loop`, `PistolShoot` 15 f de `Pistol_Shoot`); `Jog`, `PistolIdle` e `PistolShoot`
+só existem nesses personagens. Nos restantes os clips são procedurais e as durações estão em
+`LENGTH` de `motion.py`. Com pistola equipada, o jogador usa `PistolIdle` em repouso e como
+camada superior em movimento, e `PistolShoot` no disparo (em movimento, só tronco e braços).
 O motor escolhe o clip de ataque pelo tipo de arma (`Attack` para bastões/machado, `AttackStab`
 para faca, `AttackShoot` para pistola/rifle e `AttackShotgun` para caçadeira) e usa a fase do
 `Walk`/`Jog`/`Run`/`CrouchWalk` para disparar os passos no contacto do pé. Em movimento, o ataque
@@ -144,8 +148,8 @@ grava vídeos e folhas de contacto em `gallery/renders/lote26_animacoes/` para r
 separador **Laboratório de Animação** da galeria permite testar cada personagem com qualquer
 arma/item na mão, clip a clip e fotograma a fotograma.
 
-**Orçamento.** Menos de 2 300 triângulos por personagem fixo. `rig.py` retira os anéis
-redundantes e as faces que nenhuma câmara vê. Nos modulares, o corpo base fica abaixo de 2 300.
+**Orçamento.** Menos de 2 400 triângulos por personagem fixo. `rig.py` retira os anéis
+redundantes e as faces que nenhuma câmara vê. Nos modulares, o corpo base fica abaixo de 2 400.
 
 ```sh
 blender --background --python blender/chars/rig.py -- survivor

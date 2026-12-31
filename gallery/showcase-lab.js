@@ -54,8 +54,9 @@ const ITEMS = [
 ];
 
 const ATTACK_BY_ITEM = {
-  knife: 'AttackStab', pistol: 'AttackShoot', rifle: 'AttackShoot', shotgun: 'AttackShotgun',
+  knife: 'AttackStab', rifle: 'AttackShoot', shotgun: 'AttackShotgun',
   melee_axe: 'Attack', wooden_bat: 'Attack', barbed_bat: 'Attack',
+  pistol: 'PistolShoot',
 };
 
 const OUTFIT_PRESETS = {

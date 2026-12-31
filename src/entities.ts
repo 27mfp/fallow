@@ -12,12 +12,13 @@ import { applyHandPose, createHandPoseRig, type HandPoseRig } from './handPose';
 
 const UPPER_BONES = new Set([
   'Spine', 'Chest', 'Head',
-  'UpperArmL', 'UpperArm.L', 'ForearmL', 'Forearm.L',
-  'UpperArmR', 'UpperArm.R', 'ForearmR', 'Forearm.R',
+  'UpperArmL', 'UpperArm.L', 'ForearmL', 'Forearm.L', 'HandL', 'Hand.L',
+  'UpperArmR', 'UpperArm.R', 'ForearmR', 'Forearm.R', 'HandR', 'Hand.R',
   'ArmR', 'Arm.R',
 ]);
-const ATTACK_CLIPS = new Set(['Attack', 'AttackStab', 'AttackShoot', 'AttackShotgun']);
-const BASE_LAYER_CLIPS = new Set(['Idle', 'Walk', 'Run', 'CrouchIdle', 'CrouchWalk']);
+const ATTACK_CLIPS = new Set(['Attack', 'AttackStab', 'AttackShoot', 'AttackShotgun', 'PistolShoot']);
+const UPPER_LOOP_CLIPS = new Set(['PistolIdle']);
+const BASE_LAYER_CLIPS = new Set(['Idle', 'Walk', 'Jog', 'Run', 'CrouchIdle', 'CrouchWalk', 'PistolIdle']);
 
 function trackBoneName(trackName: string): string {
   const dot = trackName.lastIndexOf('.');
@@ -50,7 +51,7 @@ export function createAnimSet(root: THREE.Object3D, clips: THREE.AnimationClip[]
     if (BASE_LAYER_CLIPS.has(clip.name)) {
       lowerActions.set(clip.name, mixer.clipAction(filterClip(clip, 'lower', false)));
     }
-    if (ATTACK_CLIPS.has(clip.name)) {
+    if (ATTACK_CLIPS.has(clip.name) || UPPER_LOOP_CLIPS.has(clip.name)) {
       upperActions.set(clip.name, mixer.clipAction(filterClip(clip, 'upper', true)));
     }
   }
@@ -115,6 +116,31 @@ export function playUpperAnim(
   action.setLoop(THREE.LoopOnce, 1);
   action.clampWhenFinished = true;
   if (opts.startTime !== undefined) action.time = opts.startTime;
+  action.fadeIn(fade).play();
+  set.upper = name;
+}
+
+/** Reproduz um clip em loop apenas na camada superior (ex.: postura de pistola em movimento). */
+export function playUpperLoop(
+  set: AnimSet | null,
+  name: string,
+  opts: { fade?: number; timeScale?: number } = {},
+) {
+  if (!set) return;
+  const action = set.upperActions.get(name);
+  if (!action) return;
+  if (set.upper === name && action.isRunning()) {
+    action.setEffectiveTimeScale(opts.timeScale ?? 1);
+    return;
+  }
+  const fade = opts.fade ?? 0.12;
+  for (const a of set.upperActions.values()) {
+    if (a !== action && a.isRunning()) a.fadeOut(fade);
+  }
+  action.reset();
+  action.setEffectiveTimeScale(opts.timeScale ?? 1);
+  action.setLoop(THREE.LoopRepeat, Infinity);
+  action.clampWhenFinished = false;
   action.fadeIn(fade).play();
   set.upper = name;
 }

@@ -98,10 +98,19 @@ await record('walk', 26, async () => {
   await step(2);
 });
 
+await record('jog', 24, async () => {
+  await reset();
+  await page.keyboard.down('Shift');
+  await step(2);
+  await page.keyboard.up('Shift');
+  await page.evaluate(() => window.__zm.setInput(['d']));
+  await step(2);
+});
+
 await record('run', 24, async () => {
   await reset();
   await page.evaluate(() => window.__zm.setInput(['d', 'shift']));
-  await step(2);
+  await step(18);
 });
 
 await record('crouch-idle', 30, async () => {
@@ -153,7 +162,7 @@ for (const [name, weapon, frames] of [
 
 // Folhas de contacto (4x2 ou 3x3) para rever os vídeos sem player.
 for (const [name, fps, tile] of [
-  ['walk', 8, '4x2'], ['run', 8, '4x2'], ['crouch-idle', 4, '4x2'], ['crouch-walk', 6, '3x3'],
+  ['walk', 8, '4x2'], ['jog', 8, '4x2'], ['run', 8, '4x2'], ['crouch-idle', 4, '4x2'], ['crouch-walk', 6, '3x3'],
   ['jump', 8, '4x2'], ['attack-knife', 8, '4x2'], ['attack-swing', 8, '4x2'], ['attack-axe', 8, '4x2'],
   ['attack-pistol', 8, '4x2'], ['attack-rifle', 8, '4x2'], ['attack-shotgun', 8, '4x2'],
 ]) {
