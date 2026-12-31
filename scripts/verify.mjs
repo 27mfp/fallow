@@ -166,12 +166,29 @@ async function motionCheck(browser) {
   assert(Math.abs(walk.timeScale - walkTs) < 0.02, 'timeScale da marcha acompanha a velocidade real');
   assert(Math.abs((walk.steps - idle.steps) - walkDist / 0.769) <= 1, 'passos disparam no contacto do pé');
 
-  // Crouch: alterna X, baixa a velocidade e usa CrouchIdle/CrouchWalk.
+  // Corrida: usa o clip Run com passada própria e passos sincronizados.
   await reset();
-  await page.keyboard.press('x');
+  const runStart = await position(page);
+  const run0 = await state();
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('w');
+  await step(page, 90);
+  const run = await state();
+  const runEnd = await position(page);
+  await page.keyboard.up('w');
+  await page.keyboard.up('Shift');
+  const runDist = distance(runStart, runEnd);
+  const runTs = run.speed / (2.0 / (16 / 24));
+  assert(run.anim === 'Run' && run.speed > 3.9 && run.speed < 4.2, 'corrida usa Run a ~4,05 m/s');
+  assert(Math.abs(run.timeScale - runTs) < 0.02, 'timeScale da corrida acompanha a velocidade real');
+  assert(Math.abs((run.steps - run0.steps) - runDist / 1.0) <= 1, 'passos da corrida sincronizados');
+
+  // Crouch: alterna Control, baixa a velocidade e usa CrouchIdle/CrouchWalk.
+  await reset();
+  await page.keyboard.press('Control');
   await step(page, 2);
   let crouch = await state();
-  assert(crouch.crouched && crouch.anim === 'CrouchIdle', 'X agacha e mostra CrouchIdle');
+  assert(crouch.crouched && crouch.anim === 'CrouchIdle', 'Control agacha e mostra CrouchIdle');
   const crouchStart = await position(page);
   const crouch0 = await state();
   await page.keyboard.down('w');
@@ -184,10 +201,10 @@ async function motionCheck(browser) {
   assert(crouch.anim === 'CrouchWalk' && crouch.speed > 1.2 && crouch.speed < 1.5, 'marcha agachada a ~1,35 m/s');
   assert(Math.abs(crouch.timeScale - crouchTs) < 0.02, 'timeScale agachado acompanha a velocidade real');
   assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.536) <= 1, 'passos agachados sincronizados');
-  await page.keyboard.press('x');
+  await page.keyboard.press('Control');
   await step(page, 2);
   crouch = await state();
-  assert(!crouch.crouched && crouch.anim === 'Idle', 'X volta a pôr de pé');
+  assert(!crouch.crouched && crouch.anim === 'Idle', 'Control volta a pôr de pé');
 
   // Salto: Space descola, atinge o vértice e aterra, voltando a Idle.
   await reset();
@@ -210,17 +227,17 @@ async function motionCheck(browser) {
   const landed = await state();
   assert(landed.grounded && landed.jumpHeight === 0 && landed.anim === 'Idle', 'salto aterra e volta a Idle');
 
-  // Saltar a partir de agachado levanta o personagem e X é ignorado no ar.
-  await page.keyboard.press('x');
+  // Saltar a partir de agachado levanta o personagem e Control é ignorado no ar.
+  await page.keyboard.press('Control');
   await step(page, 1);
   await page.keyboard.press('Space');
   await step(page, 1);
   const fromCrouch = await state();
   assert(!fromCrouch.crouched && !fromCrouch.grounded && fromCrouch.anim === 'Jump', 'saltar cancela o agachamento');
-  await page.keyboard.press('x');
+  await page.keyboard.press('Control');
   await step(page, 1);
   const midair = await state();
-  assert(!midair.crouched && !midair.grounded, 'X é ignorado durante o salto');
+  assert(!midair.crouched && !midair.grounded, 'Control é ignorado durante o salto');
   await step(page, 60);
 
   // Espaço salta mesmo com um botão do HUD focado e o painel fechado.
@@ -233,6 +250,61 @@ async function motionCheck(browser) {
   await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
 
   assert(errors.length === 0, `sem erros de consola no movimento (${errors.join('; ')})`);
+  await page.close();
+}
+
+async function interactionCheck(browser) {
+  const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
+  await step(page, 1, 0);
+
+  // O rato já não aponta nem roda o personagem; só o movimento define a direção.
+  await page.evaluate(() => { window.__zm.aim.x = 0; window.__zm.aim.z = -1; window.__zm.step(0, 1); });
+  const before = await page.evaluate(() => ({ ...window.__zm.aim }));
+  await page.mouse.move(120, 120);
+  await page.mouse.move(700, 420);
+  const after = await page.evaluate(() => ({ ...window.__zm.aim }));
+  assert(Math.abs(after.x - before.x) < 1e-9 && Math.abs(after.z - before.z) < 1e-9,
+    'mover o rato não altera a orientação');
+  await page.keyboard.down('d');
+  await step(page, 8);
+  await page.keyboard.up('d');
+  const movedAim = await page.evaluate(() => ({ ...window.__zm.aim }));
+  assert(movedAim.x > 0.6 && movedAim.z < -0.6, 'andar vira o personagem na direção do movimento');
+
+  // Passar o rato por cima de um item no chão mostra nome e descrição.
+  const pickup = await page.evaluate(() => window.__zm.pickups().find(p => p.stacks[0]?.id === 'tshirt'));
+  assert(!!pickup, 'pickup de camisola presente');
+  await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
+  const pt = await page.evaluate(([x, z]) => window.__zm.screenOf(x, z, 0.2), [pickup.x, pickup.z]);
+  await page.mouse.move(pt.x, pt.y);
+  await page.waitForFunction(() => !document.querySelector('#item-tooltip')?.hidden);
+  const tip = await page.locator('#item-tooltip').innerText();
+  assert(tip.includes('Camisola'), 'passar o rato sobre um item mostra o nome');
+  assert(await page.evaluate(() => document.querySelector('#stage canvas').style.cursor === 'pointer'),
+    'cursor muda sobre um item');
+  await page.mouse.move(5, 5);
+  assert(await page.locator('#item-tooltip').isHidden(), 'dica desaparece fora de itens');
+
+  // Cada tipo de arma escolhe o clip de ataque adequado.
+  for (const [id, clip] of [
+    ['knife', 'AttackStab'], ['wooden_bat', 'Attack'], ['melee_axe', 'Attack'],
+    ['pistol', 'AttackShoot'], ['shotgun', 'AttackShotgun'], ['rifle', 'AttackShoot'],
+  ]) {
+    await page.evaluate(weapon => {
+      window.__zm.setAmmo(30);
+      window.__zm.equip(weapon);
+      window.__zm.aim.x = Math.SQRT1_2;
+      window.__zm.aim.z = Math.SQRT1_2;
+      window.__zm.step(0, 1);
+      window.__zm.attack();
+    }, id);
+    await step(page, 1);
+    const state = await page.evaluate(() => window.__zm.motion());
+    assert(state.anim === clip, `${id}: ataque usa ${clip}`);
+    await step(page, 70);
+  }
+
+  assert(errors.length === 0, `sem erros de consola na interação (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -287,23 +359,38 @@ async function cutawayCheck(browser) {
   houseB = await building('house_b');
   assert(houseB.roofs.every(group => !group.hidden), 'casa B: telhado restaurado fora do pórtico');
 
-  // Celeiro: a passagem para o silo é uma cobertura própria.
+  // Oclusão: atrás de uma casa/posto a linha de visão para a câmara atravessa
+  // o edifício, por isso telhados escondem-se e paredes ficam translúcidas.
+  await move(-16, -13);
+  house = await building('house_a');
+  assert(house.occluding && !house.inside, 'casa: atrás do edifício marca oclusão sem estar dentro');
+  assert(house.walls.every(wall => wall.opacity <= 0.2 && wall.transparent && !wall.depthWrite),
+    'casa: paredes translúcidas quando tapa o jogador');
+  assert(house.roofs.filter(mainHouseRoof).every(group => group.hidden) && house.furniture.every(visible => !visible),
+    'casa: telhado principal escondido e mobiliário fechado na oclusão');
+  await move(-17.5, 12.5);
+  let gas = await building('gas_station');
+  assert(gas.occluding && !gas.inside && gas.walls.every(wall => wall.opacity <= 0.2 && wall.transparent),
+    'posto: quiosque fica translúcido quando tapa o jogador');
+
+  // Celeiro: a passagem para o silo é uma cobertura própria; aqui o edifício
+  // principal também fica entre o jogador e a câmara.
   await move(-28.15, -25.6);
   let barn = await building('farm_barn');
-  assert(!barn.inside && roof(barn, 'roof_silo_connector_roof')?.hidden && !roof(barn, 'roof_barn_cupola_base')?.hidden,
-    'celeiro: passagem do silo oculta-se sozinha sem esconder o telhado principal');
+  assert(!barn.inside && barn.occluding && roof(barn, 'roof_silo_connector_roof')?.hidden,
+    'celeiro: passagem do silo oculta-se e a oclusão abre o edifício principal');
 
   // Posto: pala exterior e interior do quiosque são independentes.
   await move(-15, 7.85);
-  let gas = await building('gas_station');
+  gas = await building('gas_station');
   assert(!gas.inside && roof(gas, 'roof_gas_canopy')?.hidden && !roof(gas, 'roof_gas_kiosk')?.hidden,
     'posto: pala oculta debaixo dela sem esconder o telhado do quiosque');
   assert(JSON.stringify(gas.walls) === JSON.stringify(byLabel(baseline, 'gas_station').walls),
     'posto: paredes do quiosque mantêm-se opacas debaixo da pala');
   assert(gas.furniture.every(visible => !visible), 'posto: mobiliário não aparece debaixo da pala');
-  await move(-15, 3.2);
+  await move(-24, -2);
   gas = await building('gas_station');
-  assert(!roof(gas, 'roof_gas_canopy')?.hidden, 'posto: pala restaurada fora da pegada');
+  assert(!gas.occluding && !roof(gas, 'roof_gas_canopy')?.hidden, 'posto: pala restaurada fora da pegada e da oclusão');
   await move(-15, 15.35);
   gas = await building('gas_station');
   assert(gas.inside && roof(gas, 'roof_gas_kiosk')?.hidden && !roof(gas, 'roof_gas_canopy')?.hidden,
@@ -326,10 +413,10 @@ async function cutawayCheck(browser) {
   assert(train.walls.every(wall => wall.opacity <= 0.2 && wall.transparent && !wall.depthWrite),
     'estação: paredes do edifício principal abrem sob a pala');
   assert(train.furniture.every(visible => !visible), 'estação: mobiliário não aparece fora do interior');
-  await move(13, 9.5);
+  await move(20, 9);
   train = await building('train_station');
-  assert(!roof(train, 'roof_station_canopy')?.hidden && !roof(train, 'roof_station')?.hidden,
-    'estação: pala e edifício principal restaurados fora da pala');
+  assert(!train.occluding && !roof(train, 'roof_station_canopy')?.hidden && !roof(train, 'roof_station')?.hidden,
+    'estação: pala e edifício principal restaurados fora da pala e da oclusão');
   assert(JSON.stringify(train.walls) === JSON.stringify(byLabel(baseline, 'train_station').walls),
     'estação: paredes restauradas fora da pala');
   await move(13, 17.2);
@@ -348,6 +435,7 @@ const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   await movement(browser);
   await motionCheck(browser);
+  await interactionCheck(browser);
   await cutawayCheck(browser);
   console.log('VERIFICAÇÃO OK');
 } finally {

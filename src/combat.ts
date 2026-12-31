@@ -4,11 +4,12 @@ import { hurtMob, startPlayerAttack, type Mob } from './entities';
 import { type Inventory, type Stack } from './inventory';
 import { audio } from './audio';
 import type { SkillId } from './skills';
-import { ITEMS, type WeaponDef } from './items';
+import { ITEMS, type ItemId, type WeaponDef } from './items';
 import { scene } from './scene';
 import { WORLD_LIMIT, type World } from './world';
 
 type Point = { x: number; z: number };
+type RangedWeapon = Extract<WeaponDef, { kind: 'ranged' }>;
 
 export const FISTS: WeaponDef = { kind: 'melee', damage: 15, range: 1.5, cooldown: 0.5, arcDeg: 90 };
 const TRACER = new THREE.MeshBasicMaterial({ color: 0xffdf8f });
@@ -28,9 +29,18 @@ const MOB_LOOT: Partial<Record<Mob['kind'], Stack>> = {
 export class Combat {
   private cooldown = 0;
   private effects: { object: THREE.Object3D; time: number }[] = [];
+  private pending: { delay: number; run: () => void }[] = [];
 
   update(dt: number) {
     this.cooldown = Math.max(0, this.cooldown - dt);
+    const due: (() => void)[] = [];
+    this.pending = this.pending.filter(shot => {
+      shot.delay -= dt;
+      if (shot.delay > 0) return true;
+      due.push(shot.run);
+      return false;
+    });
+    for (const run of due) run();
     this.effects = this.effects.filter(effect => {
       effect.time -= dt;
       if (effect.time > 0) return true;
@@ -62,59 +72,85 @@ export class Combat {
     world.player.group.position.set(pos.x, world.heightAt(pos.x, pos.z), pos.z);
     const angle = Math.atan2(aim.x, aim.z);
     world.player.group.rotation.y = angle;
-    startPlayerAttack(world.player, Math.min(weapon.cooldown, 0.45));
+    const attackClip = weapon.kind === 'ranged'
+      ? (equipped === 'shotgun' ? 'AttackShotgun' : 'AttackShoot')
+      : (equipped === 'knife' ? 'AttackStab' : 'Attack');
+    startPlayerAttack(world.player, Math.min(weapon.cooldown, 0.45), attackClip);
 
-    const targets = world.mobs.filter(mob => mob.maxHp && !mob.dead);
-    const hits = new Map<Mob, number>();
     if (weapon.kind === 'melee') {
+      const hits = new Map<Mob, number>();
       audio.playMeleeSwing(equipped === 'melee_axe' || equipped === 'barbed_bat');
       const minDot = Math.cos(weapon.arcDeg * Math.PI / 360);
-      for (const mob of targets) {
+      for (const mob of world.mobs) {
+        if (!mob.maxHp || mob.dead) continue;
         const x = mob.pos.x - pos.x, z = mob.pos.z - pos.z;
         const distance = Math.hypot(x, z);
         if (distance > weapon.range || x * aim.x + z * aim.z < distance * minDot) continue;
         if (hasClearPath(pos, mob.pos, world.colliders)) hits.set(mob, weapon.damage);
       }
-    } else {
-      if (equipped === 'pistol' || equipped === 'rifle' || equipped === 'shotgun') audio.playGunshot(equipped);
-      inventory.ammo -= weapon.ammoCost;
-      const muzzle = new THREE.Vector3(pos.x, 1, pos.z);
-      world.player.muzzle?.getWorldPosition(muzzle);
-      const flash = new THREE.Mesh(FLASH_GEOMETRY, FLASH);
-      flash.position.copy(muzzle);
-      this.addEffect(flash, 0.095);
-      const pellets = weapon.pellets ?? 1;
-      for (let i = 0; i < pellets; i++) {
-        const shotAngle = angle + (i - (pellets - 1) / 2) * 0.055;
-        const direction = { x: Math.sin(shotAngle), z: Math.cos(shotAngle) };
-        let distance = rayColliderDistance(pos, direction, weapon.range, world.colliders);
-        let hit: Mob | null = null;
-        for (const target of targets) {
-          const entry = mobDistance(pos, direction, target);
-          if (entry >= distance) continue;
-          distance = entry;
-          hit = target;
-        }
-        if (hit) hits.set(hit, (hits.get(hit) ?? 0) + weapon.damage);
-        this.trace(muzzle, new THREE.Vector3(pos.x + direction.x * distance, muzzle.y, pos.z + direction.z * distance));
+      if (hits.size) {
+        audio.playMeleeHit();
+        reward('melee', 5 + hits.size * 3);
+      } else if (rayColliderDistance(pos, aim, weapon.range, world.colliders) < weapon.range) {
+        audio.playMeleeHit(false);
       }
+      this.applyHits(world, hits, aim, 0.38, toast, pos);
+      return true;
     }
 
-    if (hits.size) {
-      audio.playMeleeHit();
-      reward(weapon.kind === 'melee' ? 'melee' : equipped === 'pistol' ? 'pistols' : 'rifles', 5 + hits.size * 3);
-    } else if (rayColliderDistance(pos, aim, weapon.range, world.colliders) < weapon.range) {
-      audio.playMeleeHit(false);
+    inventory.ammo -= weapon.ammoCost;
+    const origin = { x: pos.x, z: pos.z };
+    const direction = { x: aim.x, z: aim.z };
+    this.pending.push({
+      delay: equipped === 'shotgun' ? 0.14 : 0.075,
+      run: () => this.fireRanged(world, equipped, weapon, origin, direction, angle, toast, reward),
+    });
+    return true;
+  }
+
+  private fireRanged(
+    world: World, equipped: ItemId | null, weapon: RangedWeapon, pos: Point, aim: Point, angle: number,
+    toast: (message: string) => void, reward: (id: SkillId, xp: number) => void,
+  ) {
+    if (equipped === 'pistol' || equipped === 'rifle' || equipped === 'shotgun') audio.playGunshot(equipped);
+    const muzzle = new THREE.Vector3(pos.x, 1, pos.z);
+    world.player.muzzle?.getWorldPosition(muzzle);
+    const flash = new THREE.Mesh(FLASH_GEOMETRY, FLASH);
+    flash.position.copy(muzzle);
+    this.addEffect(flash, 0.095);
+    const hits = new Map<Mob, number>();
+    const pellets = weapon.pellets ?? 1;
+    for (let i = 0; i < pellets; i++) {
+      const shotAngle = angle + (i - (pellets - 1) / 2) * 0.055;
+      const direction = { x: Math.sin(shotAngle), z: Math.cos(shotAngle) };
+      let distance = rayColliderDistance(pos, direction, weapon.range, world.colliders);
+      let hit: Mob | null = null;
+      for (const target of world.mobs) {
+        if (!target.maxHp || target.dead) continue;
+        const entry = mobDistance(pos, direction, target);
+        if (entry >= distance) continue;
+        distance = entry;
+        hit = target;
+      }
+      if (hit) hits.set(hit, (hits.get(hit) ?? 0) + weapon.damage);
+      this.trace(muzzle, new THREE.Vector3(pos.x + direction.x * distance, muzzle.y, pos.z + direction.z * distance));
     }
+    if (hits.size) reward(equipped === 'pistol' ? 'pistols' : 'rifles', 5 + hits.size * 3);
+    this.applyHits(world, hits, aim, 0.14, toast, pos);
+  }
+
+  private applyHits(
+    world: World, hits: Map<Mob, number>, aim: Point, knockback: number,
+    toast: (message: string) => void, pos: Point,
+  ) {
     for (const [mob, damage] of hits) {
-      const dead = hurtMob(mob, damage, aim, weapon.kind === 'melee' ? 0.38 : 0.14, world.colliders, WORLD_LIMIT);
+      const dead = hurtMob(mob, damage, aim, knockback, world.colliders, WORLD_LIMIT);
       if (dead) {
         const drop = MOB_LOOT[mob.kind];
         if (drop) world.pickups.spawn({ ...mob.pos, stacks: [{ ...drop }] }, { fallback: pos });
         toast(mob.kind === 'raider' ? 'Saqueador abatido.' : 'Infetado abatido.');
       }
     }
-    return true;
   }
 
   private addEffect(object: THREE.Object3D, time: number) {

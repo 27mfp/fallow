@@ -143,8 +143,8 @@ async function motion(browser) {
     path: join(dir, `${name}.png`), clip: { x: 260, y: 220, width: 280, height: 330 },
   });
 
-  // Marcha: um ciclo completo (~0,51 s) em 8 quadros.
-  await page.evaluate(() => window.__zm.setInput(['w']));
+  // Marcha: um ciclo completo (~0,51 s) em 8 quadros, virado para a câmara.
+  await page.evaluate(() => window.__zm.setInput(['s']));
   await page.evaluate(() => window.__zm.step(1 / 60, 2));
   for (let i = 0; i < 8; i++) {
     await page.evaluate(() => window.__zm.step(0.065, 1));
@@ -152,12 +152,22 @@ async function motion(browser) {
   }
   await page.evaluate(() => window.__zm.setInput([]));
 
+  // Corrida: um ciclo completo (~0,49 s) em 8 quadros.
+  await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
+  await page.evaluate(() => window.__zm.setInput(['s', 'shift']));
+  await page.evaluate(() => window.__zm.step(1 / 60, 2));
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate(() => window.__zm.step(0.062, 1));
+    await shot(`run-${i}`);
+  }
+  await page.evaluate(() => window.__zm.setInput([]));
+
   // Agachado: Idle e um ciclo de CrouchWalk (~0,79 s) em 8 quadros.
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
-  await page.keyboard.press('x');
+  await page.keyboard.press('Control');
   await page.evaluate(() => window.__zm.step(1 / 60, 2));
   await shot('crouch-idle');
-  await page.evaluate(() => window.__zm.setInput(['w']));
+  await page.evaluate(() => window.__zm.setInput(['s']));
   for (let i = 0; i < 8; i++) {
     await page.evaluate(() => window.__zm.step(0.1, 1));
     await shot(`crouch-walk-${i}`);
@@ -165,7 +175,7 @@ async function motion(browser) {
   await page.evaluate(() => window.__zm.setInput([]));
 
   // Salto: arco completo (~0,7 s) em 8 quadros e aterragem.
-  await page.keyboard.press('x');
+  await page.keyboard.press('Control');
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   await page.keyboard.press('Space');
   for (let i = 0; i < 8; i++) {

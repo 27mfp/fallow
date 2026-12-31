@@ -1,6 +1,6 @@
 import './style.css';
 import * as THREE from 'three';
-import { initRenderer, render, updateCamera, setZoom, cam, screenRay, scene } from './scene';
+import { initRenderer, render, updateCamera, setZoom, cam, camera, screenRay, scene } from './scene';
 import { buildWorld, RESPAWN, WORLD_LIMIT } from './world';
 import { moveWithCollision } from './collision';
 import {
@@ -39,6 +39,9 @@ interface DebugApi {
   setInput: (keys: string[]) => void;
   attack: () => void;
   setPos: (x: number, z: number) => void;
+  equip: (id: ItemId | null) => void;
+  setAmmo: (amount: number) => void;
+  screenOf: (x: number, z: number, y?: number) => { x: number; y: number };
   inventory: () => ReturnType<Inventory['snapshot']> & { weight: number; maxWeight: number };
   vitals: () => Readonly<Inventory['vitals']>;
   pickups: () => ReturnType<World['pickups']['snapshot']>;
@@ -82,6 +85,9 @@ const crafting = new Crafting(inventory, skills, stations);
 const combat = new Combat();
 const keys = new Set<string>();
 const canvas = document.querySelector<HTMLCanvasElement>('#stage canvas')!;
+const pointer = { x: 0, y: 0, inside: false };
+let controlDown = false;
+let controlCombo = false;
 let world: World | null = null;
 let paused = false;
 let equippedModel: string | null = null;
@@ -94,6 +100,7 @@ let grounded = true;
 let jumpHeight = 0;
 let jumpVelocity = 0;
 let lastStepPhase: number | null = null;
+let lastStepClip: string | null = null;
 let stepCount = 0;
 let currentSpeed = 0;
 let currentTimeScale = 1;
@@ -126,6 +133,7 @@ function persist() {
 }
 
 function refresh() {
+  hud.hideWorldTip();
   const model = inventory.equipped ? ITEMS[inventory.equipped].model : null;
   if (world && model !== equippedModel) {
     world.equip(model);
@@ -457,15 +465,31 @@ function selectSlot(index: number) {
   }
 }
 
-function aimAt(x: number, y: number) {
-  const hit = screenRay(x, y);
-  if (!hit) return;
-  const dx = hit.x - pos.x, dz = hit.z - pos.z;
-  const length = Math.hypot(dx, dz);
-  if (length > 0.001) {
-    aim.x = dx / length;
-    aim.z = dz / length;
+function hoverPickupAt(x: number, y: number) {
+  if (!world || hud.isOpen) {
+    hud.hideWorldTip();
+    canvas.style.cursor = '';
+    return;
   }
+  const hit = screenRay(x, y);
+  const candidate = hit ? world.pickups.pickAt(hit.x, hit.z) : null;
+  const entry = candidate && world.pickups.reachable(pos, candidate) ? candidate : null;
+  if (!entry) {
+    hud.hideWorldTip();
+    canvas.style.cursor = '';
+    return;
+  }
+  canvas.style.cursor = 'pointer';
+  if (entry.bag || !entry.stacks.length) {
+    const ammo = entry.ammo ? ` · ${entry.ammo} balas` : '';
+    hud.showWorldTip(`bag:${entry.id}`, 'Saco de saque', `${entry.stacks.length} pilhas${ammo}`,
+      'Larga o saco para apanhar o conteúdo.', x, y);
+    return;
+  }
+  const first = entry.stacks[0];
+  const item = ITEMS[first.id];
+  hud.showWorldTip(`${entry.id}:${first.id}:${first.quantity}`, item.name,
+    `×${first.quantity} · ${item.weight.toFixed(2)} kg`, item.description, x, y);
 }
 
 function attack() {
@@ -484,9 +508,21 @@ addEventListener('focusin', e => {
 });
 
 addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (isEditableTarget(e.target)) return;
   const key = e.key.toLowerCase();
+  if (key === 'control') {
+    if (isEditableTarget(e.target)) return;
+    e.preventDefault();
+    if (!e.repeat) {
+      controlDown = true;
+      controlCombo = false;
+    }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    if (e.ctrlKey) controlCombo = true;
+    return;
+  }
+  if (isEditableTarget(e.target)) return;
   const onButton = e.target instanceof HTMLButtonElement;
   const spaceOnPanel = onButton && hud.isOpen;
   // O Tab pertence ao inventário; Espaço salta durante o jogo e ativa botões com um painel aberto.
@@ -503,8 +539,6 @@ addEventListener('keydown', e => {
     toggleInventory();
   } else if (key === 'c') {
     toggleInventory('crafting');
-  } else if (key === 'x') {
-    toggleCrouch();
   } else if ((key === ' ' || e.code === 'Space') && !spaceOnPanel) {
     jump();
   } else if (key === 'm') {
@@ -520,8 +554,18 @@ addEventListener('keydown', e => {
     reload();
   }
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', e => {
+  const key = e.key.toLowerCase();
+  keys.delete(key);
+  if (key === 'control' && controlDown) {
+    controlDown = false;
+    if (!controlCombo) toggleCrouch();
+  }
+});
+addEventListener('blur', () => {
+  keys.clear();
+  controlDown = false;
+});
 addEventListener('pagehide', persist);
 
 canvas.addEventListener('wheel', e => {
@@ -531,12 +575,19 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 canvas.addEventListener('pointermove', e => {
-  if (!hud.isOpen) aimAt(e.clientX, e.clientY);
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  pointer.inside = true;
+  hoverPickupAt(e.clientX, e.clientY);
+});
+canvas.addEventListener('pointerleave', () => {
+  pointer.inside = false;
+  hud.hideWorldTip();
+  canvas.style.cursor = '';
 });
 canvas.addEventListener('pointerdown', e => {
   if (e.button !== 0 || hud.isOpen) return;
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  aimAt(e.clientX, e.clientY);
   attack();
 });
 
@@ -553,18 +604,25 @@ function moveInput(): Vec2 {
   return len > 0 ? { x: mx / len, z: mz / len } : { x: 0, z: 0 };
 }
 
-// Velocidades em m/s. A passada de `Walk` cobre ~1,54 m por ciclo e a de
-// `CrouchWalk` ~1,07 m; o timeScale sai da velocidade real para os pés não deslizarem.
+// Velocidades em m/s. As passadas cobrem ~1,54 m (Walk), ~2,00 m (Run) e
+// ~1,07 m (CrouchWalk) por ciclo; o timeScale sai da velocidade real para os
+// pés não deslizarem.
 const WALK_SPEED = 3.0;
 const SPRINT_MULT = 1.35;
 const CROUCH_SPEED = 1.35;
 const WALK_CYCLE = 1.54;
+const RUN_CYCLE = 2.0;
 const CROUCH_CYCLE = 1.07;
 const WALK_CLIP = 20 / 24;
+const RUN_CLIP = 16 / 24;
 const CROUCH_CLIP = 20 / 24;
 const WALK_NATURAL = WALK_CYCLE / WALK_CLIP;
+const RUN_NATURAL = RUN_CYCLE / RUN_CLIP;
 const CROUCH_NATURAL = CROUCH_CYCLE / CROUCH_CLIP;
-const STEP_CONTACTS = [0.05, 0.55] as const;
+const STEP_CONTACTS: Record<string, readonly number[]> = {
+  Walk: [0.05, 0.55], Run: [0.06, 0.56], CrouchWalk: [0.1, 0.6],
+};
+const LOCOMOTION = new Set(['Walk', 'Run', 'CrouchWalk']);
 const JUMP_VELOCITY = 4.2;
 const JUMP_GRAVITY = 12;
 
@@ -614,6 +672,10 @@ function simulate(dt: number) {
   player.moving = movedDist > 1e-4;
   const actualSpeed = dt > 0 ? movedDist / dt : 0;
   currentSpeed = actualSpeed;
+  if (input.x || input.z) {
+    aim.x = input.x;
+    aim.z = input.z;
+  }
 
   if (!grounded) {
     jumpHeight += jumpVelocity * dt;
@@ -646,28 +708,38 @@ function simulate(dt: number) {
     if (player.moving) {
       animTimeScale = Math.max(0.5, Math.min(2.2, actualSpeed / CROUCH_NATURAL));
       playAnim(player.anim, 'CrouchWalk', { timeScale: animTimeScale });
-      if (previousAnim === 'Walk' && previousPhase !== null) syncWalkPhase(player.anim, 'CrouchWalk', previousPhase);
+      if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'CrouchWalk', previousPhase);
     } else {
       playAnim(player.anim, 'CrouchIdle');
     }
+  } else if (player.moving && sprint) {
+    animTimeScale = Math.max(0.6, Math.min(2.4, actualSpeed / RUN_NATURAL));
+    playAnim(player.anim, 'Run', { timeScale: animTimeScale });
+    if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Run', previousPhase);
   } else if (player.moving) {
     animTimeScale = Math.max(0.4, Math.min(2.6, actualSpeed / WALK_NATURAL));
     playAnim(player.anim, 'Walk', { timeScale: animTimeScale });
-    if (previousAnim === 'CrouchWalk' && previousPhase !== null) syncWalkPhase(player.anim, 'Walk', previousPhase);
+    if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Walk', previousPhase);
   } else {
     playAnim(player.anim, 'Idle');
   }
   currentTimeScale = animTimeScale;
   updateAnim(player.anim, dt);
 
-  const stepClip = crouched ? 'CrouchWalk' : 'Walk';
-  const phase = grounded && player.moving && player.attackTimer === 0 ? animPhase(player.anim, stepClip) : null;
-  if (phase === null) {
+  const stepClip = !grounded || player.attackTimer > 0 || !player.moving ? null
+    : crouched ? 'CrouchWalk' : sprint ? 'Run' : 'Walk';
+  const phase = stepClip ? animPhase(player.anim, stepClip) : null;
+  if (phase === null || !stepClip) {
     lastStepPhase = null;
+    lastStepClip = null;
   } else {
+    if (lastStepClip !== stepClip) {
+      lastStepClip = stepClip;
+      lastStepPhase = null;
+    }
     if (lastStepPhase !== null) {
       const wrapped = phase < lastStepPhase;
-      for (const contact of STEP_CONTACTS) {
+      for (const contact of STEP_CONTACTS[stepClip]) {
         const crossed = (lastStepPhase < phase && contact > lastStepPhase && contact <= phase) ||
           (wrapped && (contact > lastStepPhase || contact <= phase));
         if (crossed) {
@@ -702,6 +774,7 @@ function simulate(dt: number) {
     jumpHeight = 0;
     jumpVelocity = 0;
     lastStepPhase = null;
+    lastStepClip = null;
     player.group.position.set(pos.x, world.heightAt(pos.x, pos.z), pos.z);
     player.attackTimer = 0;
     cam.initialized = false;
@@ -715,6 +788,7 @@ function simulate(dt: number) {
   if (saveTimer >= 2) persist();
   world.updateCutaway(pos.x, pos.z);
   updateCamera(pos.x, pos.z, dt);
+  if (pointer.inside) hoverPickupAt(pointer.x, pointer.y);
 }
 
 let lastFrame = performance.now();
@@ -768,6 +842,18 @@ async function start() {
         anim: world!.player.anim?.current ?? '', timeScale: currentTimeScale, steps: stepCount,
       }),
       setPos: (x: number, z: number) => { pos.x = x; pos.z = z; cam.initialized = false; },
+      equip: id => {
+        if (id && ITEMS[id].weapon) {
+          inventory.equipped = id;
+          inventory.revision++;
+        } else if (!id) inventory.stowWeapon();
+        refresh();
+      },
+      setAmmo: amount => { inventory.ammo = Math.max(0, Math.floor(amount)); refresh(); },
+      screenOf: (x, z, y = 0.2) => {
+        const v = new THREE.Vector3(x, y, z).project(camera);
+        return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
+      },
     };
     const params = new URLSearchParams(location.hash.slice('#debug'.length).replace(/^&/, ''));
     if (params.has('x')) pos.x = Number(params.get('x'));

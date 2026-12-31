@@ -1,6 +1,6 @@
 """Zona Morta: gerador dos jogáveis modulares `survivor_male` e `survivor_female`.
 
-Cada GLB tem o rig de 14 ossos, os seis clips e 26 SkinnedMesh independentes, uma
+Cada GLB tem o rig de 14 ossos, os dez clips e 26 SkinnedMesh independentes, uma
 por peça de roupa. A roupa é um offset da grelha do corpo (ver anatomy.py) e herda
 os pesos dela, por isso as camadas dobram em conjunto.
 

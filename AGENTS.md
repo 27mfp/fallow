@@ -24,7 +24,9 @@ Executa os comandos abaixo na raiz de `zona-morta/`, dentro da worktree ativa.
 | [blender/chars/](blender/chars/) | Gerador de personagens, armas e loot, pipeline de rig e validação. |
 | [assets/models/](assets/models/) | Modelos `.glb` versionados, carregados pelo jogo e pela galeria. |
 | [gallery/](gallery/) | Catálogo de modelos, visualizador de animações e renders de referência. |
-| [scripts/capture.mjs](scripts/capture.mjs) | Capturas Playwright de layout rural, marcha e perseguição. |
+| [scripts/capture.mjs](scripts/capture.mjs) | Capturas Playwright de layout rural, marcha, perseguição, movimento e inventário. |
+| [scripts/verify.mjs](scripts/verify.mjs) | Regressão de WASD, movimento, interação, armas, cutaway e oclusão. |
+| [scripts/anim-videos.mjs](scripts/anim-videos.mjs) | Vídeos das animações, folhas de contacto e capturas de oclusão/dica. |
 
 ## Regras do projeto
 
@@ -60,7 +62,7 @@ sobrescrevem os GLB correspondentes em `assets/models/`.
 ```sh
 # Combina os itens e as armas a regenerar numa lista explícita.
 blender --background --python blender/chars/generate.py -- food_can pistol
-# Personagens com armature e os seis clips.
+# Personagens com armature e os dez clips.
 blender --background --python blender/chars/rig.py -- survivor boss
 # Jogáveis modulares, com as 26 peças vestíveis.
 blender --background --python blender/chars/gen_modular_survivor.py -- male female
@@ -111,4 +113,4 @@ python3 -m http.server 8765 --bind 0.0.0.0
 Abre [a galeria local](http://127.0.0.1:8765/gallery/). O servidor escuta em
 todas as interfaces. Regista novos modelos em `CATEGORIES` de
 [gallery.js](gallery/gallery.js) e confirma a miniatura, a orientação e a
-ficha do modelo. Para personagens, percorre `Idle`, `Walk`, `Attack`, `CrouchIdle`, `CrouchWalk` e `Jump`.
+ficha do modelo. Para personagens, percorre `Idle`, `Walk`, `Run`, `Attack`, `AttackStab`, `AttackShoot`, `AttackShotgun`, `CrouchIdle`, `CrouchWalk` e `Jump`.

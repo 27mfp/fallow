@@ -188,6 +188,19 @@ export class Pickups {
     return hasClearPath(pos, entry, this.colliders);
   }
 
+  /** Item sob o cursor (coordenadas do chão), para a dica de rato. */
+  pickAt(x: number, z: number, radius = 0.65) {
+    let best: Pickup | null = null;
+    let bestDistance = radius;
+    for (const entry of this.entries) {
+      const distance = Math.hypot(entry.x - x, entry.z - z);
+      if (distance >= bestDistance) continue;
+      bestDistance = distance;
+      best = entry;
+    }
+    return best;
+  }
+
   nearest(pos: Point) {
     let best: Pickup | null = null;
     let distance = 2.2;

@@ -1,4 +1,4 @@
-"""Cinemática e clips `Idle`, `Walk`, `Attack`, `CrouchIdle`, `CrouchWalk` e `Jump` dos dez personagens, a 24 fps.
+"""Cinemática e clips `Idle`, `Walk`, `Run`, `Attack*`, `CrouchIdle`, `CrouchWalk` e `Jump` dos dez personagens, a 24 fps.
 
 Uma pose é um dicionário de números. As ancas, o tronco e a cabeça usam graus
 relativos ao pai. As pernas usam a inclinação da coxa e da canela no mundo, para
@@ -11,7 +11,10 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 FPS = 24
-LENGTH = {"Idle": 48, "Walk": 20, "Attack": 14, "CrouchIdle": 48, "CrouchWalk": 20, "Jump": 18}
+LENGTH = {
+    "Idle": 48, "Walk": 20, "Run": 16, "Attack": 14, "AttackStab": 12,
+    "AttackShoot": 10, "AttackShotgun": 12, "CrouchIdle": 48, "CrouchWalk": 20, "Jump": 18,
+}
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 ORDER = ("Root", "Hips", "Spine", "Chest", "Head", "UpperArm.L", "Forearm.L", "UpperArm.R", "Forearm.R",
          "Arm.R", "Thigh.L", "Shin.L", "Thigh.R", "Shin.R")
@@ -186,6 +189,7 @@ GAITS = {
     "drag": dict(hip=(8, 7, 3, -4, -14, -15, -4, 6), knee=(4, 8, 7, 5, 9, 17, 15, 7)),
     "heavy": dict(hip=(20, 19, 11, 1, -10, -3, 20, 26), knee=(8, 20, 17, 11, 18, 44, 56, 27)),
     "run": dict(hip=(33, 23, 4, -13, -25, -6, 34, 46), knee=(17, 33, 28, 15, 18, 68, 92, 52)),
+    "sprint": dict(hip=(42, 30, 6, -18, -34, -10, 44, 58), knee=(14, 34, 28, 14, 20, 76, 104, 58)),
 }
 
 
@@ -313,6 +317,68 @@ def crouch_stance(base):
     return p
 
 
+def run(base, t):
+    """Corrida: passada ampla, tronco inclinado e braços dobrados."""
+    w = walk(t, dict(base=base, gait="sprint", twist=10, roll=3, sway=.8, wide=4, toe=5, lean=15, arm=34, elbow=24, pitch=4))
+    c = math.cos(math.tau * t)
+    for k, sg in (("L", -1), ("R", 1)):
+        w["el" + k] = base["el" + k] + 30 + 18 * max(0, sg * c + .2)
+    w["sx"] += 10
+    w["cx"] += 7
+    w["nx"] -= 14
+    return {**base, **w}
+
+
+def stab(base, f):
+    """Facada: recua o braço, estica-o à frente e recupera."""
+    return keyed([
+        (0, "lin", {}),
+        (2, "io", dict(hrz=-6, sz=-8, cz=-12, nz=14, sx=base["sx"] - 2, cx=base["cx"] - 2, hy=.02,
+                       flR=base["flR"] + 34, adR=base["adR"] + 14, elR=base["elR"] + 80, wp=base["wp"] + 22,
+                       flL=base["flL"] + 22, elL=base["elL"] + 32, adL=base["adL"] + 6, thL=base["thL"] + 6)),
+        (4, "in", dict(hrz=9, sz=10, cz=16, nz=-18, sx=base["sx"] + 4, cx=base["cx"] + 4, hy=-.045,
+                       flR=base["flR"] + 112, adR=base["adR"] - 4, elR=base["elR"] + 2, wp=base["wp"] + 18,
+                       flL=base["flL"] + 8, elL=base["elL"] + 26, adL=base["adL"] + 2, thL=base["thL"] + 14,
+                       shL=base["shL"] + 1, thR=base["thR"] - 5, shR=base["shR"] - 20)),
+        (6, "out", dict(hrz=10, sz=11, cz=17, nz=-19, sx=base["sx"] + 4, cx=base["cx"] + 4, hy=-.045,
+                        flR=base["flR"] + 108, adR=base["adR"] - 5, elR=base["elR"] + 4, wp=base["wp"] + 14,
+                        flL=base["flL"] + 8, elL=base["elL"] + 26, adL=base["adL"] + 2, thL=base["thL"] + 14,
+                        shL=base["shL"] + 1, thR=base["thR"] - 5, shR=base["shR"] - 20)),
+        (12, "io", {}),
+    ], f, base)
+
+
+def shoot(base, f, heavy=False):
+    """Hip fire com recuo; a caçadeira tem um coice mais forte e recuperação mais lenta."""
+    if not heavy:
+        return keyed([
+            (0, "lin", {}),
+            (2, "io", dict(flR=base["flR"] + 80, elR=base["elR"] + 10, adR=base["adR"] + 2, wp=base["wp"] + 14,
+                           flL=base["flL"] + 58, elL=base["elL"] + 48, adL=base["adL"] + 6, nz=6)),
+            (3, "out", dict(sx=base["sx"] - 4, cx=base["cx"] - 5, nx=base["nx"] + 8, hy=.025,
+                            flR=base["flR"] + 96, elR=base["elR"] + 6, adR=base["adR"] - 8, wp=base["wp"] + 30,
+                            flL=base["flL"] + 64, elL=base["elL"] + 54, adL=base["adL"] + 4,
+                            thL=base["thL"] + 6, thR=base["thR"] - 8)),
+            (5, "io", dict(sx=base["sx"] - 1, cx=base["cx"] - 1, flR=base["flR"] + 84, elR=base["elR"] + 10,
+                           adR=base["adR"] + 2, wp=base["wp"] + 14, flL=base["flL"] + 58, elL=base["elL"] + 48,
+                           adL=base["adL"] + 6, nz=6)),
+            (10, "io", {}),
+        ], f, base)
+    return keyed([
+        (0, "lin", {}),
+        (2, "io", dict(flR=base["flR"] + 82, elR=base["elR"] + 10, adR=base["adR"] + 2, wp=base["wp"] + 16,
+                       flL=base["flL"] + 62, elL=base["elL"] + 50, adL=base["adL"] + 6, nz=7)),
+        (4, "out", dict(sx=base["sx"] - 8, cx=base["cx"] - 9, nx=base["nx"] + 12, hy=.045,
+                        flR=base["flR"] + 104, elR=base["elR"] + 2, adR=base["adR"] - 12, wp=base["wp"] + 38,
+                        flL=base["flL"] + 70, elL=base["elL"] + 58, adL=base["adL"] + 4,
+                        thL=base["thL"] + 8, thR=base["thR"] - 12, shR=base["shR"] - 28)),
+        (8, "io", dict(sx=base["sx"] - 2, cx=base["cx"] - 2, flR=base["flR"] + 86, elR=base["elR"] + 10,
+                       adR=base["adR"] + 2, wp=base["wp"] + 18, flL=base["flL"] + 62, elL=base["elL"] + 50,
+                       adL=base["adL"] + 6, nz=7)),
+        (12, "io", {}),
+    ], f, base)
+
+
 def crouch_walk(base, t):
     """Marcha agachada, mais curta e com menos oscilação lateral."""
     w = walk(t, dict(base=base, amp=.62, twist=5, roll=2, sway=.7, wide=4, toe=8, lean=18, arm=14, elbow=16, crouch=22))
@@ -360,13 +426,19 @@ def zombie_swipe(base, f, reach=122, dive=16, claws=0):
 def pose(kind, clip, f):
     """Parâmetros da pose de `kind` no fotograma `f` do `clip`."""
     t = f / LENGTH[clip]
-    if clip in ("CrouchIdle", "CrouchWalk", "Jump"):
+    if clip in ("CrouchIdle", "CrouchWalk", "Jump", "Run", "AttackStab", "AttackShoot", "AttackShotgun"):
         base = BASES[kind]
         if clip == "CrouchIdle":
             return breathe(crouch_stance(base), t, chest=1.5, sway=.004, head=4, arms=1.4)
         if clip == "CrouchWalk":
             return crouch_walk(base, t)
-        return jump_pose(base, f)
+        if clip == "Jump":
+            return jump_pose(base, f)
+        if clip == "Run":
+            return run(base, t)
+        if clip == "AttackStab":
+            return stab(base, f)
+        return shoot(base, f, heavy=clip == "AttackShotgun")
     if kind in ("survivor", "survivor_male", "survivor_female"):
         base = FEMALE if kind == "survivor_female" else SURVIVOR
         if clip == "Idle":
@@ -537,7 +609,7 @@ def skinning(body, kind, soles, clip, f):
 
 
 def animate(arm, body, kind, soles):
-    """Grava os seis clips em pistas NLA e deixa o rig no fotograma 0 de `Idle`."""
+    """Grava os dez clips em pistas NLA e deixa o rig no fotograma 0 de `Idle`."""
     solver = Solver(body, soles)
     bones = arm.pose.bones
     rest = {n: bones[n].bone.matrix_local.copy() for n in ORDER}
@@ -564,7 +636,7 @@ def animate(arm, body, kind, soles):
         action = bpy.data.actions.new(clip)
         ad.action = action
         for f in range(length + 1):
-            apply(pose(kind, clip, f if clip in ("Attack", "Jump") else f % length))
+            apply(pose(kind, clip, f if clip in ("Attack", "AttackStab", "AttackShoot", "AttackShotgun", "Jump") else f % length))
             for n in ORDER:
                 if n == "Root":
                     continue

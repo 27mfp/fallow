@@ -41,6 +41,8 @@ export class Hud {
   private vitals = new Map<keyof Vitals, { row: HTMLElement; bar: HTMLMeterElement; value: HTMLElement }>();
   private models: Models | null = null;
   private revision = -1;
+  private worldTip = get('item-tooltip');
+  private worldTipKey = '';
 
   constructor(private inventory: Inventory, crafting: Crafting, actions: HudActions) {
     this.panel = new InventoryPanel(inventory, crafting, actions);
@@ -202,6 +204,27 @@ export class Hud {
     this.messages.append(element);
     if (this.messages.children.length > 3) this.messages.firstElementChild?.remove();
     setTimeout(() => element.remove(), 3300);
+  }
+
+  /** Dica de um item no chão quando o rato passa por cima. */
+  showWorldTip(key: string, title: string, meta: string, body: string, x: number, y: number) {
+    if (this.isOpen) {
+      this.worldTipKey = '';
+      return;
+    }
+    if (key !== this.worldTipKey) {
+      this.worldTipKey = key;
+      this.worldTip.replaceChildren(el('strong', title), el('span', meta, 'tip-meta'), el('p', body));
+    }
+    this.worldTip.hidden = false;
+    const width = this.worldTip.offsetWidth, height = this.worldTip.offsetHeight;
+    this.worldTip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x + 14))}px`;
+    this.worldTip.style.top = `${Math.max(8, Math.min(innerHeight - height - 8, y + 16))}px`;
+  }
+
+  hideWorldTip() {
+    this.worldTipKey = '';
+    if (!this.isOpen) this.worldTip.hidden = true;
   }
 }
 

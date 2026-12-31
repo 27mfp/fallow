@@ -6,7 +6,7 @@ import { RectCollider, hasClearPath, moveWithCollision } from './collision';
 import type { Inventory } from './inventory';
 import type { BodySlot, ItemId } from './items';
 
-// --- Animações (clips glTF: Idle, Walk, Attack, CrouchIdle, CrouchWalk, Jump) ---
+// --- Animações (clips glTF: Idle, Walk, Run, Attack, AttackStab, AttackShoot, AttackShotgun, CrouchIdle, CrouchWalk, Jump) ---
 
 export interface AnimSet {
   mixer: THREE.AnimationMixer;
@@ -443,9 +443,11 @@ export function updateMobs(
   }
 }
 
-export function startPlayerAttack(player: PlayerEntity, duration: number) {
+export function startPlayerAttack(player: PlayerEntity, duration: number, clip = 'Attack') {
   player.attackTimer = duration;
-  playAnim(player.anim, 'Attack', { once: true, fade: 0.08 });
+  const name = player.anim?.actions.has(clip) ? clip : 'Attack';
+  const clipDuration = player.anim?.actions.get(name)?.getClip().duration ?? duration;
+  playAnim(player.anim, name, { once: true, fade: 0.08, timeScale: clipDuration / Math.max(0.12, duration) });
 }
 
 export function hurtMob(

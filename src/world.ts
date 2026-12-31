@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scene } from './scene';
+import { scene, cam } from './scene';
 import { loadModels, instantiate, getModel, type Models } from './assets';
 import { ACCESSORY_IDS, ITEM_IDS, ITEMS, type ItemId } from './items';
 import { Pickups } from './pickups';
@@ -114,9 +114,11 @@ interface RoofGroup {
   nodes: THREE.Object3D[];
   originalVisible: boolean[];
   footprint: RectCollider;
+  top: number;
   label: string;
   external: boolean;
   opensBuilding: boolean;
+  occluding: boolean;
   hidden: boolean;
 }
 
@@ -125,13 +127,16 @@ interface Building extends RectCollider {
   furniture: THREE.Object3D[];
   walls: { material: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[];
   floor: number;
+  wallTop: number;
   inside: boolean;
+  occluding: boolean;
   opened: boolean;
 }
 
 export interface CutawayState {
   label: string;
   inside: boolean;
+  occluding: boolean;
   roofs: { label: string; nodes: string[]; hidden: boolean }[];
   walls: { opacity: number; transparent: boolean; depthWrite: boolean }[];
   furniture: boolean[];
@@ -335,9 +340,11 @@ export async function buildWorld(
         nodes,
         originalVisible: nodes.map(node => node.visible),
         footprint: transformBounds(x, z, ry, center.x, center.z, size.x / 2, size.z / 2, `${name}:${names[0]}`),
+        top: box.max.y,
         label: names[0],
         external: !!def,
         opensBuilding: def?.opensBuilding === true,
+        occluding: false,
         hidden: false,
       };
     });
@@ -370,7 +377,8 @@ export async function buildWorld(
     });
     buildings.push({
       ...transformBounds(x, z, ry, 0, centerZ, width / 2, depth / 2, name),
-      roofs, furniture: pieces, walls: [...cloned.values()], floor, inside: false, opened: false,
+      roofs, furniture: pieces, walls: [...cloned.values()], floor, wallTop: bounds.max.y,
+      inside: false, occluding: false, opened: false,
     });
     footprints.push({ ...fromBox(bounds, x, z, ry, name), kind: 'building' });
     group.position.set(x, 0, z);
@@ -499,6 +507,33 @@ export async function buildWorld(
     return Math.abs(dx * cos - dz * sin) <= bounds.halfW + margin &&
       Math.abs(dx * sin + dz * cos) <= bounds.halfD + margin;
   }
+
+  /** Distância até à entrada do retângulo orientado ao longo de um raio horizontal. */
+  function rayRectDistance(bounds: RectCollider, ox: number, oz: number, dx: number, dz: number) {
+    const cos = Math.cos(bounds.ry), sin = Math.sin(bounds.ry);
+    const px = (ox - bounds.x) * cos - (oz - bounds.z) * sin;
+    const pz = (ox - bounds.x) * sin + (oz - bounds.z) * cos;
+    const vx = dx * cos - dz * sin;
+    const vz = dx * sin + dz * cos;
+    let near = 0, far = Infinity;
+    for (const [p, v, half] of [[px, vx, bounds.halfW], [pz, vz, bounds.halfD]] as const) {
+      if (Math.abs(v) < 1e-6) {
+        if (Math.abs(p) > half) return Infinity;
+        continue;
+      }
+      const a = (-half - p) / v, b = (half - p) / v;
+      near = Math.max(near, Math.min(a, b));
+      far = Math.min(far, Math.max(a, b));
+      if (near > far) return Infinity;
+    }
+    return near >= 0 ? near : Infinity;
+  }
+  const cameraDx = Math.sin(cam.yaw), cameraDz = Math.cos(cam.yaw);
+  const cameraSlope = Math.tan(cam.pitch);
+  function blocksView(bounds: RectCollider, top: number, px: number, pz: number, baseY: number) {
+    const distance = rayRectDistance(bounds, px, pz, cameraDx, cameraDz);
+    return distance > 0.05 && distance < Infinity && top > baseY + distance * cameraSlope;
+  }
   const floors = [...buildings, ...platforms];
   function heightAt(x: number, z: number) {
     const floor = floors.find(bounds => contains(bounds, x, z))?.floor;
@@ -541,7 +576,19 @@ export async function buildWorld(
           b.inside = inside;
           for (const piece of b.furniture) piece.visible = inside;
         }
-        const opened = inside || b.roofs.some(roof =>
+        // Se o edifício fica entre o jogador e a câmara, a linha de visão sobe
+        // com o pitch isométrico: só oculta enquanto a parede/cobertura a cruza.
+        // Cada cobertura usa a sua própria pegada (beirais/palas incluídos).
+        const eyeY = b.floor + 1;
+        const wallBlocks = !inside && blocksView(b, b.wallTop, px, pz, eyeY);
+        let anyRoofBlocks = false;
+        for (const roof of b.roofs) {
+          roof.occluding = !inside && blocksView(roof.footprint, roof.top, px, pz, eyeY);
+          if (roof.occluding) anyRoofBlocks = true;
+        }
+        const occluding = wallBlocks || anyRoofBlocks;
+        b.occluding = occluding;
+        const opened = inside || occluding || b.roofs.some(roof =>
           roof.opensBuilding && contains(roof.footprint, px, pz, 0.02));
         if (opened !== b.opened) {
           b.opened = opened;
@@ -557,7 +604,7 @@ export async function buildWorld(
           // e palas. Sob a pala da estação o telhado principal também abre; as
           // coberturas independentes ficam visíveis quando não estão por cima.
           const under = contains(roof.footprint, px, pz, 0.02);
-          const hidden = under || (opened && !roof.external);
+          const hidden = under || (opened && !roof.external) || roof.occluding;
           if (hidden === roof.hidden) continue;
           roof.hidden = hidden;
           roof.nodes.forEach((node, index) => {
@@ -569,6 +616,7 @@ export async function buildWorld(
     cutawayState: () => buildings.map(b => ({
       label: b.label,
       inside: b.inside,
+      occluding: b.occluding,
       roofs: b.roofs.map(roof => ({
         label: roof.label, nodes: roof.nodes.map(node => node.name), hidden: roof.hidden,
       })),
