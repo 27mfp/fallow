@@ -10,7 +10,7 @@
   .recipe { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; }
 }
 @media (max-width: 860px) {
-  #inventory { display: block; overflow: auto; padding-bottom: 70px; background: rgba(6, 9, 10, 0.7); }
+  #inventory { display: block; overflow: auto; padding-bottom: 70px; background: rgba(8, 11, 9, 0.82); }
   .side-panel, #ground-panel { width: auto; max-height: none; margin-bottom: 10px; }
   #ground-zone { display: block; justify-items: normal; }
   .scroll-area { overflow: visible; }
