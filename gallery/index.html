@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zona Morta — Galeria de modelos</title>
+<title>Zona Morta — Galeria</title>
 <style>
   :root {
     --bg: #14181b;
@@ -40,12 +40,22 @@
   #viewer .info { font-size: 12px; color: var(--muted); }
   #loading { padding: 40px 28px; color: var(--muted); font-size: 13px; }
 </style>
+<link rel="stylesheet" href="./showcase.css">
+<link rel="icon" href="data:,">
 </head>
 <body>
 <header>
   <h1>ZONA MORTA</h1>
-  <p>Galeria de modelos 3D · <span id="count">a carregar…</span></p>
+  <p>Galeria</p>
+  <a class="open-game" href="../dist/index.html" target="_blank" rel="noopener">Abrir jogo ↗</a>
 </header>
+<nav class="tabs" role="tablist" aria-label="Galeria">
+  <button id="tab-models" role="tab" aria-selected="true" aria-controls="panel-models">Modelos 3D</button>
+  <button id="tab-audio" role="tab" aria-selected="false" aria-controls="panel-audio" tabindex="-1">Áudio</button>
+  <button id="tab-maps" role="tab" aria-selected="false" aria-controls="panel-maps" tabindex="-1">Mapas &amp; Atmosfera</button>
+  <button id="tab-crafting" role="tab" aria-selected="false" aria-controls="panel-crafting" tabindex="-1">Crafting &amp; Skills</button>
+</nav>
+<section id="panel-models" role="tabpanel" aria-labelledby="tab-models">
 <div id="filters">
   <button data-cat="all" class="active">Todos</button>
   <button data-cat="edificios">Edifícios</button>
@@ -54,10 +64,15 @@
   <button data-cat="personagens">Personagens</button>
   <button data-cat="armas">Armas</button>
   <button data-cat="itens">Itens</button>
-  <input id="search" type="search" placeholder="pesquisar…" autocomplete="off">
+  <span id="count" role="status">A carregar…</span>
+  <input id="search" aria-label="Pesquisar modelos" type="search" placeholder="pesquisar…" autocomplete="off">
 </div>
 <div id="loading">A carregar modelos…</div>
 <main id="grid"></main>
+</section>
+<section class="showcase" id="panel-audio" role="tabpanel" aria-labelledby="tab-audio" tabindex="0" hidden></section>
+<section class="showcase" id="panel-maps" role="tabpanel" aria-labelledby="tab-maps" tabindex="0" hidden></section>
+<section class="showcase" id="panel-crafting" role="tabpanel" aria-labelledby="tab-crafting" tabindex="0" hidden></section>
 
 <div id="viewer">
   <div class="box">
@@ -82,5 +97,6 @@
 }
 </script>
 <script type="module" src="./gallery.js"></script>
+<script type="module" src="./showcase.js"></script>
 </body>
 </html>

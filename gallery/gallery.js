@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 
 const CATEGORIES = {
@@ -37,7 +37,6 @@ for (const [cat, names] of Object.entries(CATEGORIES)) {
   for (const name of names) allModels.push({ name, cat });
 }
 
-const loader = new GLTFLoader();
 const grid = document.getElementById('grid');
 const loading = document.getElementById('loading');
 const countEl = document.getElementById('count');
@@ -56,7 +55,6 @@ thumbRenderer.setPixelRatio(1);
 thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const WORLD_FRONT_NEG_Z = new Set(['edificios', 'veiculos', 'props']);
-const CACHE_BUST = Date.now();
 
 function thumbYawFor(cat) {
   // Edifícios, veículos e props têm frente em -Z no glTF; personagens, armas e itens em +Z.
@@ -154,7 +152,7 @@ const loaded = new Map();
 async function loadAll() {
   await Promise.all(allModels.map(async entry => {
     try {
-      const gltf = await loader.loadAsync(`../assets/models/${entry.name}.glb?v=${CACHE_BUST}`);
+      const gltf = await loadModel(entry.name);
       entry.scene = gltf.scene;
       entry.animations = gltf.animations;
       entry.tris = countTriangles(gltf.scene);
@@ -191,16 +189,16 @@ function buildGrid() {
   for (const entry of allModels) {
     if (activeCat !== 'all' && entry.cat !== activeCat) continue;
     if (searchTerm && !entry.name.includes(searchTerm)) continue;
-    if (entry.error) continue;
+    if (entry.error || !entry.size) continue;
     shown++;
-    const card = document.createElement('div');
+    const card = document.createElement('button');
     card.className = 'card';
     const canvas = document.createElement('canvas');
     canvas.width = 256; canvas.height = 256;
-    const name = document.createElement('div');
+    const name = document.createElement('span');
     name.className = 'name';
     name.textContent = entry.name;
-    const meta = document.createElement('div');
+    const meta = document.createElement('span');
     meta.className = 'meta';
     const dims = entry.size;
     const animTag = entry.animations.length ? ` · ${entry.animations.length} anims` : '';
