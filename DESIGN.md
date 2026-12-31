@@ -22,7 +22,7 @@ Survival moderno estilo DayZ + extração estilo Tarkov/Zero Sievert + hideout i
 ## Base e distritos de raid (inspiração ROB RUN)
 Decisão de 2026-12-31. A **Base** é segura, persistente e cresce por compra. Os **mapas de raid** são perigosos e repõem loot e inimigos em cada incursão. Evolui o par Zona Rural/Cidade acima: a Zona Rural acolhe a base e a cidade divide-se em distritos por tier.
 
-> Estado: só os [interiores lootáveis](#interiores-lootáveis) estão no jogo, na Zona Rural. Base em tiers, Cargo e distritos são roadmap.
+> Estado: os [interiores lootáveis](#interiores-lootáveis) estão no jogo na Zona Rural. A galeria inclui os modelos das Bases T1/T3, dos seis objetos de Cargo, das duas estações e dos oito novos POIs. A progressão da Base, o transporte e processamento de Cargo e os distritos jogáveis estão previstos no roadmap.
 
 ### Base em 3 tiers
 | Tier | Local | Acesso | Estações e capacidade | Black Market |

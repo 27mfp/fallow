@@ -16,6 +16,7 @@ A partir da raiz do projeto (`zona-morta/`):
 blender --background --python blender/world/gen_buildings.py   # 13 edifícios
 blender --background --python blender/world/gen_vehicles.py    # 5 veículos
 blender --background --python blender/world/gen_props.py       # 18 props
+blender --background --python blender/world/gen_cargo_and_bases.py  # 6 Cargo, 2 estações e bases T1/T3
 ```
 
 Cada script exporta diretamente para `assets/models/<nome>.glb` e imprime o
@@ -27,7 +28,10 @@ número de triângulos de cada asset. Regenerar é idempotente (sobrescreve).
   primitivas (`box`, `cyl`, `cone`, `wedge`), peças de edifício
   (`wall_front`, `window`, `door`, `flat_roof`) e exportação.
 - `world/gen_buildings.py`, `world/gen_vehicles.py`, `world/gen_props.py` —
-  um gerador por categoria.
+  geradores principais de edifícios, veículos e props.
+- `world/gen_cargo_and_bases.py` — exporta os seis objetos de Cargo, as estações
+  `cargo_workbench` e `grow_table` e as bases `trailer_base` e `mansion_base`.
+  Aceita nomes depois de `--` para regenerar apenas os modelos indicados.
 
 ## Convenções
 

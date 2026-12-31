@@ -22,7 +22,7 @@ Executa os comandos abaixo na raiz de `zona-morta/`, dentro da worktree ativa.
 | [src/cityMap.ts](src/cityMap.ts) | Dados e validação de layout da cidade, POIs, loot, inimigos e extrações. |
 | [blender/world/](blender/world/) | Geradores Blender headless de edifícios, veículos e props, com biblioteca comum. |
 | [blender/chars/](blender/chars/) | Gerador de personagens, armas e loot, pipeline de rig e validação. |
-| [assets/models/](assets/models/) | 91 ficheiros `.glb` versionados, carregados pelo jogo e pela galeria. |
+| [assets/models/](assets/models/) | Modelos `.glb` versionados, carregados pelo jogo e pela galeria. |
 | [gallery/](gallery/) | Catálogo de modelos, visualizador de animações e renders de referência. |
 | [scripts/capture.mjs](scripts/capture.mjs) | Capturas Playwright de layout rural, marcha e perseguição. |
 
@@ -67,6 +67,8 @@ blender --background --python blender/chars/gen_modular_survivor.py -- male fema
 # Edifícios e props.
 blender --background --python blender/world/gen_buildings.py -- house_a train_station
 blender --background --python blender/world/gen_props.py -- bench workbench
+# Cargo, estações de Cargo e bases.
+blender --background --python blender/world/gen_cargo_and_bases.py -- cargo_safe grow_table trailer_base
 # Um veículo. O ponto de entrada normal de gen_vehicles.py gera os cinco.
 blender --background --python-expr "import runpy; runpy.run_path('blender/world/gen_vehicles.py')['car_sedan']()"
 ```

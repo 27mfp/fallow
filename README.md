@@ -11,7 +11,7 @@ Motor: Three.js + Vite + TypeScript, câmara isométrica fixa estilo Project Zom
 - [x] Design registado
 - [x] Câmara isométrica fixa (ortográfica, yaw/pitch fixos, zoom limitado)
 - [ ] Cutaway de telhados ao entrar em edifícios
-- [x] Modelos visuais no Blender (67 assets: edifícios, POIs, personagens, veículos, armas, itens, props)
+- [x] Modelos visuais no Blender (edifícios, POIs, personagens, veículos, armas, itens, props e Cargo)
 - [ ] Mundo: Zona Rural (hub) + Cidade (raid)
 
 ## Desenvolvimento
@@ -24,8 +24,9 @@ npm run build
 
 ## Galeria de modelos
 
-`gallery/` mostra todos os 67 modelos (miniaturas, filtros, pesquisa e
-visualizador com rotação e animações). Precisa de um servidor HTTP na raiz de
+`gallery/` mostra todos os modelos (miniaturas, filtros, pesquisa e
+visualizador com rotação, animações, cutaway e controlos das estações incrementais).
+Precisa de um servidor HTTP na raiz de
 `zona-morta/`:
 
 ```sh

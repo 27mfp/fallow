@@ -7,6 +7,8 @@ const CATEGORIES = {
     'house_a', 'house_b', 'shop_small', 'pharmacy', 'electronics_shop', 'gun_shop',
     'hospital_block', 'factory_warehouse', 'mall_entrance', 'train_station', 'farm_barn',
     'gas_station', 'hideout_shack',
+    'convenience_store', 'hardware_store', 'jewelry_store', 'nightclub_bar',
+    'bank', 'police_station', 'hotel', 'museum_gallery', 'trailer_base', 'mansion_base',
   ],
   veiculos: ['car_sedan', 'car_pickup', 'car_van', 'car_wreck', 'train_wagon'],
   props: [
@@ -16,6 +18,7 @@ const CATEGORIES = {
     'campfire', 'bed', 'drug_lab',
     'fire_hydrant', 'mailbox', 'trash_bin', 'road_barrier', 'vending_machine', 'bus_stop',
     'trash_pile', 'cardboard_boxes',
+    'cargo_workbench', 'grow_table',
   ],
   interiores: [
     'fridge', 'stove', 'kitchen_counter', 'dining_table', 'toilet', 'bathroom_sink', 'bathtub',
@@ -26,6 +29,10 @@ const CATEGORIES = {
   ],
   personagens: ['survivor', 'survivor_male', 'survivor_female', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader', 'scavenger', 'boss'],
   armas: ['pistol', 'rifle', 'shotgun', 'melee_axe', 'knife', 'barbed_bat', 'wooden_bat'],
+  cargo: [
+    'cargo_weed_plant', 'cargo_safe', 'cargo_weapon_case', 'cargo_money_bag',
+    'cargo_art_statue', 'cargo_jewelry_box',
+  ],
   itens: [
     'medkit', 'bandage', 'ammo_box', 'backpack', 'food_can', 'water_bottle', 'book', 'key',
     'gpu', 'laptop', 'crypto_coin', 'drug_plant', 'drug_pack', 'flashlight', 'battery', 'tire',
@@ -41,7 +48,7 @@ const CATEGORIES = {
 
 const CAT_LABEL = {
   edificios: 'Edifício', veiculos: 'Veículo', props: 'Prop', interiores: 'Interior',
-  personagens: 'Personagem', armas: 'Arma', itens: 'Item',
+  personagens: 'Personagem', armas: 'Arma', itens: 'Item', cargo: 'Cargo',
 };
 
 const allModels = [];
@@ -67,7 +74,7 @@ thumbRenderer.setSize(thumbSize, thumbSize);
 thumbRenderer.setPixelRatio(1);
 thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
 
-const WORLD_FRONT_NEG_Z = new Set(['edificios', 'veiculos', 'props', 'interiores']);
+const WORLD_FRONT_NEG_Z = new Set(['edificios', 'veiculos', 'props', 'interiores', 'cargo']);
 
 function thumbYawFor(cat) {
   // Edifícios, veículos e props têm frente em -Z no glTF; personagens, armas e itens em +Z.
@@ -724,7 +731,36 @@ function setupViewerControls(entry, model) {
     return;
   }
 
-  if (entry.name === 'workbench') {
+  if (entry.name === 'grow_table') {
+    let plants = 4;
+    let lightsOn = true;
+    const apply = () => {
+      setNodePrefixVisible(model, name => {
+        const slot = /^slot_plant_0([1-4])$/.exec(name);
+        if (slot) return Number(slot[1]) <= plants;
+        if (name === 'upgrade_uv_lights') return lightsOn;
+        return undefined;
+      });
+    };
+    const label = document.createElement('span');
+    label.className = 'ctrl-label';
+    label.textContent = 'Vasos:';
+    const { group } = makeStageButtons(
+      Array.from({ length: 5 }, (_, value) => ({ value, label: String(value) })),
+      plants,
+      value => { plants = value; apply(); },
+    );
+    const { label: lightsToggle } = makeToggle('Iluminação UV', lightsOn, on => {
+      lightsOn = on;
+      apply();
+    });
+    viewerControls.append(label, group, lightsToggle);
+    viewerControls.hidden = false;
+    apply();
+    return;
+  }
+
+  if (entry.name === 'workbench' || entry.name === 'cargo_workbench') {
     const apply = lvl => {
       setNodePrefixVisible(model, name => {
         if (name.startsWith('upgrade_01')) return lvl >= 1;
@@ -736,12 +772,10 @@ function setupViewerControls(entry, model) {
     const lbl = document.createElement('span');
     lbl.className = 'ctrl-label';
     lbl.textContent = 'Estágio:';
-    const { group } = makeStageButtons([
-      { value: 0, label: 'Base' },
-      { value: 1, label: 'Nível 1' },
-      { value: 2, label: 'Nível 2' },
-      { value: 3, label: 'Nível 3' },
-    ], 3, apply);
+    const labels = entry.name === 'cargo_workbench'
+      ? ['Base', 'Torno', 'Serra', 'Ferramentas de fechaduras']
+      : ['Base', 'Nível 1', 'Nível 2', 'Nível 3'];
+    const { group } = makeStageButtons(labels.map((label, value) => ({ value, label })), 3, apply);
     viewerControls.append(lbl, group);
     viewerControls.hidden = false;
     apply(3);

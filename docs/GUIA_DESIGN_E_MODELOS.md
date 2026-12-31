@@ -215,8 +215,11 @@ Para exportar um só modelo, usa a chamada seletiva do [manual operacional](../A
 ## 6. Props e estações do esconderijo
 
 Define a função e regista-a em `PROPS` de
-[gen_props.py](../blender/world/gen_props.py). Mantém a base em `z = 0`,
-a frente em `+Y` para props orientáveis e **zero nós `roof*`**.
+[gen_props.py](../blender/world/gen_props.py). Os objetos de Cargo, as estações
+`cargo_workbench` e `grow_table` e as bases T1/T3 partilham o gerador
+[gen_cargo_and_bases.py](../blender/world/gen_cargo_and_bases.py) e a lista
+`BUILDERS`. Mantém a base em `z = 0`, a frente em `+Y` para props orientáveis
+e **zero nós `roof*`** nos props, no Cargo e nas estações.
 
 Para árvores, `limb_chain()` gera malhas contínuas a partir de pares
 (posição, raio). Usa `LimbChain.at(seg_idx, t)`, `radius()` e `tangent()`
