@@ -7,4 +7,5 @@ export {
   createSkillsState, getAttributes, getSkillXpBonusPercent, gainSkillXp, xpToNextLevel,
 } from '../src/skills.ts';
 export { buildWorld, WORLD_HALF } from '../src/world.ts';
+export { Stations } from '../src/stations.ts';
 export { scene as ruralScene } from '../src/scene.ts';

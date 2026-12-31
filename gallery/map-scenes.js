@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { instantiate, loadModels } from './models.js';
 import {
   CITY_HALF, CITY_ROADS, CITY_RAIL, CITY_RAIL_Z, CITY_BUILDINGS, CITY_VEHICLES, CITY_PROPS,
-  buildWorld, ruralScene, WORLD_HALF,
+  buildWorld, Stations, ruralScene, WORLD_HALF,
 } from './showcase-bundle.js';
 
 function floor(group, bounds, height, color) {
@@ -72,7 +72,7 @@ export async function makeCity() {
 }
 
 export async function makeRural() {
-  const { footprints } = await buildWorld();
+  const { footprints } = await buildWorld(new Stations(null));
   const group = new THREE.Group();
   group.add(...ruralScene.children.slice());
   // As superfícies compridas do mundo rural definem as estradas e os carris da planta.
