@@ -3,22 +3,28 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 // O Vite inline os .glb (assetsInlineLimit alto no vite.config) para o build
-// continuar a ser um único HTML.
+// continuar a ser um único HTML. Um caminho sem ficheiro é ignorado pelo glob.
 const modelUrls = import.meta.glob([
   '../assets/models/alcohol_bottle.glb',
   '../assets/models/ammo_box.glb',
   '../assets/models/armor_vest.glb',
   '../assets/models/backpack.glb',
+  '../assets/models/balaclava.glb',
   '../assets/models/bandage.glb',
   '../assets/models/barbed_bat.glb',
   '../assets/models/barbed_wire.glb',
   '../assets/models/barrel.glb',
   '../assets/models/battery.glb',
+  '../assets/models/beanie.glb',
   '../assets/models/bed.glb',
+  '../assets/models/belt.glb',
   '../assets/models/bench.glb',
   '../assets/models/blueprint.glb',
   '../assets/models/book.glb',
+  '../assets/models/boonie_hat.glb',
+  '../assets/models/boots.glb',
   '../assets/models/campfire.glb',
+  '../assets/models/cap.glb',
   '../assets/models/car_pickup.glb',
   '../assets/models/car_sedan.glb',
   '../assets/models/car_van.glb',
@@ -79,8 +85,10 @@ const modelUrls = import.meta.glob([
   '../assets/models/shop_small.glb',
   '../assets/models/shotgun.glb',
   '../assets/models/small_bag.glb',
+  '../assets/models/sneakers.glb',
   '../assets/models/steel_pipe.glb',
   '../assets/models/street_sign.glb',
+  '../assets/models/sunglasses.glb',
   '../assets/models/survivor.glb',
   '../assets/models/tactical_jacket.glb',
   '../assets/models/tactical_pouch.glb',

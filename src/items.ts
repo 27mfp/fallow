@@ -1,7 +1,14 @@
 export type ItemCategory = 'weapon' | 'consumable' | 'material' | 'loot' | 'clothing';
 
-export const BODY_SLOTS = { torso: 'Tronco', legs: 'Calças', vest: 'Colete / Rig', pouch: 'Bolsa', backpack: 'Mochila' } as const;
+// A ordem define onde o saque entra primeiro.
+export const BODY_SLOTS = {
+  torso: 'Tronco', legs: 'Pernas', vest: 'Colete / Rig', pouch: 'Bolsa', backpack: 'Mochila',
+  head: 'Cabeça', face: 'Rosto', waist: 'Cintura', feet: 'Pés',
+} as const;
 export type BodySlot = keyof typeof BODY_SLOTS;
+
+export const WEAPON_SLOTS = { primary1: 'Primária 1', primary2: 'Primária 2', holster: 'Coldre' } as const;
+export type WeaponSlot = keyof typeof WEAPON_SLOTS;
 
 export type WeaponDef =
   | { kind: 'melee'; damage: number; range: number; cooldown: number; arcDeg: number }
@@ -19,13 +26,15 @@ export interface ItemDef {
   containerSlots?: number;
   damageReduction?: number;
   weapon?: WeaponDef;
+  /** Arma curta que cabe no coldre. */
+  sidearm?: true;
   consume?: { hp?: number; hunger?: number; thirst?: number; energy?: number };
 }
 
 const CATALOG = {
-  knife: ['Faca de combate', 'weapon', 0.35, 1, 'Lâmina curta para golpes rápidos.', { weapon: { kind: 'melee', damage: 32, range: 1.8, cooldown: 0.48, arcDeg: 100 } }],
+  knife: ['Faca de combate', 'weapon', 0.35, 1, 'Lâmina curta para golpes rápidos.', { weapon: { kind: 'melee', damage: 32, range: 1.8, cooldown: 0.48, arcDeg: 100 }, sidearm: true }],
   melee_axe: ['Machado', 'weapon', 1.6, 1, 'Golpe pesado com um arco largo.', { weapon: { kind: 'melee', damage: 55, range: 2.15, cooldown: 0.75, arcDeg: 115 } }],
-  pistol: ['Pistola 9 mm', 'weapon', 0.85, 1, 'Arma leve para distâncias curtas.', { weapon: { kind: 'ranged', damage: 34, range: 17, cooldown: 0.38, ammoCost: 1 } }],
+  pistol: ['Pistola 9 mm', 'weapon', 0.85, 1, 'Arma leve para distâncias curtas.', { weapon: { kind: 'ranged', damage: 34, range: 17, cooldown: 0.38, ammoCost: 1 }, sidearm: true }],
   rifle: ['Rifle de assalto', 'weapon', 3.4, 1, 'Arma de fogo com maior alcance.', { weapon: { kind: 'ranged', damage: 42, range: 26, cooldown: 0.23, ammoCost: 1 } }],
   shotgun: ['Caçadeira', 'weapon', 3.2, 1, 'Cinco chumbos num cone curto.', { weapon: { kind: 'ranged', damage: 17, range: 11, cooldown: 0.8, ammoCost: 1, pellets: 5 } }],
   medkit: ['Estojo de primeiros socorros', 'consumable', 0.8, 3, 'Recupera até 60 pontos de vida.', { consume: { hp: 60 } }],
@@ -69,6 +78,14 @@ const CATALOG = {
   small_bag: ['Mala pequena', 'clothing', 0.6, 1, 'Mala ligeira com oito slots.', { equipSlot: 'backpack', containerSlots: 8 }],
   backpack: ['Mochila', 'clothing', 1.1, 1, 'Mochila com 16 slots.', { equipSlot: 'backpack', containerSlots: 16 }],
   large_backpack: ['Mala grande', 'clothing', 1.8, 1, 'Mala de carga com 24 slots.', { equipSlot: 'backpack', containerSlots: 24 }],
+  boots: ['Botas de combate', 'clothing', 1.2, 1, 'Botas de couro de cano alto.', { equipSlot: 'feet' }],
+  sneakers: ['Sapatilhas', 'clothing', 0.5, 1, 'Calçado leve para o dia a dia.', { equipSlot: 'feet' }],
+  belt: ['Cinto', 'clothing', 0.25, 1, 'Cinto resistente com fivela metálica.', { equipSlot: 'waist' }],
+  beanie: ['Gorro', 'clothing', 0.1, 1, 'Gorro de malha para noites frias.', { equipSlot: 'head' }],
+  cap: ['Boné', 'clothing', 0.12, 1, 'Boné de pala curva.', { equipSlot: 'head' }],
+  boonie_hat: ['Chapéu de abas', 'clothing', 0.15, 1, 'Chapéu de campo com aba larga.', { equipSlot: 'head' }],
+  sunglasses: ['Óculos de sol', 'clothing', 0.04, 1, 'Óculos escuros de armação leve.', { equipSlot: 'face' }],
+  balaclava: ['Balaclava', 'clothing', 0.1, 1, 'Máscara de malha que cobre o rosto.', { equipSlot: 'face' }],
   wooden_bat: ['Taco de madeira', 'weapon', 1.1, 1, 'Taco de alcance médio.', { weapon: { kind: 'melee', damage: 38, range: 2.1, cooldown: 0.62, arcDeg: 110 } }],
   barbed_bat: ['Taco com arame farpado', 'weapon', 1.35, 1, 'Taco reforçado para combate corpo a corpo.', { weapon: { kind: 'melee', damage: 48, range: 2.15, cooldown: 0.68, arcDeg: 115 } }],
   barbed_wire: ['Arame farpado', 'material', 0.42, 8, 'Arame para reforçar equipamento.'],
@@ -80,7 +97,7 @@ const CATALOG = {
   barrel: ['Barril', 'material', 2.8, 1, 'Recipiente reaproveitável para montagens do abrigo.'],
   water_collector: ['Recolhedor de água', 'loot', 3.2, 1, 'Recolhedor montado na bancada.'],
   generator: ['Gerador', 'loot', 7.5, 1, 'Gerador montado na bancada.'],
-} satisfies Record<string, [string, ItemCategory, number, number, string, (Pick<ItemDef, 'weapon' | 'consume' | 'equipSlot' | 'containerSlots' | 'damageReduction'>)?]>;
+} satisfies Record<string, [string, ItemCategory, number, number, string, (Pick<ItemDef, 'weapon' | 'sidearm' | 'consume' | 'equipSlot' | 'containerSlots' | 'damageReduction'>)?]>;
 
 export type ItemId = keyof typeof CATALOG;
 export const ITEM_IDS = Object.keys(CATALOG) as ItemId[];
@@ -88,6 +105,11 @@ export const ITEMS = Object.fromEntries(ITEM_IDS.map(id => {
   const [name, category, weight, maxStack, description, effects] = CATALOG[id];
   return [id, { id, name, category, model: id, weight, maxStack, description, ...effects } satisfies ItemDef];
 })) as Record<ItemId, ItemDef>;
+
+/** Acessórios cujo .glb pode ainda não existir. Sem modelo, usam o ícone SVG e não aparecem no mapa. */
+export const ACCESSORY_IDS = [
+  'boots', 'sneakers', 'belt', 'beanie', 'cap', 'boonie_hat', 'sunglasses', 'balaclava',
+] as const satisfies readonly ItemId[];
 
 export const AMMO_PER_BOX = 12;
 

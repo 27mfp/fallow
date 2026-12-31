@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { scene } from './scene';
-import { loadModels, instantiate, getModel } from './assets';
-import { ITEM_IDS, ITEMS } from './items';
+import { loadModels, instantiate, getModel, type Models } from './assets';
+import { ACCESSORY_IDS, ITEM_IDS, ITEMS, type ItemId } from './items';
 import { Pickups } from './pickups';
 import { hasClearPath, type RectCollider } from './collision';
 import { STATION_ACTIONS, Stations, type StationPoint, type StationProp } from './stations';
@@ -73,6 +73,7 @@ export interface Footprint {
 }
 
 export interface World {
+  models: Models;
   player: PlayerEntity;
   mobs: Mob[];
   lamps: { x: number; z: number }[];
@@ -107,8 +108,14 @@ const MODELS_USED = [
   'survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
 ];
 
-export async function buildWorld(stations: Stations, savedPickups?: unknown, seedStations = true): Promise<World> {
-  const models = await loadModels([...new Set([...MODELS_USED, ...ITEM_IDS.map(id => ITEMS[id].model)])]);
+export async function buildWorld(stations: Stations, savedPickups?: unknown, seedStations = true, seededAccessories?: unknown): Promise<World> {
+  const accessories: readonly ItemId[] = ACCESSORY_IDS;
+  const required = ITEM_IDS.filter(id => !accessories.includes(id)).map(id => ITEMS[id].model);
+  const models = await loadModels([...new Set([...MODELS_USED, ...required])]);
+  await Promise.all(accessories.map(id => loadModels([ITEMS[id].model]).then(
+    loaded => loaded.forEach((asset, name) => models.set(name, asset)),
+    () => undefined, // O acessório ainda não tem modelo.
+  )));
   const colliders: RectCollider[] = [];
   const footprints: Footprint[] = [];
 
@@ -366,10 +373,10 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
   const approach = stationPoints.map(point => ({
     point, obstacles: colliders.filter(collider => collider.label !== point.kind),
   }));
-  const pickups = new Pickups(models, colliders, WORLD_LIMIT, heightAt, savedPickups, seedStations);
+  const pickups = new Pickups(models, colliders, WORLD_LIMIT, heightAt, savedPickups, seedStations, seededAccessories);
 
   return {
-    player, mobs, pickups, lamps, heightAt,
+    models, player, mobs, pickups, lamps, heightAt,
     setLamps: intensity => {
       for (const material of lampMaterials) material.emissiveIntensity = intensity;
     },

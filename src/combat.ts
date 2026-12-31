@@ -10,7 +10,7 @@ import { WORLD_LIMIT, type World } from './world';
 
 type Point = { x: number; z: number };
 
-const FISTS: WeaponDef = { kind: 'melee', damage: 15, range: 1.5, cooldown: 0.5, arcDeg: 90 };
+export const FISTS: WeaponDef = { kind: 'melee', damage: 15, range: 1.5, cooldown: 0.5, arcDeg: 90 };
 const TRACER = new THREE.MeshBasicMaterial({ color: 0xffdf8f });
 const FLASH = new THREE.MeshBasicMaterial({ color: 0xffbc60 });
 const TRACE_GEOMETRY = new THREE.CylinderGeometry(0.018, 0.018, 1, 5);

@@ -12,60 +12,66 @@
 <div id="hud" hidden>
   <div id="damage" aria-hidden="true"></div>
   <section class="status-card" aria-label="Estado do sobrevivente">
-    <h2>Vitais</h2>
     <div id="vitals"></div>
-    <div class="weight-row" id="armor-row" hidden><span>Armadura</span><strong id="armor"></strong></div>
-    <div class="weight-row"><span>Peso</span><strong id="carry-weight"></strong></div>
-    <div class="weight-row"><span>Slots ocupados</span><strong id="carry-slots"></strong></div>
+    <div class="load-row">
+      <span id="armor-badge" class="stat" hidden><strong id="armor"></strong></span>
+      <span id="weight-badge" class="stat"><strong id="carry-weight"></strong></span>
+      <span id="slots-badge" class="stat"><strong id="carry-slots"></strong></span>
+    </div>
   </section>
   <div class="field-tools">
-    <p id="conditions"></p>
+    <p id="conditions"><span id="clock"></span></p>
     <div class="field-actions">
-      <button id="flashlight-toggle" type="button" aria-pressed="false"><kbd>F</kbd> Lanterna</button>
-      <button id="sound-toggle" type="button" aria-pressed="true"><kbd>M</kbd> Som</button>
-      <button id="inventory-toggle" type="button" aria-controls="inventory" aria-expanded="false"><kbd>I</kbd> Mochila</button>
-      <button id="crafting-toggle" type="button" aria-controls="inventory" aria-expanded="false"><kbd>C</kbd> Crafting</button>
+      <button id="flashlight-toggle" type="button" aria-label="Lanterna" title="Lanterna" aria-pressed="false"><kbd>F</kbd></button>
+      <button id="sound-toggle" type="button" aria-label="Som" title="Som" aria-pressed="true"><kbd>M</kbd></button>
+      <button id="inventory-toggle" type="button" aria-label="Inventário" title="Inventário" aria-controls="inventory" aria-expanded="false"><kbd>Tab</kbd></button>
+      <button id="crafting-toggle" type="button" aria-label="Crafting" title="Crafting" aria-controls="inventory" aria-expanded="false"><kbd>C</kbd></button>
     </div>
   </div>
-  <section id="inventory" aria-labelledby="inventory-title" hidden>
-    <header class="panel-header">
-      <div><h1 id="inventory-title">Inventário</h1><p id="panel-weight"></p></div>
-      <button id="inventory-close" type="button"><kbd>Esc</kbd> Fechar</button>
-    </header>
-    <div class="inventory-columns">
-      <section class="inventory-column" aria-labelledby="ground-title">
-        <h2 id="ground-title">Proximidade <small>Chão · 2,8 m</small></h2>
-        <div id="nearby-list" class="column-content"></div>
-      </section>
-      <section class="inventory-column" aria-labelledby="gear-title">
-        <h2 id="gear-title">Equipamento corporal</h2>
-        <div id="equipment-list" class="column-content">
-          <div id="body-slots"></div>
-          <div id="item-detail" hidden></div>
-          <div id="containers"></div>
-        </div>
-      </section>
-      <section class="inventory-column" aria-label="Fabrico e competências">
-        <div class="panel-tabs">
-          <button id="show-recipes" type="button" aria-controls="recipe-panel" aria-pressed="true">Crafting</button>
-          <button id="show-skills" type="button" aria-controls="skill-panel" aria-pressed="false">Competências</button>
-        </div>
-        <div id="recipe-panel">
-          <div id="station-filters" aria-label="Filtrar por estação"></div>
-          <div id="recipe-list" class="column-content"></div>
-        </div>
-        <div id="skill-panel" class="column-content" hidden></div>
+  <section id="inventory" aria-label="Inventário" tabindex="-1" hidden>
+    <aside id="body-panel" class="side-panel" aria-labelledby="inventory-title">
+      <header class="panel-header">
+        <h1 id="inventory-title">Inventário</h1>
+        <p id="panel-load"></p>
+        <meter id="panel-weight" min="0" aria-label="Peso transportado"></meter>
+      </header>
+      <div id="body-sections" class="scroll-area"></div>
+      <div id="safe-section"></div>
+    </aside>
+    <div id="ground-zone">
+      <section id="ground-panel" aria-labelledby="ground-title">
+        <header class="panel-header">
+          <h2 id="ground-title">Ao redor · 3,0 m</h2>
+          <p id="ground-count"></p>
+        </header>
+        <div id="nearby-list" class="scroll-area"></div>
       </section>
     </div>
+    <aside id="gear-panel" class="side-panel" aria-label="Equipamento, crafting e skills">
+      <header class="panel-tabs">
+        <button id="show-inventory" type="button" aria-controls="equipment-panel">Equip. &amp; Mãos</button>
+        <button id="show-crafting" type="button" aria-controls="recipe-panel">Crafting</button>
+        <button id="show-skills" type="button" aria-controls="skill-panel">Skills</button>
+        <button id="inventory-close" type="button" aria-label="Fechar inventário" title="Fechar · Tab ou Esc"></button>
+      </header>
+      <div id="equipment-panel" class="scroll-area"></div>
+      <div id="recipe-panel" hidden>
+        <div id="station-filters" role="group" aria-label="Filtrar por estação"></div>
+        <div id="recipe-list" class="scroll-area"></div>
+      </div>
+      <div id="skill-panel" class="scroll-area" hidden></div>
+    </aside>
   </section>
   <div class="action-area">
-    <div id="interaction" hidden><kbd>E</kbd><span></span></div>
-    <section class="equipment" aria-label="Equipamento rápido">
-      <div class="equipment-info"><strong id="equipped"></strong><span id="ammo"></span></div>
+    <div id="interaction" hidden><kbd>E</kbd><img class="item-icon" alt=""><span></span></div>
+    <section class="equipment" aria-label="Atalhos rápidos">
+      <p class="equipment-info"><strong id="equipped"></strong><span id="ammo"></span></p>
       <div id="hotbar"></div>
     </section>
   </div>
   <div id="toasts" role="status" aria-live="polite"></div>
+  <div id="item-tooltip" role="tooltip" hidden></div>
+  <div id="context-menu" role="menu" hidden></div>
 </div>
 <script type="module" src="/src/main.ts"></script>
 </body>

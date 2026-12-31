@@ -5,15 +5,18 @@ import { moveWithCollision } from './collision';
 import { PLAYER_RADIUS, playAnim, updateAnim, updateMobs } from './entities';
 import type { World } from './world';
 import { Combat } from './combat';
-import { Hud, type PanelTab } from './hud';
-import { Inventory, loadSave, saveGame, type SlotRef, type Stack } from './inventory';
-import { ITEMS, type BodySlot, type ItemId } from './items';
+import { Hud } from './hud';
+import { warmIcons } from './icons';
+import { HOTBAR_SIZE, Inventory, loadSave, saveGame, type SlotRef, type Stack } from './inventory';
+import { ITEM_IDS, ITEMS, type BodySlot, type ItemId } from './items';
+import type { PanelTab } from './panel';
 import { pickupLabel, type Pickup } from './pickups';
 import { audio } from './audio';
 import { AtmosphereController, type Weather } from './atmosphere';
-import { STATION_ACTIONS, STATION_TAB, Stations, type StationPoint } from './stations';
+import { STATION_ACTIONS, STATION_TAB, Stations, type StationPoint, type StationProp } from './stations';
 import { Crafting } from './crafting';
 import { createSkillsState, deserializeSkills, gainSkillXp, serializeSkills, SKILL_NAMES, type SkillXpEvent } from './skills';
+import { canTransfer, type ItemSource, type ItemTarget } from './transfer';
 
 type Vec2 = { x: number; z: number };
 
@@ -78,14 +81,15 @@ for (const event of ['pointerdown', 'keydown']) {
 }
 
 const hud = new Hud(inventory, crafting, {
-  slot: selectSlot, equip, unequip, use: useItem, drop, moveSafe, pickup,
-  toggle: toggleInventory, craft, flashlight: toggleFlashlight, mute: toggleMute,
+  slot: selectSlot, use: useItem, reload, stow, assign, dropOne, pickup, transfer,
+  toggle: toggleInventory, station: useStation, craft, flashlight: toggleFlashlight, mute: toggleMute,
 });
 
 function persist() {
   if (world) saveGame({
     inventory: inventory.snapshot(), pickups: world.pickups.snapshot(),
     skills: serializeSkills(skills), stations: stations.snapshot(),
+    accessories: world.pickups.seededAccessories,
   });
   saveTimer = 0;
 }
@@ -110,7 +114,9 @@ function updateHud(dt: number) {
   const nearest = world?.pickups.update(dt, pos) ?? null;
   const stations = world?.nearbyStations(pos) ?? [];
   const target = interactionTarget(nearest, stations[0]);
-  const prompt = target ? 'kind' in target ? STATION_ACTIONS[target.kind] : `Apanhar ${pickupLabel(target)}` : null;
+  const prompt = !target ? null : 'kind' in target
+    ? { label: STATION_ACTIONS[target.kind], icon: target.kind }
+    : { label: `Apanhar ${pickupLabel(target)}`, icon: target.bag ? 'loot_bag' : target.stacks[0].id };
   hud.update(prompt, Math.min(1, damageTimer * 2.8), atmosphere.getState(), audio.isMuted());
   if (hud.isOpen && world) {
     hud.updatePanel(stations, world.pickups.nearby(pos).map(entry => ({
@@ -139,19 +145,24 @@ function toggleMute() {
   updateHud(0);
 }
 
-function pickup(entry: Pickup) {
-  if (!world?.pickups.nearby(pos).includes(entry) || !world.pickups.reachable(pos, entry)) return false;
-  if (!inventory.addItems(entry.stacks)) {
-    hud.toast('Sem slots livres ou acima do limite de peso.');
-    audio.playError();
-    return false;
-  }
-  inventory.ammo += entry.ammo ?? 0;
-  world.pickups.remove(entry);
-  const id = entry.stacks[0]?.id;
+function reject(message: string) {
+  hud.toast(message);
+  audio.playError();
+  return false;
+}
+
+function playPickup(id?: ItemId) {
   const item = id && ITEMS[id];
   audio.playPickup(item && (item.equipSlot || id === 'cloth_rags') ? 'cloth'
     : id === 'blueprint' || id === 'book' ? 'paper' : item && (item.weapon || id === 'gpu') ? 'metal' : 'default');
+}
+
+function pickup(entry: Pickup) {
+  if (!world?.pickups.nearby(pos).includes(entry) || !world.pickups.reachable(pos, entry)) return false;
+  if (!inventory.addItems(entry.stacks)) return reject('Sem slots livres ou acima do limite de peso.');
+  inventory.ammo += entry.ammo ?? 0;
+  world.pickups.remove(entry);
+  playPickup(entry.stacks[0]?.id);
   hud.toast(`Recolhido · ${pickupLabel(entry)}`);
   refresh();
   return true;
@@ -162,47 +173,108 @@ function pickupNearest() {
   return entry ? pickup(entry) : false;
 }
 
-function dropOverflow(stacks: Stack[]) {
-  return world?.pickups.spawn({ ...pos, stacks, bag: true }, { fallback: pos }) ?? false;
+function dropStacks(stacks: Stack[]) {
+  return world?.pickups.spawn({ ...pos, stacks, bag: stacks.length > 1 }, { fallback: pos }) ?? false;
 }
 
-function changeClothing(slot: BodySlot, ref?: SlotRef) {
+function changeClothing(slot: BodySlot, options: Omit<NonNullable<Parameters<Inventory['changeClothing']>[1]>, 'drop'>) {
   let dropped = false;
-  const changed = inventory.changeClothing(slot, ref, stacks => {
-    dropped = dropOverflow(stacks);
-    return dropped;
+  const changed = inventory.changeClothing(slot, {
+    ...options,
+    drop: stacks => {
+      dropped = dropStacks(stacks);
+      return dropped;
+    },
   });
-  if (!changed) hud.toast('Liberta espaço ou reduz o peso da carga.');
-  else if (dropped) hud.toast('O excedente ficou num saco no chão.');
-  if (changed) refresh();
+  if (changed && dropped && !options.discard) hud.toast('O excedente ficou no chão.');
+  return changed;
 }
 
-function equip(ref: SlotRef) {
-  const stack = inventory.stackAt(ref);
-  if (!stack) return;
-  const item = ITEMS[stack.id];
-  if (item.equipSlot) changeClothing(item.equipSlot, ref);
-  else if (inventory.equipWeapon(stack.id)) refresh();
-}
-
-function unequip(slot: BodySlot) { changeClothing(slot); }
-
-function moveSafe(ref: SlotRef) {
-  if (!inventory.moveSafe(ref)) {
-    hud.toast('Sem espaço no contentor de destino.');
-    return;
+/** Aplica o destino a uma pilha que já está no inventário. */
+function transferCell(ref: SlotRef, stack: Stack, target: ItemTarget) {
+  switch (target.kind) {
+    case 'cell': return inventory.move(ref, target.ref);
+    case 'container': return inventory.moveTo(ref, target.container);
+    case 'pockets': return inventory.moveTo(ref);
+    case 'body': return changeClothing(target.slot, { from: ref });
+    case 'hands': return inventory.equipWeapon(stack.id);
+    case 'hotbar': return inventory.assignSlot(target.index, stack.id);
+    case 'ground': return dropStacks([{ ...stack }]) && inventory.takeStack(ref);
   }
+}
+
+function takeFromGround(entry: Pickup, index: number, target: ItemTarget) {
+  if (!world) return false;
+  const stack = { ...entry.stacks[index] };
+  const taken = target.kind === 'cell' ? inventory.addTo(stack, target.ref.container, target.ref.index)
+    : target.kind === 'container' ? inventory.addTo(stack, target.container)
+      : target.kind === 'body' ? changeClothing(target.slot, { item: stack.id })
+        : inventory.addItems([stack]);
+  if (!taken) return false;
+  if (target.kind === 'hands') inventory.equipWeapon(stack.id);
+  if (target.kind === 'hotbar') inventory.assignSlot(target.index, stack.id);
+  inventory.ammo += entry.ammo ?? 0;
+  entry.ammo = 0;
+  world.pickups.take(entry, index);
+  playPickup(stack.id);
+  return true;
+}
+
+function transferClothing(slot: BodySlot, target: ItemTarget) {
+  if (target.kind === 'ground') return changeClothing(slot, { discard: true });
+  if (target.kind === 'pockets') return changeClothing(slot, {});
+  const into = target.kind === 'cell' ? target.ref.container : target.kind === 'container' ? target.container : undefined;
+  return !!into && changeClothing(slot, { into });
+}
+
+function transferShortcut(index: number, id: ItemId, target: ItemTarget) {
+  if (target.kind === 'hotbar') return inventory.assignSlot(target.index, id);
+  if (target.kind === 'hands') return inventory.equipWeapon(id);
+  return inventory.assignSlot(index, null);
+}
+
+/** Ponto único para arrastar, duplo clique e menu de opções. */
+function transfer(source: ItemSource, target: ItemTarget): boolean {
+  if (!world || !canTransfer(source, target, inventory)) return false;
+  let moved: boolean;
+  if (source.kind === 'ground') {
+    const entry = world.pickups.nearby(pos).find(({ id }) => id === source.entry);
+    if (!entry || entry.stacks[source.index]?.id !== source.id) return false;
+    if (!world.pickups.reachable(pos, entry)) return reject('Não consegues chegar a este item.');
+    moved = takeFromGround(entry, source.index, target);
+  } else if (source.kind === 'cell') {
+    const stack = inventory.stackAt(source.ref);
+    if (stack?.id !== source.id) return false;
+    moved = transferCell(source.ref, stack, target);
+  } else if (source.kind === 'body') {
+    if (inventory.equippedClothing(source.slot) !== source.id) return false;
+    moved = transferClothing(source.slot, target);
+  } else {
+    moved = transferShortcut(source.index, source.id, target);
+  }
+  if (!moved) return reject('Sem espaço no destino ou acima do limite de peso.');
+  if (source.kind !== 'ground') audio.playUiClick();
+  refresh();
+  return true;
+}
+
+function dropOne(ref: SlotRef) {
+  const stack = inventory.stackAt(ref);
+  if (!stack || !dropStacks([{ id: stack.id, quantity: 1 }])) return;
+  inventory.takeOne(ref);
+  audio.playUiClick();
   refresh();
 }
 
-function drop(ref: SlotRef) {
-  const stack = inventory.stackAt(ref);
-  if (!world || !stack) return;
-  if (!world.pickups.spawn({ ...pos, stacks: [{ id: stack.id, quantity: 1 }] }, { fallback: pos })) return;
-  inventory.takeOne(ref);
-  hud.toast(`Largaste ${ITEMS[stack.id].name.toLowerCase()}.`);
-  refresh();
+function assign(index: number, id: ItemId | null) {
+  if (inventory.assignSlot(index, id)) refresh();
 }
+
+function stow() {
+  if (inventory.stowWeapon()) refresh();
+}
+
+function reload() { useItem('ammo_box'); }
 
 function useItem(id: ItemId, ref?: SlotRef) {
   const priorAmmo = inventory.ammo;
@@ -236,14 +308,18 @@ function interact() {
   if (!target) return;
   if (!('kind' in target)) {
     pickup(target);
-  } else if (target.kind === 'bed') {
+  } else useStation(target.kind);
+}
+
+function useStation(kind: StationProp) {
+  if (kind === 'bed') {
     inventory.changeVital('energy', 100);
     inventory.changeVital('stamina', 100);
     hud.toast('Descansaste. Energia e stamina recuperadas.');
     refresh();
   } else {
     keys.clear();
-    hud.open('crafting', STATION_TAB[target.kind]);
+    hud.open('crafting', STATION_TAB[kind]);
     updateHud(0);
   }
 }
@@ -277,28 +353,32 @@ function attack() {
 }
 
 addEventListener('keydown', e => {
-  if (!world || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const key = e.key.toLowerCase();
+  // O Tab pertence ao inventário, mesmo com um botão focado ou o Shift da corrida premido.
+  if (key === 'tab') e.preventDefault();
+  if (!world) return;
   if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
     if (!hud.isOpen && !(key === 'shift' && e.target instanceof HTMLButtonElement)) keys.add(key);
     return;
   }
-  if (e.repeat || (key === 'tab' && e.shiftKey)) return;
-  if (key === 'i' || key === 'c' || key === 'tab' || (key === 'escape' && hud.isOpen)) {
-    if (key === 'tab' && hud.isOpen) return;
-    e.preventDefault();
-    toggleInventory(key === 'c' ? 'crafting' : key === 'escape' ? undefined : 'inventory');
+  if (e.repeat) return;
+  const digit = Number(key);
+  if (key === 'tab' || key === 'i' || (key === 'escape' && hud.isOpen)) {
+    toggleInventory();
+  } else if (key === 'c') {
+    toggleInventory('crafting');
   } else if (key === 'm') {
     toggleMute();
   } else if (key === 'f') {
     toggleFlashlight();
-  } else if (key >= '1' && key <= '5' && key.length === 1 && !hud.isOpen) {
-    e.preventDefault();
-    selectSlot(Number(key) - 1);
+  } else if (Number.isInteger(digit) && digit >= 1 && digit <= HOTBAR_SIZE) {
+    if (hud.isOpen) hud.assignHovered(digit - 1);
+    else selectSlot(digit - 1);
   } else if (key === 'e' && !hud.isOpen) {
     interact();
-  } else if (key === 'r' && !hud.isOpen) {
-    useItem('ammo_box');
+  } else if (key === 'r') {
+    reload();
   }
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -413,9 +493,10 @@ function simulate(dt: number) {
 let lastFrame = performance.now();
 
 async function start() {
-  world = await buildWorld(stations, saved.pickups, !saved.stations);
+  world = await buildWorld(stations, saved.pickups, !saved.stations, saved.accessories);
+  hud.setModels(world.models);
   atmosphere.registerLampPosts(world.lamps);
-  if (inventory.migratedOverflow.length) dropOverflow(inventory.migratedOverflow);
+  if (inventory.migratedOverflow.length) dropStacks(inventory.migratedOverflow);
   if (debug) {
     window.__zm = {
       pos, aim, cam, setZoom,
@@ -475,6 +556,7 @@ async function start() {
     render();
   }
   requestAnimationFrame(frame);
+  warmIcons([...ITEM_IDS, ...Object.keys(STATION_ACTIONS), 'loot_bag'], world.models);
 }
 
 start();

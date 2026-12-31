@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getModel, instantiate, type Models } from './assets';
 import { collides, hasClearPath, type RectCollider } from './collision';
 import { readStacks, type Stack } from './inventory';
-import { ITEMS, type ItemId } from './items';
+import { ACCESSORY_IDS, ITEMS, type ItemId } from './items';
 import { scene } from './scene';
 
 type Point = { x: number; z: number };
@@ -54,6 +54,16 @@ const STATION_LOOT: typeof RURAL_LOOT = [
   ['laptop', 1, 20.5, -14.4], ['steel_pipe', 3, -17.8, 6.8],
 ];
 
+const ACCESSORY_LOOT: typeof RURAL_LOOT = [
+  ['sneakers', 1, 5.6, 9.6], ['cap', 1, -3.4, 7.2],
+  ['beanie', 1, -10.9, -6.4], ['belt', 1, -22.4, -16.6],
+  ['boots', 1, 22.1, -9.4], ['boonie_hat', 1, -18.6, 5],
+  ['sunglasses', 1, 15.6, -6.1], ['balaclava', 1, 24.1, 16.9],
+];
+
+/** Alcance da proximidade mostrada no inventário, em metros. */
+const NEARBY_RADIUS = 3;
+
 const RING = new THREE.RingGeometry(0.39, 0.44, 32);
 const DIM_RING = new THREE.MeshBasicMaterial({ color: 0xb7c46a, transparent: true, opacity: 0.62, depthWrite: false });
 const BRIGHT_RING = new THREE.MeshBasicMaterial({ color: 0xe7f396, transparent: true, opacity: 0.96, depthWrite: false });
@@ -62,6 +72,8 @@ export class Pickups {
   private entries: Pickup[] = [];
   private highlighted: Pickup | null = null;
   private nextId = 0;
+  /** Acessórios já colocados neste mundo, para não os repetir ao carregar o save. */
+  readonly seededAccessories: ItemId[];
 
   constructor(
     private models: Models,
@@ -70,6 +82,7 @@ export class Pickups {
     private heightAt: (x: number, z: number) => number,
     saved: unknown,
     seedStations = true,
+    seededAccessories?: unknown,
   ) {
     if (Array.isArray(saved)) {
       for (const data of saved) {
@@ -83,6 +96,10 @@ export class Pickups {
       this.seed(RURAL_LOOT);
     }
     if (!Array.isArray(saved) || seedStations) this.seed(STATION_LOOT);
+    this.seededAccessories = ACCESSORY_IDS.filter(id => Array.isArray(seededAccessories) && seededAccessories.includes(id));
+    const added = ACCESSORY_LOOT.filter(([id]) => models.has(ITEMS[id].model) && !this.seededAccessories.includes(id));
+    this.seed(added);
+    this.seededAccessories.push(...added.map(([id]) => id));
   }
 
   private seed(entries: typeof RURAL_LOOT) {
@@ -108,7 +125,7 @@ export class Pickups {
 
   spawn(data: PickupData, options: { fallback?: Point; restore?: boolean; seed?: boolean } = {}) {
     const asset = data.bag ? 'loot_bag' : ITEMS[data.stacks[0].id].model;
-    const model = instantiate(getModel(this.models, asset));
+    const model = instantiate(this.models.get(asset) ?? getModel(this.models, 'loot_bag'));
     const box = new THREE.Box3().setFromObject(model);
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
@@ -136,7 +153,7 @@ export class Pickups {
     return true;
   }
 
-  nearby(pos: Point, radius = 2.8) {
+  nearby(pos: Point, radius = NEARBY_RADIUS) {
     return this.entries
       .map(entry => ({ entry, distance: Math.hypot(entry.x - pos.x, entry.z - pos.z) }))
       .filter(({ distance }) => distance < radius)
@@ -169,6 +186,12 @@ export class Pickups {
       this.highlighted = next;
     }
     return next;
+  }
+
+  /** Retira uma pilha e mantém o saco enquanto tiver conteúdo. */
+  take(entry: Pickup, index: number) {
+    entry.stacks.splice(index, 1);
+    if (!entry.stacks.length && !entry.ammo) this.remove(entry);
   }
 
   remove(entry: Pickup) {
