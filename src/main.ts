@@ -4,7 +4,7 @@ import { initRenderer, render, updateCamera, setZoom, cam, camera, screenRay, sc
 import { buildWorld, RESPAWN, WORLD_LIMIT } from './world';
 import { moveWithCollision } from './collision';
 import {
-  PLAYER_RADIUS, animPhase, playAnim, syncPlayerAppearance, updateAnim, updateMobs, visibleOutfit,
+  PLAYER_RADIUS, animPhase, playAnim, stopUpperAnim, syncPlayerAppearance, updateAnim, updateMobs, updatePlayerPose, visibleOutfit,
   type AnimSet, type Gender,
 } from './entities';
 import type { World } from './world';
@@ -99,6 +99,16 @@ let crouched = false;
 let grounded = true;
 let jumpHeight = 0;
 let jumpVelocity = 0;
+let landTimer = 0;
+// Escada de velocidade: andar por omissão; toque rápido de Shift alterna o trote;
+// Shift premido é sprint. Com a stamina esgotada, o sprint cai ao trote até recuperar.
+// A duração da pausa mede-se em tempo de jogo (`simulate`), para ser determinística.
+let jogLatch = false;
+let shiftHeldTime = 0;
+let shiftTracked = false;
+let exhausted = false;
+const STAMINA_EXHAUSTED = 8;
+const STAMINA_RECOVERED = 25;
 let lastStepPhase: number | null = null;
 let lastStepClip: string | null = null;
 let stepCount = 0;
@@ -525,7 +535,11 @@ function isEditableTarget(target: EventTarget | null) {
 }
 
 addEventListener('focusin', e => {
-  if (isEditableTarget(e.target)) keys.clear();
+  if (isEditableTarget(e.target)) {
+    keys.clear();
+    shiftHeldTime = 0;
+    shiftTracked = false;
+  }
 });
 
 addEventListener('keydown', e => {
@@ -551,7 +565,13 @@ addEventListener('keydown', e => {
   if (!world) return;
   if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
     // WASD continua a mover o personagem com inventário, crafting ou contentor aberto.
-    if (!(key === 'shift' && onButton)) keys.add(key);
+    if (!(key === 'shift' && onButton)) {
+      if (key === 'shift' && !e.repeat && !keys.has('shift')) {
+        shiftHeldTime = 0;
+        shiftTracked = true;
+      }
+      keys.add(key);
+    }
     return;
   }
   if (e.repeat) return;
@@ -578,6 +598,12 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => {
   const key = e.key.toLowerCase();
   keys.delete(key);
+  if (key === 'shift' && shiftTracked) {
+    // Toque rápido de Shift alterna o trote; segurar é sprint e não mexe no trote.
+    if (shiftHeldTime < SPRINT_MIN_HOLD) jogLatch = !jogLatch;
+    shiftHeldTime = 0;
+    shiftTracked = false;
+  }
   if (key === 'control' && controlDown) {
     controlDown = false;
     if (!controlCombo) toggleCrouch();
@@ -586,6 +612,8 @@ addEventListener('keyup', e => {
 addEventListener('blur', () => {
   keys.clear();
   controlDown = false;
+  shiftHeldTime = 0;
+  shiftTracked = false;
 });
 addEventListener('pagehide', persist);
 
@@ -625,27 +653,32 @@ function moveInput(): Vec2 {
   return len > 0 ? { x: mx / len, z: mz / len } : { x: 0, z: 0 };
 }
 
-// Velocidades em m/s. As passadas cobrem ~1,54 m (Walk), ~2,00 m (Run) e
-// ~0,36 m (CrouchWalk) por ciclo; o timeScale sai da velocidade real para os
-// pés não deslizarem.
-const WALK_SPEED = 3.0;
-const SPRINT_MULT = 1.35;
-const CROUCH_SPEED = 0.75;
-const WALK_CYCLE = 1.54;
-const RUN_CYCLE = 2.0;
-const CROUCH_CYCLE = 0.36;
-const WALK_CLIP = 20 / 24;
+// Velocidades alinhadas às passadas medidas nos clips CC0 Quaternius:
+// ~1,39 m por ciclo de Walk (32f, 1,04 m/s natural), ~2,55 m de Jog (22f), ~2,65 m de Run (16f)
+// e ~1,18 m de CrouchWalk (48f). O timeScale sai da velocidade real para os pés não deslizarem.
+const WALK_SPEED = 1.4;
+const JOG_SPEED = 2.8;
+const RUN_SPEED = 4.34;
+const CROUCH_SPEED = 0.90;
+const WALK_CYCLE = 1.388;
+const JOG_CYCLE = 2.55;
+const RUN_CYCLE = 2.65;
+const CROUCH_CYCLE = 1.18;
+const WALK_CLIP = 32 / 24;
+const JOG_CLIP = 22 / 24;
 const RUN_CLIP = 16 / 24;
-const CROUCH_CLIP = 20 / 24;
+const CROUCH_CLIP = 48 / 24;
 const WALK_NATURAL = WALK_CYCLE / WALK_CLIP;
+const JOG_NATURAL = JOG_CYCLE / JOG_CLIP;
 const RUN_NATURAL = RUN_CYCLE / RUN_CLIP;
 const CROUCH_NATURAL = CROUCH_CYCLE / CROUCH_CLIP;
 const STEP_CONTACTS: Record<string, readonly number[]> = {
-  Walk: [0.05, 0.55], Run: [0.06, 0.56], CrouchWalk: [0.25, 0.75],
+  Walk: [0.125, 0.625], Jog: [0.09, 0.59], Run: [0.06, 0.56], CrouchWalk: [0.08, 0.58],
 };
-const LOCOMOTION = new Set(['Walk', 'Run', 'CrouchWalk']);
+const LOCOMOTION = new Set(['Walk', 'Jog', 'Run', 'CrouchWalk']);
 const JUMP_VELOCITY = 4.2;
 const JUMP_GRAVITY = 12;
+const SPRINT_MIN_HOLD = 0.25;
 
 function toggleCrouch() {
   if (!world || !grounded) return;
@@ -659,14 +692,16 @@ function jump() {
   if (!world || !grounded || !inventory.vitals.hp || world.player.attackTimer > 0) return;
   crouched = false;
   grounded = false;
+  landTimer = 0;
   jumpHeight = 0;
   jumpVelocity = JUMP_VELOCITY;
-  playAnim(world.player.anim, 'Jump', { once: true, fade: 0.06 });
+  stopUpperAnim(world.player.anim, 0.05);
+  playAnim(world.player.anim, 'Jump', { once: true, fade: 0.05 });
   if (paused) render();
 }
 
 function syncWalkPhase(set: AnimSet | null, name: string, phase: number) {
-  const action = set?.actions.get(name);
+  const action = (set?.usingLower ? set.lowerActions.get(name) : set?.actions.get(name)) ?? set?.actions.get(name);
   if (!action) return;
   const duration = action.getClip().duration;
   if (duration > 0) action.time = Math.max(0, Math.min(0.9999, phase)) * duration;
@@ -685,8 +720,15 @@ function simulate(dt: number) {
   const player = world.player;
 
   const input = moveInput();
-  const sprint = keys.has('shift') && !crouched && inventory.vitals.stamina >= 8 && inventory.vitals.energy > 0;
-  const maxSpeed = (crouched ? CROUCH_SPEED : WALK_SPEED * (sprint ? SPRINT_MULT : 1)) * inventory.speedMultiplier;
+  if (keys.has('shift')) shiftHeldTime += dt;
+  if (inventory.vitals.stamina <= STAMINA_EXHAUSTED) exhausted = true;
+  else if (inventory.vitals.stamina >= STAMINA_RECOVERED) exhausted = false;
+  const wantsSprint = keys.has('shift') && !crouched && shiftHeldTime >= SPRINT_MIN_HOLD;
+  const sprint = wantsSprint && !exhausted && inventory.vitals.energy > 0;
+  // Stamina esgotada a meio do sprint: cai ao trote até recuperar (histerese evita oscilar).
+  const jog = !crouched && !sprint && (jogLatch || exhausted || (wantsSprint && !sprint));
+  const maxSpeed = (crouched ? CROUCH_SPEED : sprint ? RUN_SPEED : jog ? JOG_SPEED : WALK_SPEED)
+    * inventory.speedMultiplier;
   const ox = pos.x, oz = pos.z;
   moveWithCollision(pos, input.x * maxSpeed * dt, input.z * maxSpeed * dt, PLAYER_RADIUS, world.colliders, WORLD_LIMIT);
   const movedDist = Math.hypot(pos.x - ox, pos.z - oz);
@@ -705,8 +747,14 @@ function simulate(dt: number) {
       jumpHeight = 0;
       jumpVelocity = 0;
       grounded = true;
+      landTimer = player.moving ? 0 : 0.50;
+      if (landTimer > 0 && player.anim?.actions.has('JumpLand')) {
+        playAnim(player.anim, 'JumpLand', { once: true, fade: 0.05, timeScale: 1.5 });
+      }
       audio.playFootstep(world.surfaceAt(pos.x, pos.z), 0.28);
     }
+  } else if (landTimer > 0) {
+    landTimer = player.moving ? 0 : Math.max(0, landTimer - dt);
   }
 
   const ground = world.heightAt(pos.x, pos.z);
@@ -722,33 +770,53 @@ function simulate(dt: number) {
   let animTimeScale = 1;
   if (player.attackTimer > 0) {
     player.attackTimer = Math.max(0, player.attackTimer - dt);
-    if (player.attackTimer === 0) playAnim(player.anim, 'Idle');
+    if (player.attackTimer === 0) {
+      stopUpperAnim(player.anim, 0.12);
+      player.attackUpperOnly = false;
+      player.attackClip = '';
+    }
+  }
+  const attackingFull = player.attackTimer > 0 && !player.attackUpperOnly;
+  const attackingUpper = player.attackTimer > 0 && player.attackUpperOnly;
+
+  if (attackingFull) {
+    // Ataque parado: o clip de corpo inteiro controla tronco e pernas.
   } else if (!grounded) {
-    if (player.anim?.current !== 'Jump') playAnim(player.anim, 'Jump', { once: true, fade: 0.06 });
+    if (player.anim?.current !== 'Jump') playAnim(player.anim, 'Jump', { once: true, fade: 0.05 });
+  } else if (landTimer > 0 && !attackingUpper) {
+    if (player.anim?.current !== 'JumpLand' && player.anim?.actions.has('JumpLand')) {
+      playAnim(player.anim, 'JumpLand', { once: true, fade: 0.05, timeScale: 1.5 });
+    }
+    animTimeScale = 1.5;
   } else if (crouched) {
     if (player.moving) {
       animTimeScale = Math.max(0.5, Math.min(2.2, actualSpeed / CROUCH_NATURAL));
-      playAnim(player.anim, 'CrouchWalk', { timeScale: animTimeScale });
+      playAnim(player.anim, 'CrouchWalk', { timeScale: animTimeScale, lowerOnly: attackingUpper });
       if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'CrouchWalk', previousPhase);
     } else {
-      playAnim(player.anim, 'CrouchIdle');
+      playAnim(player.anim, 'CrouchIdle', { lowerOnly: attackingUpper });
     }
   } else if (player.moving && sprint) {
     animTimeScale = Math.max(0.6, Math.min(2.4, actualSpeed / RUN_NATURAL));
-    playAnim(player.anim, 'Run', { timeScale: animTimeScale });
+    playAnim(player.anim, 'Run', { timeScale: animTimeScale, lowerOnly: attackingUpper });
     if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Run', previousPhase);
+  } else if (player.moving && jog) {
+    animTimeScale = Math.max(0.6, Math.min(2.2, actualSpeed / JOG_NATURAL));
+    playAnim(player.anim, 'Jog', { timeScale: animTimeScale, lowerOnly: attackingUpper });
+    if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Jog', previousPhase);
   } else if (player.moving) {
     animTimeScale = Math.max(0.4, Math.min(2.6, actualSpeed / WALK_NATURAL));
-    playAnim(player.anim, 'Walk', { timeScale: animTimeScale });
+    playAnim(player.anim, 'Walk', { timeScale: animTimeScale, lowerOnly: attackingUpper });
     if (LOCOMOTION.has(previousAnim) && previousPhase !== null) syncWalkPhase(player.anim, 'Walk', previousPhase);
   } else {
-    playAnim(player.anim, 'Idle');
+    playAnim(player.anim, 'Idle', { lowerOnly: attackingUpper });
   }
   currentTimeScale = animTimeScale;
   updateAnim(player.anim, dt);
+  updatePlayerPose(player, dt);
 
-  const stepClip = !grounded || player.attackTimer > 0 || !player.moving ? null
-    : crouched ? 'CrouchWalk' : sprint ? 'Run' : 'Walk';
+  const stepClip = !grounded || attackingFull || !player.moving ? null
+    : crouched ? 'CrouchWalk' : sprint ? 'Run' : jog ? 'Jog' : 'Walk';
   const phase = stepClip ? animPhase(player.anim, stepClip) : null;
   if (phase === null || !stepClip) {
     lastStepPhase = null;
@@ -765,7 +833,7 @@ function simulate(dt: number) {
           (wrapped && (contact > lastStepPhase || contact <= phase));
         if (crossed) {
           stepCount++;
-          audio.playFootstep(world.surfaceAt(pos.x, pos.z), crouched ? 0.18 : sprint ? 0.38 : 0.32);
+          audio.playFootstep(world.surfaceAt(pos.x, pos.z), crouched ? 0.18 : sprint ? 0.38 : jog ? 0.34 : 0.32);
         }
       }
     }
@@ -860,7 +928,8 @@ async function start() {
       }),
       motion: () => ({
         crouched, grounded, jumpHeight, speed: currentSpeed,
-        anim: world!.player.anim?.current ?? '', timeScale: currentTimeScale, steps: stepCount,
+        anim: world!.player.anim?.upper || world!.player.anim?.current || '',
+        timeScale: currentTimeScale, steps: stepCount,
       }),
       setPos: (x: number, z: number) => { pos.x = x; pos.z = z; cam.initialized = false; },
       equip: id => {

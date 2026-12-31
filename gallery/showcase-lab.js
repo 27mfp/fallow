@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { loadModel } from './models.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import {
+  applyHandGrip, applyHandPose, configureGripNode, createHandPoseRig, getHandGrip,
+} from './showcase-bundle.js';
 
 const CHARACTERS = [
   ['survivor_male', 'Sobrevivente (M)'],
@@ -55,7 +58,6 @@ const ATTACK_BY_ITEM = {
   melee_axe: 'Attack', wooden_bat: 'Attack', barbed_bat: 'Attack',
 };
 
-const GRIP_OFFSETS = { knife: 0.066, melee_axe: 0.21, pistol: -0.024 };
 const OUTFIT_PRESETS = {
   base: ['body_head', 'body_torso', 'body_arms', 'body_legs', 'underwear', 'hair_default'],
   civil: ['body_head', 'body_torso', 'body_arms', 'body_legs', 'hair_default', 'top_tshirt', 'pants_jeans', 'shoes_sneakers', 'bag_small'],
@@ -72,10 +74,11 @@ const OUTFIT_NODES = new Set([
 const MODULAR = new Set(['survivor_male', 'survivor_female']);
 
 const CAMERA_PRESETS = {
-  frente: [0, 0.12],
-  lado: [Math.PI / 2, 0.1],
-  '3/4': [Math.PI / 4, 0.28],
-  tras: [Math.PI, 0.14],
+  frente: { yaw: 0, pitch: 0.12, distMul: 2.05, targetMul: 0.55 },
+  lado: { yaw: Math.PI / 2, pitch: 0.1, distMul: 2.05, targetMul: 0.55 },
+  '3/4': { yaw: Math.PI / 4, pitch: 0.28, distMul: 2.05, targetMul: 0.55 },
+  tras: { yaw: Math.PI, pitch: 0.14, distMul: 2.05, targetMul: 0.55 },
+  mao: { yaw: 0.48, pitch: 0.08, distMul: 0.72, targetMul: 0.62 },
 };
 
 function applyOutfit(model, nodes) {
@@ -153,6 +156,7 @@ export function mount(panel) {
           <input type="range" id="lab-frame" min="0" max="0" step="1" value="0" aria-label="Fotograma">
           <div class="lab-inline">
             <label class="lab-check"><input type="checkbox" id="lab-loop" checked> Repetir</label>
+            <label class="lab-check"><input type="checkbox" id="lab-treadmill" checked> Chão rolante</label>
             <label class="lab-range">Velocidade <input type="range" id="lab-speed" min="0.1" max="1.6" step="0.05" value="1"><output id="lab-speed-out">1.00×</output></label>
           </div>
         </div>
@@ -164,6 +168,7 @@ export function mount(panel) {
             <button type="button" data-cam="lado">Lado</button>
             <button type="button" data-cam="3/4" aria-pressed="true">3/4</button>
             <button type="button" data-cam="tras">Trás</button>
+            <button type="button" data-cam="mao">Mão (zoom)</button>
           </div>
         </div>
 
@@ -195,6 +200,7 @@ export function mount(panel) {
   const attackBtn = panel.querySelector('#lab-attack');
   const frameSlider = panel.querySelector('#lab-frame');
   const loopInput = panel.querySelector('#lab-loop');
+  const treadmillInput = panel.querySelector('#lab-treadmill');
   const speedSlider = panel.querySelector('#lab-speed');
   const speedOut = panel.querySelector('#lab-speed-out');
   const gripReset = panel.querySelector('#lab-grip-reset');
@@ -213,16 +219,33 @@ export function mount(panel) {
   fill.position.set(-5, 4, -5);
   scene.add(fill);
 
+  // Textura de grelha com marcas a cada 0,5 m para ver facilmente o contacto dos pés no chão rolante.
+  const floorTexCanvas = document.createElement('canvas');
+  floorTexCanvas.width = 256; floorTexCanvas.height = 256;
+  const fctx = floorTexCanvas.getContext('2d');
+  fctx.fillStyle = '#22292c';
+  fctx.fillRect(0, 0, 256, 256);
+  fctx.strokeStyle = '#364348';
+  fctx.lineWidth = 4;
+  fctx.strokeRect(2, 2, 252, 252);
+  fctx.strokeStyle = '#2c373b';
+  fctx.lineWidth = 2;
+  fctx.beginPath();
+  fctx.moveTo(128, 0); fctx.lineTo(128, 256);
+  fctx.moveTo(0, 128); fctx.lineTo(256, 128);
+  fctx.stroke();
+  const floorTex = new THREE.CanvasTexture(floorTexCanvas);
+  floorTex.wrapS = THREE.RepeatWrapping;
+  floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(9, 9);
+  floorTex.colorSpace = THREE.SRGBColorSpace;
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(4.5, 48),
-    new THREE.MeshStandardMaterial({ color: 0x22292c, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.95 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.002;
   scene.add(floor);
-  const grid = new THREE.GridHelper(8, 16, 0x3a464a, 0x283236);
-  grid.position.y = 0;
-  scene.add(grid);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.62, 0.66, 48),
     new THREE.MeshBasicMaterial({ color: 0x7f8c55, side: THREE.DoubleSide }),
@@ -231,11 +254,20 @@ export function mount(panel) {
   ring.position.y = 0.002;
   scene.add(ring);
 
+  // Distância de ciclo (m) por clip para o chão rolante acompanhar os pés a qualquer velocidade.
+  const TREADMILL_CYCLE = { Walk: 1.388, Jog: 2.55, Run: 2.65, CrouchWalk: 1.18 };
+  let treadmillDist = 0;
+  let lastClipTime = 0;
+
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 60);
-  let camYaw = CAMERA_PRESETS['3/4'][0];
-  let camPitch = CAMERA_PRESETS['3/4'][1];
+  let camYaw = CAMERA_PRESETS['3/4'].yaw;
+  let camPitch = CAMERA_PRESETS['3/4'].pitch;
   let camDist = 3.5;
+  let camTargetX = 0;
   let camTargetY = 0.95;
+  let camTargetZ = 0;
+  let camHeight = 1.72;
+  let camPreset = '3/4';
 
   let visible = true;
   let characterName = 'survivor_male';
@@ -243,6 +275,7 @@ export function mount(panel) {
   let outfit = 'civil';
   let character = null;
   let characterModel = null;
+  let handPoseRig = null;
   let itemModel = null;
   let grip = null;
   let mixer = null;
@@ -252,7 +285,16 @@ export function mount(panel) {
   let playing = true;
   let speed = 1;
   let frame = 0;
-  const gripAdj = { 'pos-x': 0, 'pos-y': 0, 'pos-z': 0, 'rot-x': 0, 'rot-y': 0, 'rot-z': 0, scale: 1.25 };
+  const gripAdj = { 'pos-x': 0, 'pos-y': 0, 'pos-z': 0, 'rot-x': 0, 'rot-y': 0, 'rot-z': 0, scale: 1 };
+
+  function loadDefaultGrip(id) {
+    const base = getHandGrip(id);
+    Object.assign(gripAdj, {
+      'pos-x': base.pos[0], 'pos-y': base.pos[1], 'pos-z': base.pos[2],
+      'rot-x': base.rot[0], 'rot-y': base.rot[1], 'rot-z': base.rot[2],
+      scale: base.scale,
+    });
+  }
 
   const clipButtons = new Map();
   let loadToken = 0;
@@ -272,11 +314,11 @@ export function mount(panel) {
   function updateCamera() {
     const cp = Math.cos(camPitch);
     camera.position.set(
-      Math.sin(camYaw) * camDist * cp,
+      camTargetX + Math.sin(camYaw) * camDist * cp,
       camTargetY + Math.sin(camPitch) * camDist,
-      Math.cos(camYaw) * camDist * cp,
+      camTargetZ + Math.cos(camYaw) * camDist * cp,
     );
-    camera.lookAt(0, camTargetY, 0);
+    camera.lookAt(camTargetX, camTargetY, camTargetZ);
   }
 
   function itemInfoText(id) {
@@ -287,16 +329,53 @@ export function mount(panel) {
     return `${kind}${attack} · ajusta a pega abaixo se o modelo não encaixar na mão.`;
   }
 
+  function evalMixerNow() {
+    if (!mixer || !action) return;
+    const t = action.time;
+    const wasPaused = action.paused;
+    action.paused = false;
+    mixer.update(t > 1e-4 ? -1e-6 : 1e-6);
+    action.time = t;
+    mixer.update(0);
+    action.paused = wasPaused;
+  }
+
+  function syncPose(dt = 0) {
+    if (!mixer || !characterModel) return;
+    const duration = clip?.duration ?? 0;
+    const t = action && duration > 0 ? (((action.time % duration) + duration) % duration) : 0;
+    if (clipName === 'Jump' && duration > 0) {
+      const u = Math.max(0, Math.min(1, t / duration));
+      // O clip UAL já eleva a anca (~0,30 m); somamos apenas o arco complementar para manter o enquadramento.
+      characterModel.position.y = 0.26 * Math.sin(Math.PI * u);
+    } else {
+      characterModel.position.y = 0;
+    }
+    const cycle = TREADMILL_CYCLE[clipName];
+    if (treadmillInput.checked && cycle && duration > 0) {
+      if (dt > 0) {
+        treadmillDist += dt * speed * (cycle / duration);
+      } else {
+        let delta = t - lastClipTime;
+        if (delta < -duration * 0.5) delta += duration;
+        else if (delta > duration * 0.5) delta -= duration;
+        treadmillDist += (delta / duration) * cycle;
+      }
+      floorTex.offset.y = -(((treadmillDist % 1) + 1) % 1);
+    }
+    lastClipTime = t;
+    applyHandPose(handPoseRig, grip, itemName || null, clipName, t, dt, duration);
+  }
+
   function applyGrip() {
-    if (!grip) return;
-    const baseZ = GRIP_OFFSETS[itemName] ?? 0;
-    grip.position.set(0.018 + gripAdj['pos-x'], 0.57 + gripAdj['pos-y'], baseZ + gripAdj['pos-z']);
-    grip.rotation.set(
-      Math.PI + THREE.MathUtils.degToRad(gripAdj['rot-x']),
-      THREE.MathUtils.degToRad(gripAdj['rot-y']),
-      0.12 + THREE.MathUtils.degToRad(gripAdj['rot-z']),
-    );
-    if (itemModel) itemModel.scale.setScalar(gripAdj.scale);
+    if (grip) configureGripNode(grip);
+    if (itemModel) {
+      applyHandGrip(itemModel, itemName, {
+        x: gripAdj['pos-x'], y: gripAdj['pos-y'], z: gripAdj['pos-z'],
+        rx: gripAdj['rot-x'], ry: gripAdj['rot-y'], rz: gripAdj['rot-z'],
+        scale: gripAdj.scale,
+      });
+    }
     panel.querySelectorAll('[data-grip]').forEach(input => {
       const key = input.dataset.grip;
       input.value = String(gripAdj[key]);
@@ -305,9 +384,11 @@ export function mount(panel) {
       out.textContent = key === 'scale' ? `${fmt(gripAdj[key], 2)}×`
         : key.startsWith('rot') ? `${Math.round(gripAdj[key])}°` : fmt(gripAdj[key]);
     });
+    evalMixerNow();
+    syncPose();
   }
 
-  async function attachItem() {
+  async function attachItem(resetGrip = true) {
     const token = ++itemToken;
     if (!characterModel) return;
     if (grip) {
@@ -317,6 +398,7 @@ export function mount(panel) {
     }
     if (!itemName) {
       itemInfo.textContent = itemInfoText('');
+      evalMixerNow();
       return;
     }
     try {
@@ -329,8 +411,10 @@ export function mount(panel) {
       }
       itemModel = skeletonClone(asset.scene);
       grip = new THREE.Group();
+      configureGripNode(grip);
       hand.add(grip);
       grip.add(itemModel);
+      if (resetGrip) loadDefaultGrip(itemName);
       applyGrip();
       itemInfo.textContent = itemInfoText(itemName);
     } catch (error) {
@@ -353,7 +437,8 @@ export function mount(panel) {
     playBtn.textContent = 'Reproduzir';
     playBtn.setAttribute('aria-pressed', 'false');
     frameSlider.value = String(frame);
-    mixer?.update(0);
+    evalMixerNow();
+    syncPose();
   }
 
   function selectClip(name) {
@@ -372,6 +457,7 @@ export function mount(panel) {
     action.paused = !playing;
     frame = 0;
     action.time = 0;
+    lastClipTime = 0;
     frameSlider.max = String(framesOf(clip) - 1);
     frameSlider.value = '0';
     for (const [n, btn] of clipButtons) {
@@ -380,7 +466,8 @@ export function mount(panel) {
     }
     clipLabel.textContent = name;
     frameLabel.textContent = `0 / ${framesOf(clip) - 1}`;
-    mixer.update(0);
+    evalMixerNow();
+    syncPose();
   }
 
   function buildClipButtons(animations) {
@@ -408,12 +495,14 @@ export function mount(panel) {
     scene.add(characterModel);
     outfitField.hidden = !MODULAR.has(characterName);
     const box = new THREE.Box3().setFromObject(characterModel);
-    const height = Math.max(0.5, box.max.y - box.min.y);
-    camTargetY = height * 0.55;
-    camDist = height * 2.05;
+    camHeight = Math.max(0.5, box.max.y - box.min.y);
+    const preset = CAMERA_PRESETS[camPreset] ?? CAMERA_PRESETS['3/4'];
+    camTargetY = camHeight * preset.targetMul;
+    camDist = camHeight * preset.distMul;
     buildClipButtons(character.animations);
     mixer = new THREE.AnimationMixer(characterModel);
-    await attachItem();
+    handPoseRig = createHandPoseRig(characterModel);
+    await attachItem(false);
     if (token !== loadToken) return;
     selectClip(clipButtons.has(clipName) ? clipName : 'Idle');
     updateCamera();
@@ -461,6 +550,7 @@ export function mount(panel) {
       action.time = 0;
       frame = 0;
       mixer?.update(0);
+      syncPose();
     }
   });
   speedSlider.addEventListener('input', () => {
@@ -475,13 +565,21 @@ export function mount(panel) {
     });
   }
   gripReset.addEventListener('click', () => {
-    Object.assign(gripAdj, { 'pos-x': 0, 'pos-y': 0, 'pos-z': 0, 'rot-x': 0, 'rot-y': 0, 'rot-z': 0, scale: 1.25 });
+    if (itemName) loadDefaultGrip(itemName);
+    else Object.assign(gripAdj, { 'pos-x': 0, 'pos-y': 0, 'pos-z': 0, 'rot-x': 0, 'rot-y': 0, 'rot-z': 0, scale: 1 });
     applyGrip();
   });
   for (const btn of panel.querySelectorAll('[data-cam]')) {
     btn.addEventListener('click', () => {
       panel.querySelectorAll('[data-cam]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-      [camYaw, camPitch] = CAMERA_PRESETS[btn.dataset.cam];
+      camPreset = btn.dataset.cam;
+      const preset = CAMERA_PRESETS[camPreset];
+      camYaw = preset.yaw;
+      camPitch = preset.pitch;
+      camDist = camHeight * preset.distMul;
+      camTargetX = 0;
+      camTargetY = camHeight * preset.targetMul;
+      camTargetZ = 0;
       updateCamera();
     });
   }
@@ -503,9 +601,28 @@ export function mount(panel) {
   });
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    camDist = Math.max(1.4, Math.min(8, camDist * (1 + e.deltaY * 0.001)));
+    camDist = Math.max(0.65, Math.min(8, camDist * (1 + e.deltaY * 0.001)));
     updateCamera();
   }, { passive: false });
+
+  window.__lab = {
+    setCamera(yaw, pitch, dist, targetY, targetX = 0, targetZ = 0) {
+      camYaw = yaw;
+      camPitch = pitch;
+      camDist = dist;
+      camTargetX = targetX;
+      camTargetY = targetY;
+      camTargetZ = targetZ;
+      updateCamera();
+    },
+    renderNow() {
+      if (characterModel) renderer.render(scene, camera);
+    },
+    snapshotDataUrl() {
+      if (characterModel) renderer.render(scene, camera);
+      return canvas.toDataURL('image/png');
+    },
+  };
 
   let last = performance.now();
   function frameLoop(now) {
@@ -515,6 +632,7 @@ export function mount(panel) {
     if (!visible || !characterModel) return;
     if (playing && action && mixer) {
       mixer.update(dt);
+      syncPose(dt);
       const max = framesOf(clip);
       if (loopInput.checked) frame = Math.floor(action.time * 24) % max;
       else frame = Math.min(max - 1, Math.floor(action.time * 24));

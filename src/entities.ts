@@ -5,38 +5,81 @@ import type { DangerModifiers } from './atmosphere';
 import { RectCollider, hasClearPath, moveWithCollision } from './collision';
 import type { Inventory } from './inventory';
 import type { BodySlot, ItemId } from './items';
+import { applyHandGrip, configureGripNode } from './handGrips';
+import { applyHandPose, createHandPoseRig, type HandPoseRig } from './handPose';
 
-// --- Animações (clips glTF: Idle, Walk, Run, Attack, AttackStab, AttackShoot, AttackShotgun, CrouchIdle, CrouchWalk, Jump) ---
+// --- Animações (clips glTF: Idle, Walk, Run, Attack, AttackStab, AttackShoot, AttackShotgun, CrouchIdle, CrouchWalk, Jump, JumpLand) ---
+
+const UPPER_BONES = new Set([
+  'Spine', 'Chest', 'Head',
+  'UpperArmL', 'UpperArm.L', 'ForearmL', 'Forearm.L',
+  'UpperArmR', 'UpperArm.R', 'ForearmR', 'Forearm.R',
+  'ArmR', 'Arm.R',
+]);
+const ATTACK_CLIPS = new Set(['Attack', 'AttackStab', 'AttackShoot', 'AttackShotgun']);
+const BASE_LAYER_CLIPS = new Set(['Idle', 'Walk', 'Run', 'CrouchIdle', 'CrouchWalk']);
+
+function trackBoneName(trackName: string): string {
+  const dot = trackName.lastIndexOf('.');
+  return dot > 0 ? trackName.slice(0, dot) : trackName;
+}
+
+function filterClip(clip: THREE.AnimationClip, suffix: string, keepUpper: boolean): THREE.AnimationClip {
+  const tracks = clip.tracks.filter(t => UPPER_BONES.has(trackBoneName(t.name)) === keepUpper);
+  return new THREE.AnimationClip(`${clip.name}_${suffix}`, clip.duration, tracks);
+}
 
 export interface AnimSet {
   mixer: THREE.AnimationMixer;
   actions: Map<string, THREE.AnimationAction>;
+  lowerActions: Map<string, THREE.AnimationAction>;
+  upperActions: Map<string, THREE.AnimationAction>;
   current: string;
+  upper: string;
+  usingLower: boolean;
 }
 
 export function createAnimSet(root: THREE.Object3D, clips: THREE.AnimationClip[]): AnimSet | null {
   if (!clips.length) return null;
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map<string, THREE.AnimationAction>();
-  for (const clip of clips) actions.set(clip.name, mixer.clipAction(clip));
-  return { mixer, actions, current: '' };
+  const lowerActions = new Map<string, THREE.AnimationAction>();
+  const upperActions = new Map<string, THREE.AnimationAction>();
+  for (const clip of clips) {
+    actions.set(clip.name, mixer.clipAction(clip));
+    if (BASE_LAYER_CLIPS.has(clip.name)) {
+      lowerActions.set(clip.name, mixer.clipAction(filterClip(clip, 'lower', false)));
+    }
+    if (ATTACK_CLIPS.has(clip.name)) {
+      upperActions.set(clip.name, mixer.clipAction(filterClip(clip, 'upper', true)));
+    }
+  }
+  return { mixer, actions, lowerActions, upperActions, current: '', upper: '', usingLower: false };
 }
 
 export function playAnim(
   set: AnimSet | null,
   name: string,
-  opts: { once?: boolean; fade?: number; timeScale?: number } = {},
+  opts: { once?: boolean; fade?: number; timeScale?: number; startTime?: number; lowerOnly?: boolean } = {},
 ) {
   if (!set) return;
-  const action = set.actions.get(name);
+  const wantLower = Boolean(opts.lowerOnly && set.lowerActions.has(name));
+  const pool = wantLower ? set.lowerActions : set.actions;
+  const action = pool.get(name);
   if (!action) return;
-  if (set.current === name && !opts.once) {
+  if (set.current === name && set.usingLower === wantLower && !opts.once && opts.startTime === undefined) {
     action.setEffectiveTimeScale(opts.timeScale ?? 1);
     return;
   }
-  const fade = opts.fade ?? 0.16;
-  for (const [n, a] of set.actions) {
-    if (n !== name && a.isRunning()) a.fadeOut(fade);
+  const fade = opts.fade ?? 0.14;
+  // Preserva fase das pernas ao alternar entre corpo inteiro e camada inferior do mesmo clip.
+  const prevSame = set.current === name
+    ? (set.usingLower ? set.lowerActions.get(name) : set.actions.get(name))
+    : undefined;
+  for (const map of [set.actions, set.lowerActions]) {
+    for (const a of map.values()) {
+      if (a !== action && a.isRunning()) a.fadeOut(fade);
+    }
   }
   action.reset();
   action.setEffectiveTimeScale(opts.timeScale ?? 1);
@@ -47,8 +90,41 @@ export function playAnim(
     action.setLoop(THREE.LoopRepeat, Infinity);
     action.clampWhenFinished = false;
   }
+  if (opts.startTime !== undefined) action.time = opts.startTime;
+  else if (prevSame) action.time = prevSame.time;
   action.fadeIn(fade).play();
   set.current = name;
+  set.usingLower = wantLower;
+}
+
+/** Reproduz um clip de ataque apenas na camada superior (tronco + braços) para atacar em movimento sem patinar. */
+export function playUpperAnim(
+  set: AnimSet | null,
+  name: string,
+  opts: { fade?: number; timeScale?: number; startTime?: number } = {},
+) {
+  if (!set) return;
+  const action = set.upperActions.get(name);
+  if (!action) return;
+  const fade = opts.fade ?? 0.08;
+  for (const a of set.upperActions.values()) {
+    if (a !== action && a.isRunning()) a.fadeOut(fade);
+  }
+  action.reset();
+  action.setEffectiveTimeScale(opts.timeScale ?? 1);
+  action.setLoop(THREE.LoopOnce, 1);
+  action.clampWhenFinished = true;
+  if (opts.startTime !== undefined) action.time = opts.startTime;
+  action.fadeIn(fade).play();
+  set.upper = name;
+}
+
+export function stopUpperAnim(set: AnimSet | null, fade = 0.12) {
+  if (!set || !set.upper) return;
+  for (const a of set.upperActions.values()) {
+    if (a.isRunning()) a.fadeOut(fade);
+  }
+  set.upper = '';
 }
 
 export function updateAnim(set: AnimSet | null, dt: number) {
@@ -57,7 +133,7 @@ export function updateAnim(set: AnimSet | null, dt: number) {
 
 /** Fase normalizada [0, 1) do clip em curso, usada para disparar passos no contacto do pé. */
 export function animPhase(set: AnimSet | null, name: string): number | null {
-  const action = set?.actions.get(name);
+  const action = (set?.usingLower ? set.lowerActions.get(name) : set?.actions.get(name)) ?? set?.actions.get(name);
   if (!action) return null;
   const duration = action.getClip().duration;
   if (!(duration > 0)) return null;
@@ -124,7 +200,11 @@ export interface PlayerEntity {
   grip: THREE.Group;
   muzzle: THREE.Object3D | null;
   anim: AnimSet | null;
+  handPose: HandPoseRig | null;
+  equippedModel: string | null;
   attackTimer: number;
+  attackClip: string;
+  attackUpperOnly: boolean;
   moving: boolean;
 }
 
@@ -197,14 +277,45 @@ export function createPlayer(asset: ModelAsset): PlayerEntity {
   const grip = new THREE.Group();
   const arm = group.getObjectByName('ArmR') ?? group.getObjectByName('Arm.R');
   if (arm) {
-    grip.position.set(0, 0.57, 0);
-    grip.rotation.set(Math.PI, 0, 0.12);
+    configureGripNode(grip);
     arm.add(grip);
   } else {
     grip.position.set(0.28, 0.83, 0);
     group.add(grip);
   }
-  return { group, anim, grip, muzzle: null, attackTimer: 0, moving: false };
+  return {
+    group, anim, grip, muzzle: null, handPose: createHandPoseRig(group), equippedModel: null,
+    attackTimer: 0, attackClip: '', attackUpperOnly: false, moving: false,
+  };
+}
+
+/** Força o `AnimationMixer` a reescrever os ossos no instante atual (mesmo em pausa ou com `dt = 0`). */
+function refreshAnimPose(set: AnimSet | null) {
+  if (!set) return;
+  const act = (set.usingLower ? set.lowerActions.get(set.current) : set.actions.get(set.current))
+    ?? set.actions.get(set.current);
+  if (!act) return;
+  const t = act.time;
+  const wasPaused = act.paused;
+  act.paused = false;
+  set.mixer.update(t > 1e-4 ? -1e-6 : 1e-6);
+  act.time = t;
+  set.mixer.update(0);
+  act.paused = wasPaused;
+}
+
+/** Aplica a postura de mãos (duas mãos em armas longas/pesadas e carga) sobre o fotograma atual do mixer. */
+export function updatePlayerPose(player: PlayerEntity, dt = 0) {
+  const anim = player.anim;
+  if (!anim || !player.handPose || !player.equippedModel) return;
+  const activeClip = anim.upper || anim.current;
+  const action = anim.upper
+    ? anim.upperActions.get(anim.upper)
+    : (anim.usingLower ? anim.lowerActions.get(anim.current) : anim.actions.get(anim.current));
+  const clip = action?.getClip();
+  const duration = clip?.duration ?? 0;
+  const time = action && duration > 0 ? (((action.time % duration) + duration) % duration) : 0;
+  applyHandPose(player.handPose, player.grip, player.equippedModel, activeClip, time, dt, duration, anim.current);
 }
 
 /** Troca o corpo sem perder a posição, a animação em curso ou a arma. A roupa é reposta por `syncPlayerAppearance`. */
@@ -238,23 +349,28 @@ export function replacePlayerModel(player: PlayerEntity, asset: ModelAsset) {
   player.group = next.group;
   player.grip = next.grip;
   player.anim = next.anim;
+  player.handPose = next.handPose;
+  updatePlayerPose(player);
 }
-
-const GRIP_OFFSETS: Record<string, number> = { knife: 0.066, melee_axe: 0.21, pistol: -0.024 };
 
 export function attachWeapon(player: PlayerEntity, model: string | null, asset: ModelAsset | null) {
   player.grip.clear();
   player.muzzle = null;
-  if (!model || !asset) return;
+  player.equippedModel = model && asset ? model : null;
+  if (!model || !asset) {
+    refreshAnimPose(player.anim);
+    return;
+  }
   const weapon = instantiate(asset);
-  weapon.scale.setScalar(1.25);
-  weapon.position.set(0.018, 0, GRIP_OFFSETS[model] ?? 0);
+  applyHandGrip(weapon, model);
   player.grip.add(weapon);
   const bounds = new THREE.Box3().setFromObject(asset.scene);
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, bounds.max.y - 0.025, bounds.max.z);
   weapon.add(muzzle);
   player.muzzle = muzzle;
+  refreshAnimPose(player.anim);
+  updatePlayerPose(player);
 }
 
 const BAR_GEOMETRY = new THREE.PlaneGeometry(1, 1);
@@ -443,11 +559,26 @@ export function updateMobs(
   }
 }
 
-export function startPlayerAttack(player: PlayerEntity, duration: number, clip = 'Attack') {
+export function startPlayerAttack(
+  player: PlayerEntity,
+  duration: number,
+  clip = 'Attack',
+  opts: { upperOnly?: boolean; startTime?: number } = {},
+) {
   player.attackTimer = duration;
   const name = player.anim?.actions.has(clip) ? clip : 'Attack';
+  player.attackClip = name;
   const clipDuration = player.anim?.actions.get(name)?.getClip().duration ?? duration;
-  playAnim(player.anim, name, { once: true, fade: 0.08, timeScale: clipDuration / Math.max(0.12, duration) });
+  const remaining = Math.max(0.12, clipDuration - (opts.startTime ?? 0));
+  const timeScale = remaining / Math.max(0.12, duration);
+  if (opts.upperOnly && player.anim?.upperActions.has(name)) {
+    player.attackUpperOnly = true;
+    playUpperAnim(player.anim, name, { fade: 0.06, timeScale, startTime: opts.startTime });
+  } else {
+    player.attackUpperOnly = false;
+    stopUpperAnim(player.anim, 0.06);
+    playAnim(player.anim, name, { once: true, fade: 0.06, timeScale, startTime: opts.startTime });
+  }
 }
 
 export function hurtMob(

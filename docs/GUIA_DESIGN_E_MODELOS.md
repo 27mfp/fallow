@@ -102,7 +102,8 @@ Os dez personagens partilham a mesma anatomia. Humanos e zombies medem entre 1,7
 | Ficheiro em [chars/](../blender/chars/) | Responsabilidade |
 |---|---|
 | [anatomy.py](../blender/chars/anatomy.py) | Perfis do corpo, grelhas com pesos, peças de roupa genéricas, armature e exportação. |
-| [motion.py](../blender/chars/motion.py) | Poses, marcha, corrida, IK dos braços e os clips `Idle`, `Walk`, `Run`, `Attack`, `AttackStab`, `AttackShoot`, `AttackShotgun`, `CrouchIdle`, `CrouchWalk` e `Jump`. |
+| [motion.py](../blender/chars/motion.py) | Poses procedurais, IK dos braços e montagem dos clips `Idle`, `Walk`, `Jog`, `Run`, `Attack`, `AttackStab`, `AttackShoot`, `AttackShotgun`, `CrouchIdle`, `CrouchWalk`, `Jump` e `JumpLand`. |
+| [retarget_ual.py](../blender/chars/retarget_ual.py) | Retarget dos clips CC0 da Quaternius Universal Animation Library (`ual/`) para o rig do jogo; usado em `survivor`, `survivor_male` e `survivor_female`. |
 | [characters.py](../blender/chars/characters.py) | Os oito personagens fixos. [rig.py](../blender/chars/rig.py) exporta-os. |
 | [gen_modular_survivor.py](../blender/chars/gen_modular_survivor.py) | `survivor_male` e `survivor_female`, com 26 malhas vestíveis. |
 
@@ -118,25 +119,32 @@ que se apoiam na superfície do tronco. Evita caixas em coordenadas fixas.
 
 **Lados.** `.R` é o lado direito anatómico, em `-X` no Blender, e `.L` o esquerdo.
 
-**Rig de 14 ossos.** `Root`, `Hips`, `Spine`, `Chest`, `Head`, `UpperArm.L/R`, `Forearm.L/R`,
-`Arm.R`, `Thigh.L/R` e `Shin.L/R`. `Arm.R` é um osso auxiliar vertical com 57 cm. A ponta fica
+**Rig de 16 ossos.** `Root`, `Hips`, `Spine`, `Chest`, `Head`, `UpperArm.L/R`, `Forearm.L/R`,
+`Arm.R`, `Thigh.L/R`, `Shin.L/R` e `Foot.L/R`. `Arm.R` é um osso auxiliar vertical com 57 cm. A ponta fica
 na palma direita e, em repouso, a arma aponta para `+Z` no glTF. `entities.ts` depende destes
 valores. Os clips animam `Arm.R` à parte do antebraço para manter o cano orientado. O rifle, o
 cajado e o cutelo pertencem-lhe, e as mãos do `raider` e do `scavenger` chegam ao adereço por IK.
+Os tornozelos `Foot.L/R` levam os pés e o calçado, incluindo a transição canela-pé.
 
-**Clips.** `Idle` tem 48 fotogramas, `Walk` 20, `Run` 16, `Attack` 14, `AttackStab` 12,
-`AttackShoot` 10, `AttackShotgun` 12, `CrouchIdle` 48, `CrouchWalk` 20 e `Jump` 18, a 24 fps.
+**Clips.** A 24 fps: `Idle`, `Walk`, `Jog`, `Run`, `Attack`, `AttackStab`, `AttackShoot`,
+`AttackShotgun`, `CrouchIdle`, `CrouchWalk`, `Jump` e `JumpLand`. Nos três personagens com
+retarget UAL (`survivor`, `survivor_male`, `survivor_female`) as durações vêm de `CLIP_MAP` em
+`retarget_ual.py` (p. ex. `Walk` 32 f de `Walk_Loop`, `Jog` 22 f de `Jog_Fwd_Loop`, `Run` 16 f de
+`Sprint_Loop`, `CrouchWalk` 48 f); o `Jog` só existe nesses personagens. Nos restantes os clips
+são procedurais e as durações estão em `LENGTH` de `motion.py`.
 O motor escolhe o clip de ataque pelo tipo de arma (`Attack` para bastões/machado, `AttackStab`
 para faca, `AttackShoot` para pistola/rifle e `AttackShotgun` para caçadeira) e usa a fase do
-`Walk`/`Run`/`CrouchWalk` para disparar os passos no contacto do pé. O `Jump` começa e termina
-em pé. Os pés assentam no chão em todos os fotogramas: o solver ajusta a altura da anca pela
-sola mais baixa. As passadas cobrem ~1,54 m (`Walk`), ~2,00 m (`Run`) e ~0,36 m (`CrouchWalk`)
-por ciclo; o jogo deriva daí o `timeScale` para os pés não deslizarem. `scripts/anim-videos.mjs`
+`Walk`/`Jog`/`Run`/`CrouchWalk` para disparar os passos no contacto do pé. Em movimento, o ataque
+usa só a camada superior (tronco e braços) para as pernas não patinarem. O `Jump` começa e termina
+em pé; `JumpLand` cobre a aterragem parada. Os pés assentam no chão em todos os fotogramas: o
+solver ajusta a altura da anca pela sola mais baixa. As passadas cobrem ~1,39 m (`Walk`),
+~2,55 m (`Jog`), ~2,65 m (`Run`) e ~1,18 m (`CrouchWalk`) por ciclo; o jogo deriva daí o
+`timeScale` para os pés não deslizarem. `scripts/anim-videos.mjs`
 grava vídeos e folhas de contacto em `gallery/renders/lote26_animacoes/` para revisão, e o
 separador **Laboratório de Animação** da galeria permite testar cada personagem com qualquer
 arma/item na mão, clip a clip e fotograma a fotograma.
 
-**Orçamento.** Menos de 2 200 triângulos por personagem fixo. `rig.py` retira os anéis
+**Orçamento.** Menos de 2 300 triângulos por personagem fixo. `rig.py` retira os anéis
 redundantes e as faces que nenhuma câmara vê. Nos modulares, o corpo base fica abaixo de 2 300.
 
 ```sh

@@ -9,3 +9,5 @@ export {
 export { buildWorld, WORLD_HALF } from '../src/world.ts';
 export { Stations } from '../src/stations.ts';
 export { scene as ruralScene } from '../src/scene.ts';
+export { HAND_GRIPS, applyHandGrip, configureGripNode, getHandGrip } from '../src/handGrips.ts';
+export { applyHandPose, createHandPoseRig } from '../src/handPose.ts';

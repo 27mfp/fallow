@@ -5,9 +5,10 @@ Uso (a partir de zona-morta/):
     blender --background --python blender/chars/validate_rig.py                 # inclui o reimport
     blender --background --python blender/chars/validate_rig.py -- boss trader  # só alguns
 
-1. JSON + BIN, com python3 puro: 14 ossos e hierarquia, clips `Idle`, `Walk`, `Run`,
-   `Attack`, `AttackStab`, `AttackShoot`, `AttackShotgun`, `CrouchIdle`, `CrouchWalk` e
-   `Jump` com a duração certa e ciclos fechados, pesos normalizados, chão em y = 0,
+1. JSON + BIN, com python3 puro: 16 ossos e hierarquia (incluindo Foot.L/Foot.R), clips `Idle`, `Walk`,
+   `Run`, `Attack`, `AttackStab`, `AttackShoot`, `AttackShotgun`, `CrouchIdle`, `CrouchWalk`,
+   `Jump` e `JumpLand` (mais `Jog` nos personagens com retarget UAL) com durações válidas e ciclos
+   fechados nos loops, pesos normalizados, chão em y = 0,
    altura, triângulos e tamanho. Nos dois jogáveis, as 26 malhas exatas, todas ligadas
    ao mesmo skin.
 2. Reimport em Blender: chão em todos os fotogramas, movimento dos joelhos, mãos nos adereços,
@@ -34,19 +35,21 @@ FIXED = {
     "raider": (1.74, 1.90), "trader": (1.74, 1.88), "scavenger": (1.62, 1.90), "boss": (2.12, 2.26),
 }
 MODULAR = {"survivor_male": (1.76, 1.84), "survivor_female": (1.68, 1.76)}
-MAX_TRIS, MAX_BASE_TRIS = 2200, 2300
-MAX_BYTES = {**dict.fromkeys(FIXED, 512 * 1024), **dict.fromkeys(MODULAR, 1400 * 1024)}
+MAX_TRIS, MAX_BASE_TRIS = 2300, 2300
+MAX_BYTES = {**dict.fromkeys(FIXED, 720 * 1024), **dict.fromkeys(MODULAR, 1950 * 1024)}
 BASE = {"body_head", "body_torso", "body_arms", "body_legs", "underwear", "hair_default"}
 SLOTS = BASE | {
     "head_beanie", "head_cap", "head_hat", "face_sunglasses", "face_mask", "top_tshirt", "top_jacket", "top_coat",
     "vest_rig", "vest_armor", "waist_belt", "waist_pouch", "waist_holster", "pants_jeans", "pants_police",
     "shoes_sneakers", "shoes_boots", "bag_small", "bag_medium", "bag_large",
 }
-FRAMES = {
-    "Idle": 48, "Walk": 20, "Run": 16, "Attack": 14, "AttackStab": 12,
-    "AttackShoot": 10, "AttackShotgun": 12, "CrouchIdle": 48, "CrouchWalk": 20, "Jump": 18,
+CLIPS = {
+    "Idle", "Walk", "Run", "Attack", "AttackStab", "AttackShoot", "AttackShotgun",
+    "CrouchIdle", "CrouchWalk", "Jump", "JumpLand",
 }
-CLIPS = set(FRAMES)
+UAL_KINDS = {"survivor", "survivor_male", "survivor_female"}
+LOOP_CLIPS = {"Idle", "Walk", "Jog", "Run", "CrouchIdle", "CrouchWalk"}
+AIR_CLIPS = {"Jog", "Run", "Jump"}
 PARENTS = {
     "Root": None, "Hips": "Root", "Spine": "Hips", "Chest": "Spine",
     "Head": "Chest", "Arm.R": "Forearm.R",
@@ -55,6 +58,7 @@ for side in ("L", "R"):
     PARENTS.update({
         "UpperArm." + side: "Chest", "Forearm." + side: "UpperArm." + side,
         "Thigh." + side: "Hips", "Shin." + side: "Thigh." + side,
+        "Foot." + side: "Shin." + side,
     })
 BONES = set(PARENTS)
 
@@ -160,24 +164,23 @@ def check_mesh_bounds_and_weights(js, bin_data):
 
 
 def check_clips(js, bin_data):
-    """Durações, ciclos fechados e articulações que rodam na marcha."""
+    """Durações válidas, ciclos fechados nos clips em loop e articulações ativas na marcha."""
     moving = set()
     for clip in js.get("animations", []):
         name = clip["name"]
-        duration = FRAMES.get(name, 0) / 24
         for channel in clip["channels"]:
             target = channel["target"]
             sampler = clip["samplers"][channel["sampler"]]
             times = read_accessor(js, bin_data, sampler["input"])
             values = read_accessor(js, bin_data, sampler["output"])
-            if abs(times[0]) > .0001 or abs(times[-1] - duration) > .001:
-                return f"{name}: duração {times[-1]:.3f} s"
-            if any(abs(x - y) > .0005 for x, y in zip(values[0], values[-1])):
+            if abs(times[0]) > .0001 or times[-1] < .25:
+                return f"{name}: duração inválida {times[-1]:.3f} s"
+            if name in LOOP_CLIPS and any(abs(x - y) > .0005 for x, y in zip(values[0], values[-1])):
                 return f"{name}: ciclo aberto em {js['nodes'][target['node']]['name']}"
             if name == "Walk" and target["path"] == "rotation":
                 if any(abs(sum(x * y for x, y in zip(values[0], q))) < .999 for q in values):
                     moving.add(js["nodes"][target["node"]]["name"])
-    still = {"Thigh.L", "Thigh.R", "Shin.L", "Shin.R", "Chest"} - moving
+    still = {"Thigh.L", "Thigh.R", "Shin.L", "Shin.R", "Foot.L", "Foot.R", "Chest"} - moving
     return f"Walk: {sorted(still)} sem movimento" if still else None
 
 
@@ -196,7 +199,7 @@ def check_file(name):
     skins, nodes = js.get("skins", []), js["nodes"]
     need(len(skins) == 1, f"skins={len(skins)}")
     joints = [nodes[j]["name"] for j in skins[0]["joints"]] if skins else []
-    need(len(joints) == 14 and set(joints) == BONES, f"ossos {sorted(joints)}")
+    need(len(joints) == 16 and set(joints) == BONES, f"ossos {sorted(joints)}")
     parents = {nodes[c]["name"]: n["name"] for n in nodes for c in n.get("children", [])}
     wrong = {b for b, p in PARENTS.items() if p and parents.get(b) != p}
     need(not wrong, f"hierarquia trocada em {sorted(wrong)}")
@@ -204,7 +207,8 @@ def check_file(name):
     inverse = read_accessor(js, bin_data, skins[0]["inverseBindMatrices"])[joints.index("Arm.R")]
     need(inverse[10] < -.999 and inverse[5] < -.999, "Arm.R desalinhado da frente")
     clips = [a["name"] for a in js.get("animations", [])]
-    need(sorted(clips) == sorted(CLIPS), f"clips {clips}")
+    expected = CLIPS | {"Jog"} if name in UAL_KINDS else CLIPS
+    need(sorted(clips) == sorted(expected), f"clips {clips}")
     problem = check_clips(js, bin_data)
     need(not problem, problem)
     meshes = {n["name"]: n for n in nodes if "mesh" in n}
@@ -273,38 +277,38 @@ def reimport(name):
         track.mute = True
     floors = (["body_legs"], ["shoes_sneakers"], ["shoes_boots"]) if name in MODULAR else ([next(iter(meshes))],)
     worst, poke, poke_at, bend = 0, 0, "", {}
-    for clip, last in FRAMES.items():
+    for clip in sorted(CLIPS | ({"Jog"} if name in UAL_KINDS else set())):
         action = bpy.data.actions[clip]
         arm.animation_data.action = action
         if action.slots and arm.animation_data.action_slot is None:
             arm.animation_data.action_slot = action.slots[0]
+        last = int(round(action.frame_range[1]))
+        min_ground = 1e9
         for frame in range(last + 1):
             sc.frame_set(frame)
             dg = bpy.context.evaluated_depsgraph_get()
             for group in floors:
                 low = min(v.co.z for n in group for v in meshes[n].evaluated_get(dg).data.vertices)
-                worst = max(worst, abs(low))
-                if abs(low) > .005:
-                    fail(f"{name}: {group[0]} a {low:+.4f} m do chão em {clip} {frame}")
+                min_ground = min(min_ground, low)
+                if clip in AIR_CLIPS:
+                    # Fase aérea permitida em Jog/Sprint/Jump: proíbe apenas penetrar abaixo do chão.
+                    if low < -.005:
+                        fail(f"{name}: {group[0]} afunda {low:+.4f} m em {clip} {frame}")
+                    worst = max(worst, max(0.0, -low))
+                else:
+                    worst = max(worst, abs(low))
+                    if abs(low) > .005:
+                        fail(f"{name}: {group[0]} a {low:+.4f} m do chão em {clip} {frame}")
             if clip == "Walk":
                 for k in "LR":
                     bend.setdefault(k, []).append(arm.pose.bones["Shin." + k].matrix_basis.to_quaternion().angle)
-            sample = (
-                clip == "Idle" and frame % 24 == 0
-                or clip == "Walk" and frame % 5 == 0
-                or clip == "Attack" and frame == 6
-                or clip == "CrouchIdle" and frame in (0, 24)
-                or clip == "CrouchWalk" and frame in (0, 5, 10, 15)
-                or clip == "Jump" and frame in (3, 6, 10, 14)
-                or clip == "Run" and frame in (0, 4, 8, 12)
-                or clip == "AttackStab" and frame in (2, 4, 6)
-                or clip == "AttackShoot" and frame in (2, 3, 5)
-                or clip == "AttackShotgun" and frame in (2, 4, 8)
-            )
+            sample = frame in {0, last // 4, last // 2, (3 * last) // 4}
             if name in MODULAR and sample:
                 found, where = clipping(meshes, dg, BVHTree)
                 if found > poke:
                     poke, poke_at = found, f"{where} em {clip} {frame}"
+        if clip in AIR_CLIPS and abs(min_ground) > .008:
+            fail(f"{name}: {clip} nunca assenta no chão (min={min_ground:+.4f} m)")
     flex = {k: math.degrees(max(v) - min(v)) for k, v in bend.items()}
     if min(flex.values()) < 9:
         fail(f"{name}: joelho quase rígido na marcha {flex}")

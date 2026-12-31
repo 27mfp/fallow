@@ -24,9 +24,9 @@ def build_character(name):
     A.clear_scene()
     bpy.context.scene.render.fps = motion.FPS
     b = A.Rigged(name)
-    b.tolerance = .014 if name in ("raider", "boss") else .011
+    b.tolerance = .016 if name == "raider" else .014 if name == "boss" else .011
     body = BUILDERS[name](b)
-    soles = {k: [v * body.scale for v, w in zip(b.verts, b.weights) if v.z < .03 and v.x * s > 0 and "Shin." + k in w]
+    soles = {k: [v * body.scale for v, w in zip(b.verts, b.weights) if v.z < .03 and v.x * s > 0 and "Foot." + k in w]
              for k, s in A.SIDES}
     # A roupa destes modelos é fixa: o que fica sempre tapado não é exportado.
     hidden = b.cull([motion.skinning(body, name, soles, *shot) for shot in VIEWS])

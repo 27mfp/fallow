@@ -58,15 +58,15 @@ async function movement(browser) {
 
   // Tecla premida antes de abrir, durante o painel e depois de fechar.
   await page.keyboard.down('w');
-  await step(page, 5);
+  await step(page, 15);
   const beforeOpen = await position(page);
   await page.keyboard.press('Tab');
   assert(await page.locator('#inventory').isVisible(), 'Tab abre o inventário');
-  await step(page, 10);
+  await step(page, 25);
   const whileOpen = await position(page);
   await page.keyboard.press('Tab');
   assert(await page.locator('#inventory').isHidden(), 'Tab fecha o inventário');
-  await step(page, 10);
+  await step(page, 25);
   const afterClose = await position(page);
   await page.keyboard.up('w');
   await step(page, 5);
@@ -80,7 +80,7 @@ async function movement(browser) {
   await page.keyboard.press('Tab');
   const openPos = await position(page);
   await page.keyboard.down('d');
-  await step(page, 10);
+  await step(page, 25);
   const movedD = await position(page);
   await page.keyboard.up('d');
   await step(page, 3);
@@ -105,7 +105,7 @@ async function movement(browser) {
   await page.evaluate(() => { window.__zm.setPos(1, 5.8); window.__zm.step(0, 1); });
   const startFocus = await position(page);
   await page.keyboard.down('w');
-  await step(page, 5);
+  await step(page, 15);
   const beforeFocus = await position(page);
   await page.evaluate(() => document.querySelector('#verify-input')?.focus());
   await step(page, 5);
@@ -127,7 +127,7 @@ async function movement(browser) {
   await page.evaluate(() => { window.__zm.setPos(1, 5.8); window.__zm.step(0, 1); });
   assert((await groundLabels(page)).includes('Lata de conserva'), 'item próximo aparece na coluna Ao redor');
   await page.keyboard.down('w');
-  await step(page, 90);
+  await step(page, 180);
   await page.keyboard.up('w');
   await step(page, 1, 0);
   assert(!(await groundLabels(page)).includes('Lata de conserva'), 'item sai da lista ao afastar-se a andar');
@@ -136,7 +136,7 @@ async function movement(browser) {
   await page.evaluate(() => { window.__zm.setPos(-12.8, -8); window.__zm.step(0, 1); });
   assert((await containerIds(page)).includes('container-house_a:fridge-0'), 'móvel próximo aparece ao alcance');
   await page.keyboard.down('d');
-  await step(page, 110);
+  await step(page, 220);
   await page.keyboard.up('d');
   await step(page, 1, 0);
   assert(!(await containerIds(page)).includes('container-house_a:fridge-0'), 'móvel sai da lista ao afastar-se a andar');
@@ -151,7 +151,7 @@ async function motionCheck(browser) {
   const state = () => page.evaluate(() => window.__zm.motion());
   const reset = () => page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
 
-  // Marcha: velocidade e ciclo sincronizados com a passada real.
+  // Marcha: velocidade e ciclo sincronizados com a passada real (Walk_Loop, 32f).
   const start = await position(page);
   const idle = await state();
   await page.keyboard.down('w');
@@ -160,11 +160,33 @@ async function motionCheck(browser) {
   const end = await position(page);
   await page.keyboard.up('w');
   const walkDist = distance(start, end);
-  const walkTs = walk.speed / (1.54 / (20 / 24));
+  const walkTs = walk.speed / (1.388 / (32 / 24));
   assert(idle.anim === 'Idle' && idle.grounded && !idle.crouched, 'estado inicial em pé e parado');
-  assert(walk.anim === 'Walk' && walk.speed > 2.8 && walk.speed < 3.2, 'marcha a ~3,0 m/s');
+  assert(walk.anim === 'Walk' && walk.speed > 1.3 && walk.speed < 1.5, 'marcha a ~1,4 m/s');
   assert(Math.abs(walk.timeScale - walkTs) < 0.02, 'timeScale da marcha acompanha a velocidade real');
-  assert(Math.abs((walk.steps - idle.steps) - walkDist / 0.769) <= 1, 'passos disparam no contacto do pé');
+  assert(Math.abs((walk.steps - idle.steps) - walkDist / 0.694) <= 1, 'passos disparam no contacto do pé');
+
+  // Trote: toque rápido de Shift alterna o trote (Jog a ~2,8 m/s).
+  await reset();
+  await page.keyboard.down('Shift');
+  await step(page, 2);
+  await page.keyboard.up('Shift');
+  const jogStart = await position(page);
+  const jog0 = await state();
+  await page.keyboard.down('w');
+  await step(page, 90);
+  const jog = await state();
+  const jogEnd = await position(page);
+  await page.keyboard.up('w');
+  const jogDist = distance(jogStart, jogEnd);
+  const jogTs = jog.speed / (2.55 / (22 / 24));
+  assert(jog.anim === 'Jog' && jog.speed > 2.6 && jog.speed < 3.0, 'trote alterna com Shift e usa Jog a ~2,8 m/s');
+  assert(Math.abs(jog.timeScale - jogTs) < 0.02, 'timeScale do trote acompanha a velocidade real');
+  assert(Math.abs((jog.steps - jog0.steps) - jogDist / 1.275) <= 1, 'passos do trote sincronizados');
+  await page.keyboard.down('Shift');
+  await step(page, 2);
+  await page.keyboard.up('Shift');
+  await step(page, 1);
 
   // Corrida: usa o clip Run com passada própria e passos sincronizados.
   await reset();
@@ -178,10 +200,10 @@ async function motionCheck(browser) {
   await page.keyboard.up('w');
   await page.keyboard.up('Shift');
   const runDist = distance(runStart, runEnd);
-  const runTs = run.speed / (2.0 / (16 / 24));
-  assert(run.anim === 'Run' && run.speed > 3.9 && run.speed < 4.2, 'corrida usa Run a ~4,05 m/s');
+  const runTs = run.speed / (2.65 / (16 / 24));
+  assert(run.anim === 'Run' && run.speed > 4.1 && run.speed < 4.6, 'corrida usa Run a ~4,34 m/s');
   assert(Math.abs(run.timeScale - runTs) < 0.02, 'timeScale da corrida acompanha a velocidade real');
-  assert(Math.abs((run.steps - run0.steps) - runDist / 1.0) <= 1, 'passos da corrida sincronizados');
+  assert(Math.abs((run.steps - run0.steps) - runDist / 1.325) <= 1, 'passos da corrida sincronizados');
 
   // Crouch: alterna Control, baixa a velocidade e usa CrouchIdle/CrouchWalk.
   await reset();
@@ -197,10 +219,10 @@ async function motionCheck(browser) {
   const crouchEnd = await position(page);
   await page.keyboard.up('w');
   const crouchDist = distance(crouchStart, crouchEnd);
-  const crouchTs = crouch.speed / (0.36 / (20 / 24));
-  assert(crouch.anim === 'CrouchWalk' && crouch.speed > 0.65 && crouch.speed < 0.85, 'marcha agachada a ~0,75 m/s');
+  const crouchTs = crouch.speed / (1.18 / (48 / 24));
+  assert(crouch.anim === 'CrouchWalk' && crouch.speed > 0.80 && crouch.speed < 1.00, 'marcha agachada a ~0,90 m/s');
   assert(Math.abs(crouch.timeScale - crouchTs) < 0.02, 'timeScale agachado acompanha a velocidade real');
-  assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.18) <= 1, 'passos agachados sincronizados');
+  assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.59) <= 1, 'passos agachados sincronizados');
   await page.keyboard.press('Control');
   await step(page, 2);
   crouch = await state();
@@ -223,9 +245,12 @@ async function motionCheck(browser) {
   await step(page, 1);
   const secondSpace = await state();
   assert(!secondSpace.grounded && secondSpace.jumpHeight > 0.4, 'segundo Espaço no ar não reinicia o salto');
-  await step(page, 60);
+  await step(page, 26);
   const landed = await state();
-  assert(landed.grounded && landed.jumpHeight === 0 && landed.anim === 'Idle', 'salto aterra e volta a Idle');
+  assert(landed.grounded && landed.jumpHeight === 0 && landed.anim === 'JumpLand', 'aterragem parada usa JumpLand');
+  await step(page, 40);
+  const recovered = await state();
+  assert(recovered.grounded && recovered.anim === 'Idle', 'salto aterra e volta a Idle');
 
   // Saltar a partir de agachado levanta o personagem e Control é ignorado no ar.
   await page.keyboard.press('Control');

@@ -75,26 +75,44 @@ export class Combat {
     const attackClip = weapon.kind === 'ranged'
       ? (equipped === 'shotgun' ? 'AttackShotgun' : 'AttackShoot')
       : (equipped === 'knife' ? 'AttackStab' : 'Attack');
-    startPlayerAttack(world.player, Math.min(weapon.cooldown, 0.45), attackClip);
+    const alreadyShouldered = attackClip === 'AttackShoot'
+      && world.player.attackTimer > 0
+      && world.player.attackClip === 'AttackShoot';
+    const animDuration = alreadyShouldered ? 0.62
+      : attackClip === 'AttackShotgun' ? 1.05
+        : attackClip === 'AttackShoot' ? 0.85
+          : attackClip === 'AttackStab' ? 0.65 : 0.78;
+    // Em movimento, aplica o ataque só na camada superior para o personagem não patinar.
+    startPlayerAttack(world.player, animDuration, attackClip, {
+      upperOnly: world.player.moving,
+      startTime: alreadyShouldered ? 7 / 24 : undefined,
+    });
 
     if (weapon.kind === 'melee') {
-      const hits = new Map<Mob, number>();
       audio.playMeleeSwing(equipped === 'melee_axe' || equipped === 'barbed_bat');
-      const minDot = Math.cos(weapon.arcDeg * Math.PI / 360);
-      for (const mob of world.mobs) {
-        if (!mob.maxHp || mob.dead) continue;
-        const x = mob.pos.x - pos.x, z = mob.pos.z - pos.z;
-        const distance = Math.hypot(x, z);
-        if (distance > weapon.range || x * aim.x + z * aim.z < distance * minDot) continue;
-        if (hasClearPath(pos, mob.pos, world.colliders)) hits.set(mob, weapon.damage);
-      }
-      if (hits.size) {
-        audio.playMeleeHit();
-        reward('melee', 5 + hits.size * 3);
-      } else if (rayColliderDistance(pos, aim, weapon.range, world.colliders) < weapon.range) {
-        audio.playMeleeHit(false);
-      }
-      this.applyHits(world, hits, aim, 0.38, toast, pos);
+      const origin = { x: pos.x, z: pos.z };
+      const direction = { x: aim.x, z: aim.z };
+      this.pending.push({
+        delay: equipped === 'knife' ? 0.20 : 0.22,
+        run: () => {
+          const hits = new Map<Mob, number>();
+          const minDot = Math.cos(weapon.arcDeg * Math.PI / 360);
+          for (const mob of world.mobs) {
+            if (!mob.maxHp || mob.dead) continue;
+            const x = mob.pos.x - origin.x, z = mob.pos.z - origin.z;
+            const distance = Math.hypot(x, z);
+            if (distance > weapon.range || x * direction.x + z * direction.z < distance * minDot) continue;
+            if (hasClearPath(origin, mob.pos, world.colliders)) hits.set(mob, weapon.damage);
+          }
+          if (hits.size) {
+            audio.playMeleeHit();
+            reward('melee', 5 + hits.size * 3);
+          } else if (rayColliderDistance(origin, direction, weapon.range, world.colliders) < weapon.range) {
+            audio.playMeleeHit(false);
+          }
+          this.applyHits(world, hits, direction, 0.38, toast, origin);
+        },
+      });
       return true;
     }
 
@@ -102,7 +120,7 @@ export class Combat {
     const origin = { x: pos.x, z: pos.z };
     const direction = { x: aim.x, z: aim.z };
     this.pending.push({
-      delay: equipped === 'shotgun' ? 0.14 : 0.075,
+      delay: alreadyShouldered ? 0.04 : (equipped === 'shotgun' ? 0.28 : 0.22),
       run: () => this.fireRanged(world, equipped, weapon, origin, direction, angle, toast, reward),
     });
     return true;

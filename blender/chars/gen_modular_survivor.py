@@ -1,6 +1,6 @@
 """Zona Morta: gerador dos jogáveis modulares `survivor_male` e `survivor_female`.
 
-Cada GLB tem o rig de 14 ossos, os dez clips e 26 SkinnedMesh independentes, uma
+Cada GLB tem o rig de 16 ossos (com tornozelos Foot.L/Foot.R), os dez clips e 26 SkinnedMesh independentes, uma
 por peça de roupa. A roupa é um offset da grelha do corpo (ver anatomy.py) e herda
 os pesos dela, por isso as camadas dobram em conjunto.
 
@@ -234,7 +234,7 @@ def face_mask(b, body):
 def top_tshirt(b, body):
     z = body.z
     hem = z["hip"] - .015
-    A.torso_shell(b, body, SHIRT, hem, z["neck"] - .026, "olive", flare=.013, lining="olive_dark")
+    A.torso_shell(b, body, SHIRT, hem, z["neck"] - .026, "olive", flare=.022, lining="olive_dark")
     ribbing(b, body, SHIRT, z["neck"] - .028, "olive_dark")
     A.sleeves(b, body, SHIRT, 4.75, "olive", cuff="olive_dark", d1=.020)
 
@@ -273,8 +273,8 @@ def fabric_pt(body, z, col, d):
 
 def top_jacket(b, body):
     z, d = body.z, JACKET
-    hem, neck = z["hip"] - .030, z["neck"] - .030
-    coat = A.torso_shell(b, body, d, hem, neck, "olive", flare=.022, lining="olive_dark")
+    hem, neck = z["hip"] - .015, z["neck"] - .030
+    coat = A.torso_shell(b, body, d, hem, neck, "olive", flare=.042, lining="olive_dark")
     band = coat.offset(.003)
     b.grid(band.cut(0, band.t_at_z(hem + .030)), "olive_dark")
     A.collar(b, body, d, "olive_dark", h=.056)
@@ -514,7 +514,7 @@ def pants_jeans(b, body):
     waistband(b, body, PANTS, zw, "denim_seam")
     f = body.torso_pt(zw - .013, 0, PANTS + .003)
     b.add(cyl(.008, .008, .006, 6), "brass", loc=f, rot=(90, 0, 0), w="Hips")
-    b.strap([body.torso_pt(zw - h, 0, PANTS + .001) for h in (.030, .065, .100)], .010, .005, "denim_seam", w="Hips")
+    b.strap([body.torso_pt(zw - h, 0, PANTS + .001) for h in (.030, .065, .100)], .010, .005, "denim_seam", w="Hips", cap0=False)
     for col in (5.05, 6.95):
         on_torso_raw(b, body, body.z["hip"] - .064, col, PANTS, tbox(.060, .006, .070, .006, .074), "denim_seam")
     for col in (1.75, 10.25):
@@ -574,7 +574,7 @@ def pants_police(b, body):
         g = body.legs[k].offset(PANTS + .001)
         rows = range(1, 8)
         b.strap([g.pts[r][2] for r in rows], .012, .004, "blue_dark", side=(0, 1, 0),
-                w=lambda p, g=g: g.w[min(range(len(g.pts)), key=lambda r: abs(g.pts[r][2].z - p.z))][2])
+                w=lambda p, g=g: g.w[min(range(len(g.pts)), key=lambda r: abs(g.pts[r][2].z - p.z))][2], cap0=False)
 
 
 # --- Pés -------------------------------------------------------------------

@@ -292,7 +292,7 @@ class Rigged:
              @ Matrix.Rotation(math.radians(roll), 4, "Z"))
         self.add(tbox(w, d, w2 or w, d2 or d, axis.length), m, parent=M, w=bone)
 
-    def strap(self, pts, width, thick, m, side=(1, 0, 0), w=None):
+    def strap(self, pts, width, thick, m, side=(1, 0, 0), w=None, cap0=True, cap1=True):
         """Fita contínua que passa por `pts`, com largura na direção `side`."""
         pts = [Vector(p) for p in pts]
         rings = []
@@ -304,7 +304,7 @@ class Rigged:
             rings.append([p - s - nrm, p + s - nrm, p + s + nrm, p - s + nrm])
         w = w or self.bone
         ws = [[(w(p) if callable(w) else {w: 1.0} if isinstance(w, str) else w)] * 4 for p in pts]
-        self.grid(Grid(rings, ws), m, True, True)
+        self.grid(Grid(rings, ws), m, cap0, cap1)
 
     def grid(self, g, m, cap0=False, cap1=False):
         """Junta uma grelha. `m` é um material ou uma função (r, c); None omite a face."""
@@ -581,7 +581,7 @@ class Body:
         # Pernas: oito colunas, com aresta frontal a marcar rótula e tíbia.
         self.leg_x = L[5][1]
         rows, ws = [], []
-        thigh, shin = {"Thigh.L": 1.0}, {"Shin.L": 1.0}
+        thigh, shin, foot_w = {"Thigh.L": 1.0}, {"Shin.L": 1.0}, {"Foot.L": 1.0}
         for zz, cx, out, inn, f, bk, y0 in L:
             ring = []
             for c in range(8):
@@ -591,7 +591,8 @@ class Body:
                 ring.append((cx + (out if sx > 0 else inn) * sx * k * leg,
                              y0 + (f if sy < 0 else bk) * sy * k * leg, zz))
             rows.append(ring)
-            w = blend(shin, thigh, smooth((zz - z["knee"] + .055) / .11))
+            w = blend(foot_w, shin, smooth((zz - z["ankle"] + .020) / .055))
+            w = blend(w, thigh, smooth((zz - z["knee"] + .055) / .11))
             ws.append(blend(w, hips, smooth((zz - z["hip"] + .105) / .15)))
         self.legs = self._pair(Grid(rows, ws))
 
@@ -665,6 +666,7 @@ class Body:
             x = self.leg_x
             j["Thigh." + k] = m((x, 0, z["hip"])), m((x, 0, z["knee"])), "Hips"
             j["Shin." + k] = m((x, 0, z["knee"])), m((x, 0, z["ankle"])), "Thigh." + k
+            j["Foot." + k] = m((x, 0, z["ankle"])), m((x, -.16, .035)), "Shin." + k
             j["UpperArm." + k] = m(self.sh), m(self.el), "Chest"
             j["Forearm." + k] = m(self.el), m(self.wr), "UpperArm." + k
         # entities.ts prende a arma a 57 cm da origem, no eixo local Y. Com o osso
@@ -825,7 +827,7 @@ def _foot_grid(body, k, stations):
         rings.append([(s * (x0 + px), y, pz) for px, pz in (
             (-inn * .82, zb), (out * .82, zb), (out, zb + h * .34), (out * .66, zb + h * .82),
             (.002, zt), (-inn * .70, zb + h * .84), (-inn, zb + h * .34))])
-    return Grid(rings, [{"Shin." + k: 1.0}] * len(rings))
+    return Grid(rings, [{"Foot." + k: 1.0}] * len(rings))
 
 
 def add_bare_feet(b, body, mat=None):
@@ -846,7 +848,7 @@ def add_shoes(b, body, upper, sole, toe=None, shaft=.25, d=.014, lugs=0, cuff=No
     for k, s in SIDES:
         if k not in sides:
             continue
-        w = "Shin." + k
+        w = "Foot." + k
         x0 = s * body.leg_x
         # Sola: contorno do pé em dez pontos, ligeiramente mais larga do que a gáspea.
         out = ((.034, .078), (.050, .040), (.044, -.030), (.056, -.110), (.050, -.168), (.026, -.198),
@@ -914,12 +916,13 @@ def torso_shell(b, body, d, z0, z1, mat, flare=0.0, tatter=None, lining=None, ex
             n = nrm[r][c]
             return p + Vector((n.x, n.y, 0)) * flare * f
         g = g.warp(fn)
-        # A bainha acompanha um pouco as coxas, para a perna que avança não a furar.
+        # A bainha acompanha as coxas com o mesmo perfil de peso da parte superior das calças (exacto em z <= hip + 0.045).
         for r, ring in enumerate(g.pts):
             for c, p in enumerate(ring):
                 share = .5 + .5 * max(-1, min(1, p.x / .07))
                 legs = {"Thigh.L": max(share, 1e-3), "Thigh.R": max(1 - share, 1e-3)}
-                g.w[r][c] = blend(g.w[r][c], legs, .50 * smooth((body.z["hip"] + .085 - p.z) / .10))
+                leg_w = 1.0 - smooth((p.z - body.z["hip"] + .105) / .15)
+                g.w[r][c] = blend(g.w[r][c], legs, leg_w)
     if tatter:
         g = g.warp(lambda r, c, p: p + Vector((0, 0, tatter[c % len(tatter)])) if r == 0 else p)
     keep, b.tolerance = b.tolerance, min(b.tolerance, .003 if exact else 1)
