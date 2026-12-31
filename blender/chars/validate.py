@@ -1,4 +1,7 @@
-"""Valida os .glb exportados: bytes magicos 'glTF', tamanho > 1 KB e tris por accessor JSON."""
+"""Valida os .glb exportados: bytes magicos 'glTF', tamanho > 1 KB e tris por accessor JSON.
+
+Os dez personagens têm orçamento e contratos próprios em validate_rig.py.
+"""
 import json
 import os
 import struct
@@ -8,10 +11,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "assets", "models")
 
+CHARACTERS = {"survivor", "survivor_male", "survivor_female", "zombie_a", "zombie_b", "zombie_c",
+              "raider", "trader", "scavenger", "boss"}
+
 ok = True
 rows = []
 for name in sorted(os.listdir(OUT)):
-    if not name.endswith(".glb"):
+    if not name.endswith(".glb") or name[:-4] in CHARACTERS:
         continue
     p = os.path.join(OUT, name)
     size = os.path.getsize(p)

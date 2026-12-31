@@ -211,11 +211,12 @@ const OUTFIT_PRESETS = {
   },
 };
 
-function applyOutfit(model, state) {
+function applyOutfit(model, state, female = false) {
   const visible = new Set(['body_head', 'body_torso', 'body_arms', 'body_legs']);
   const hasTop = state.top && state.top !== 'none';
   const hasPants = state.pants && state.pants !== 'none';
-  if (!hasPants) visible.add('underwear');
+  // No modelo feminino a peça inclui o top, tal como no jogo.
+  if (!hasPants || (female && !hasTop)) visible.add('underwear');
   const hasHead = state.head && state.head !== 'none';
   const hasGlasses = state.face === 'face_sunglasses' || state.face === 'both';
   const hasMask = state.face === 'face_mask' || state.face === 'both';
@@ -264,7 +265,7 @@ async function loadAll() {
       entry.animations = gltf.animations;
       entry.tris = countTriangles(gltf.scene);
       const probe = skeletonClone(gltf.scene);
-      if (MODULAR_SURVIVORS.has(entry.name)) applyOutfit(probe, OUTFIT_PRESETS.base);
+      if (MODULAR_SURVIVORS.has(entry.name)) applyOutfit(probe, OUTFIT_PRESETS.base, entry.name === 'survivor_female');
       const { size } = frameModel(thumbCam, probe, true, 1, thumbYawFor(entry.cat));
       entry.size = size;
       loaded.set(entry.name, entry);
@@ -276,7 +277,7 @@ async function loadAll() {
 
 function renderThumb(entry, canvas) {
   const clone = skeletonClone(entry.scene);
-  if (MODULAR_SURVIVORS.has(entry.name)) applyOutfit(clone, OUTFIT_PRESETS.base);
+  if (MODULAR_SURVIVORS.has(entry.name)) applyOutfit(clone, OUTFIT_PRESETS.base, entry.name === 'survivor_female');
   const yaw = thumbYawFor(entry.cat);
   thumbScene.add(clone);
   orientStageLights(thumbScene, yaw);
@@ -492,7 +493,7 @@ function setupViewerControls(entry, model) {
       for (const [wName, input] of Object.entries(waistInputs)) {
         input.checked = state.waist.includes(wName);
       }
-      applyOutfit(model, state);
+      applyOutfit(model, state, entry.name === 'survivor_female');
     };
 
     for (const [key, preset] of Object.entries(OUTFIT_PRESETS)) {

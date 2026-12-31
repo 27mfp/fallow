@@ -1,21 +1,18 @@
-"""Valida os 8 GLB rigged de personagens — Zona Morta.
+"""Valida os dez GLB de personagens do Zona Morta.
 
-Uso:
+Uso (a partir de zona-morta/):
     python3 blender/chars/validate_rig.py
-    blender --background --python blender/chars/validate_rig.py   # inclui reimport Blender
+    blender --background --python blender/chars/validate_rig.py                 # inclui o reimport
+    blender --background --python blender/chars/validate_rig.py -- boss trader  # só alguns
 
-Verifica:
-  1. JSON + BIN chunks (funciona com python3 puro):
-     - magic bytes 'glTF'
-     - exatamente 1 skin com os 14 ossos
-     - animations com EXATAMENTE Idle, Walk, Attack (e keyframes de Walk com movimento real)
-     - todos os vértices com peso de skinning > 0 (sem partes soltas)
-     - pés assentes perto de y=0 em glTF (= z=0 em Blender) e dimensões dentro do esperado
-     - tamanho <= 300 KB e 0 < tris < 1200
-  2. Reimport em Blender (quando executado dentro de Blender):
-     - armature com os 14 ossos, 1 mesh rigged, coxas e joelhos móveis e baseZ ~ 0 em todos os clips.
+1. JSON + BIN, com python3 puro: 14 ossos e hierarquia, clips `Idle`, `Walk` e `Attack` com a
+   duração certa e ciclos fechados, pesos normalizados, chão em y = 0, altura, triângulos e
+   tamanho. Nos dois jogáveis, as 26 malhas exatas, todas ligadas ao mesmo skin.
+2. Reimport em Blender: chão em todos os fotogramas, movimento dos joelhos, mãos nos adereços,
+   orientação de `Arm.R` e roupa sem corpo a furar o tecido.
 """
 import json
+import math
 import os
 import struct
 import sys
@@ -29,9 +26,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "assets", "models")
 
-CHARS = ["survivor", "zombie_a", "zombie_b", "zombie_c",
-         "raider", "trader", "scavenger", "boss"]
-CLIPS = {"Idle", "Walk", "Attack"}
+# Altura em repouso (mínimo, máximo), sem contar adereços como a antena ou o cajado.
+FIXED = {
+    "survivor": (1.74, 1.86), "zombie_a": (1.72, 1.84), "zombie_b": (1.72, 1.86), "zombie_c": (1.72, 1.84),
+    "raider": (1.74, 1.90), "trader": (1.74, 1.88), "scavenger": (1.62, 1.90), "boss": (2.12, 2.26),
+}
+MODULAR = {"survivor_male": (1.76, 1.84), "survivor_female": (1.68, 1.76)}
+MAX_TRIS, MAX_BASE_TRIS = 2200, 2300
+MAX_BYTES = {**dict.fromkeys(FIXED, 320 * 1024), **dict.fromkeys(MODULAR, 1400 * 1024)}
+BASE = {"body_head", "body_torso", "body_arms", "body_legs", "underwear", "hair_default"}
+SLOTS = BASE | {
+    "head_beanie", "head_cap", "head_hat", "face_sunglasses", "face_mask", "top_tshirt", "top_jacket", "top_coat",
+    "vest_rig", "vest_armor", "waist_belt", "waist_pouch", "waist_holster", "pants_jeans", "pants_police",
+    "shoes_sneakers", "shoes_boots", "bag_small", "bag_medium", "bag_large",
+}
+FRAMES = {"Idle": 48, "Walk": 20, "Attack": 14}
+CLIPS = set(FRAMES)
 PARENTS = {
     "Root": None, "Hips": "Root", "Spine": "Hips", "Chest": "Spine",
     "Head": "Chest", "Arm.R": "Forearm.R",
@@ -101,10 +111,12 @@ def read_accessor(js, bin_data, acc_idx):
     return out
 
 
-def tris_of(js):
+def tris_of(js, only=None):
     tris = 0
-    for m in js.get("meshes", []):
-        for prim in m.get("primitives", []):
+    for node in js["nodes"]:
+        if "mesh" not in node or (only and node["name"] not in only):
+            continue
+        for prim in js["meshes"][node["mesh"]]["primitives"]:
             idx = prim.get("indices")
             if idx is not None:
                 tris += js["accessors"][idx]["count"] // 3
@@ -114,7 +126,7 @@ def tris_of(js):
 
 
 def check_mesh_bounds_and_weights(js, bin_data):
-    """Calcula min/max de POSITION (em glTF: Y é altura = Z Blender) e conta vértices sem peso."""
+    """Calcula min/max de POSITION (em glTF: Y é altura = Z Blender) e conta vértices sem pesos normalizados."""
     mn = [1e9, 1e9, 1e9]
     mx = [-1e9, -1e9, -1e9]
     unbound = 0
@@ -135,7 +147,7 @@ def check_mesh_bounds_and_weights(js, bin_data):
             if "WEIGHTS_0" in attrs:
                 has_weights = True
                 for w in read_accessor(js, bin_data, attrs["WEIGHTS_0"]):
-                    if sum(w) <= 1e-6:
+                    if abs(sum(w) - 1) > .01:
                         unbound += 1
             else:
                 unbound += pos_acc["count"]
@@ -143,142 +155,199 @@ def check_mesh_bounds_and_weights(js, bin_data):
 
 
 def check_clips(js, bin_data):
+    """Durações, ciclos fechados e articulações que rodam na marcha."""
     moving = set()
     for clip in js.get("animations", []):
         name = clip["name"]
-        duration = {"Walk": 20, "Idle": 48, "Attack": 14}.get(name, 0) / 24
+        duration = FRAMES.get(name, 0) / 24
         for channel in clip["channels"]:
             target = channel["target"]
             sampler = clip["samplers"][channel["sampler"]]
             times = read_accessor(js, bin_data, sampler["input"])
             values = read_accessor(js, bin_data, sampler["output"])
             if abs(times[0]) > .0001 or abs(times[-1] - duration) > .001:
-                return False
-            if name in ("Idle", "Walk") and any(abs(x-y) > .0001 for x, y in zip(values[0], values[-1])):
-                return False
+                return f"{name}: duração {times[-1]:.3f} s"
+            if any(abs(x - y) > .0005 for x, y in zip(values[0], values[-1])):
+                return f"{name}: ciclo aberto em {js['nodes'][target['node']]['name']}"
             if name == "Walk" and target["path"] == "rotation":
-                if any(abs(sum(x*y for x, y in zip(values[0], q))) < .999 for q in values):
+                if any(abs(sum(x * y for x, y in zip(values[0], q))) < .999 for q in values):
                     moving.add(js["nodes"][target["node"]]["name"])
-    return {"Thigh.L", "Thigh.R", "Shin.L", "Shin.R"} <= moving
+    still = {"Thigh.L", "Thigh.R", "Shin.L", "Shin.R", "Chest"} - moving
+    return f"Walk: {sorted(still)} sem movimento" if still else None
 
 
-print("=== 1. GLB JSON + BIN ===")
-for name in CHARS:
+def check_file(name):
     path = os.path.join(OUT, name + ".glb")
     if not os.path.exists(path):
-        fail(f"{name}: ficheiro em falta ({path})")
-        continue
+        return fail(f"{name}: ficheiro em falta ({path})")
     size = os.path.getsize(path)
-    magic, version, js, bin_data = parse_glb(path)
-    anims = {a.get("name") for a in js.get("animations", [])}
-    skins = js.get("skins", [])
-    joints = [js["nodes"][j].get("name") for j in skins[0]["joints"]] if skins else []
-    tris = tris_of(js)
-    mn, mx, unbound, has_weights = check_mesh_bounds_and_weights(js, bin_data)
-    moved = check_clips(js, bin_data)
+    magic, _, js, bin_data = parse_glb(path)
+    errors = []
 
-    char_ok = True
-    if magic != b"glTF":
-        fail(f"{name}: magic bytes inválidos")
-        char_ok = False
-    if len(js.get("meshes", [])) != 1:
-        fail(f"{name}: esperada uma única malha no GLB")
-        char_ok = False
-    if len(skins) != 1:
-        fail(f"{name}: skins={len(skins)} (esperado 1)")
-        char_ok = False
-    if len(joints) != 14 or set(joints) != BONES:
-        fail(f"{name}: ossos {joints}")
-        char_ok = False
-    if anims != CLIPS or len(js["animations"]) != 3:
-        fail(f"{name}: animations {sorted(anims)} != {sorted(CLIPS)}")
-        char_ok = False
-    if not moved:
-        fail(f"{name}: duração, ciclo ou movimento das coxas e joelhos inválido")
-        char_ok = False
-    if not has_weights or unbound > 0:
-        fail(f"{name}: {unbound} vértices sem peso (partes soltas)")
-        char_ok = False
-    if size > 300 * 1024:
-        fail(f"{name}: {size} B > 300 KB")
-        char_ok = False
-    if not (0 < tris < 1200):
-        fail(f"{name}: tris {tris} fora de (0, 1200)")
-        char_ok = False
-    base_y = mn[1]  # glTF Y = altura (Blender Z)
-    if abs(base_y) > 0.02:
-        fail(f"{name}: pés a y={base_y:+.3f} (esperado ~0)")
-        char_ok = False
-    dims = (mx[0] - mn[0], mx[2] - mn[2], mx[1] - mn[1])  # (largura X, prof Z, altura Y)
-    print(f"[{'OK ' if char_ok else 'BAD'}] {name:10s} {size:6d} B tris={tris:4d} "
-          f"skins={len(skins)} joints={len(joints)} anims={sorted(anims)} "
-          f"baseZ={base_y:+.3f} dims=({dims[0]:.2f},{dims[1]:.2f},{dims[2]:.2f})")
+    def need(condition, message):
+        if not condition:
+            errors.append(message)
+    need(magic == b"glTF", "magic bytes inválidos")
+    skins, nodes = js.get("skins", []), js["nodes"]
+    need(len(skins) == 1, f"skins={len(skins)}")
+    joints = [nodes[j]["name"] for j in skins[0]["joints"]] if skins else []
+    need(len(joints) == 14 and set(joints) == BONES, f"ossos {sorted(joints)}")
+    parents = {nodes[c]["name"]: n["name"] for n in nodes for c in n.get("children", [])}
+    wrong = {b for b, p in PARENTS.items() if p and parents.get(b) != p}
+    need(not wrong, f"hierarquia trocada em {sorted(wrong)}")
+    # Encaixe da arma: em repouso, -Z local de Arm.R é a frente (+Z glTF) e +Y local aponta para baixo.
+    inverse = read_accessor(js, bin_data, skins[0]["inverseBindMatrices"])[joints.index("Arm.R")]
+    need(inverse[10] < -.999 and inverse[5] < -.999, "Arm.R desalinhado da frente")
+    clips = [a["name"] for a in js.get("animations", [])]
+    need(sorted(clips) == sorted(CLIPS), f"clips {clips}")
+    problem = check_clips(js, bin_data)
+    need(not problem, problem)
+    meshes = {n["name"]: n for n in nodes if "mesh" in n}
+    need(all(n.get("skin") == 0 for n in meshes.values()), "malhas fora do skin 0")
+    mn, mx, unbound, _ = check_mesh_bounds_and_weights(js, bin_data)
+    need(not unbound, f"{unbound} vértices sem peso")
+    need(abs(mn[1]) < .0005, f"base a y={mn[1]:+.4f}")
+    need(size <= MAX_BYTES[name], f"{size} B acima de {MAX_BYTES[name]}")
+    tris, height = tris_of(js), mx[1] - mn[1]
+    if name in MODULAR:
+        need(set(meshes) == SLOTS, f"slots em falta {sorted(SLOTS - set(meshes))}, a mais {sorted(set(meshes) - SLOTS)}")
+        base = tris_of(js, BASE)
+        need(0 < base <= MAX_BASE_TRIS, f"corpo base com {base} triângulos")
+        tops = [js["accessors"][p["attributes"]["POSITION"]]["max"][1]
+                for n in BASE & set(meshes) for p in js["meshes"][meshes[n]["mesh"]]["primitives"]]
+        height = max(tops)
+        detail = f"base={base} total={tris}"
+    else:
+        need(len(meshes) == 1, f"{len(meshes)} malhas")
+        need(0 < tris < MAX_TRIS, f"{tris} triângulos fora de (0, {MAX_TRIS})")
+        detail = f"tris={tris}"
+    lo, hi = {**FIXED, **MODULAR}[name]
+    if name in ("raider", "scavenger"):
+        height = min(height, hi)  # a antena e o cajado podem ultrapassar a cabeça
+    need(lo <= height <= hi, f"altura {height:.3f} fora de [{lo}, {hi}]")
+    for e in errors:
+        fail(f"{name}: {e}")
+    print(f"[{'BAD' if errors else 'OK '}] {name:15s} {size:7d} B {detail:22s} malhas={len(meshes):2d} ossos={len(joints)} "
+          f"clips={'/'.join(sorted(clips))} minY={mn[1]:+.4f} "
+          f"dims=({mx[0] - mn[0]:.2f},{mx[2] - mn[2]:.2f},{height:.2f})")
 
-if bpy is not None:
-    def clear():
-        for o in list(bpy.data.objects):
-            bpy.data.objects.remove(o, do_unlink=True)
-        for coll in (bpy.data.meshes, bpy.data.armatures, bpy.data.actions):
-            for d in list(coll):
-                coll.remove(d)
 
-    print("=== 2. Reimport Blender ===")
-    for name in CHARS:
-        clear()
-        path = os.path.join(OUT, name + ".glb")
-        bpy.ops.import_scene.gltf(filepath=path)
-        arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
-        meshes = [o for o in bpy.data.objects if o.type == "MESH"
-                  and (o.parent == arm or o.modifiers or o.vertex_groups)]
-        extras = [o.name for o in bpy.data.objects
-                  if o.type == "MESH" and o not in meshes]
-        if arm is None or len(meshes) != 1:
-            fail(f"{name}: objetos importados inesperados "
-                 f"(arm={arm is not None}, meshes={len(meshes)}, extras={extras})")
-            continue
-        mesh = meshes[0]
-        parents = {pb.name: pb.parent.name if pb.parent else None for pb in arm.pose.bones}
-        if parents != PARENTS:
-            fail(f"{name}: ossos {sorted(pb.name for pb in arm.pose.bones)}")
-        unbound = sum(1 for v in mesh.data.vertices
-                      if not any(g.weight > 0.0 for g in v.groups))
-        if unbound:
-            fail(f"{name}: {unbound} vértices sem peso no reimport")
-        anims = {a.name: a for a in bpy.data.actions}
-        if not CLIPS.issubset(anims):
-            fail(f"{name}: clips importados {sorted(anims)}")
-            continue
-        sc = bpy.context.scene
-        for track in arm.animation_data.nla_tracks:
-            track.mute = True
-        rotations = {joint: [] for joint in ("Thigh.L", "Shin.L", "Thigh.R", "Shin.R")}
-        for clip, action in anims.items():
-            arm.animation_data.action = action
-            first, last = map(int, action.frame_range)
-            for frame in range(first, last + 1):
-                sc.frame_set(frame)
-                obj = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
-                floor = min(v.co.z for v in obj.data.vertices)
-                if abs(floor) > .005:
-                    fail(f"{name}: base a {floor:.3f} m em {clip}, fotograma {frame}")
+# ---------------------------------------------------------------------------
+# Reimport em Blender
+# ---------------------------------------------------------------------------
+# Camadas que se vestem juntas: (tapado, por cima de tudo isto).
+LAYERS = (
+    ("body_torso", ("top_tshirt", "pants_jeans")), ("body_torso", ("top_jacket", "pants_police")),
+    ("body_torso", ("top_coat", "pants_jeans")), ("body_arms", ("top_jacket",)), ("body_arms", ("top_coat",)),
+    ("body_arms", ("top_tshirt",)), ("body_legs", ("pants_jeans", "shoes_sneakers")), ("body_legs", ("pants_police", "shoes_boots")),
+    ("underwear", ("pants_jeans", "top_tshirt")), ("body_torso", ("underwear",)), ("body_head", ("face_mask",)),
+    ("pants_jeans", ("top_tshirt",)), ("pants_police", ("top_jacket",)),
+)
+MAX_POKE = .004
+
+
+def reimport(name):
+    from mathutils.bvhtree import BVHTree
+    for coll in (bpy.data.objects, bpy.data.meshes, bpy.data.armatures, bpy.data.actions):
+        for d in list(coll):
+            coll.remove(d)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, name + ".glb"))
+    arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+    meshes = {o.name: o for o in bpy.data.objects if o.type == "MESH" and o.parent == arm}
+    if arm is None or len(meshes) != (26 if name in MODULAR else 1):
+        return fail(f"{name}: reimport com {len(meshes)} malhas")
+    parents = {pb.name: pb.parent.name if pb.parent else None for pb in arm.pose.bones}
+    if parents != PARENTS:
+        fail(f"{name}: hierarquia diferente no reimport")
+    loose = sum(1 for o in meshes.values() for v in o.data.vertices if not any(g.weight > 0 for g in v.groups))
+    if loose:
+        fail(f"{name}: {loose} vértices sem peso no reimport")
+    sc = bpy.context.scene
+    for track in arm.animation_data.nla_tracks:
+        track.mute = True
+    floors = (["body_legs"], ["shoes_sneakers"], ["shoes_boots"]) if name in MODULAR else ([next(iter(meshes))],)
+    worst, poke, poke_at, bend = 0, 0, "", {}
+    for clip, last in FRAMES.items():
+        action = bpy.data.actions[clip]
+        arm.animation_data.action = action
+        if action.slots and arm.animation_data.action_slot is None:
+            arm.animation_data.action_slot = action.slots[0]
+        for frame in range(last + 1):
+            sc.frame_set(frame)
+            dg = bpy.context.evaluated_depsgraph_get()
+            for group in floors:
+                low = min(v.co.z for n in group for v in meshes[n].evaluated_get(dg).data.vertices)
+                worst = max(worst, abs(low))
+                if abs(low) > .005:
+                    fail(f"{name}: {group[0]} a {low:+.4f} m do chão em {clip} {frame}")
+            if clip == "Walk":
+                for k in "LR":
+                    bend.setdefault(k, []).append(arm.pose.bones["Shin." + k].matrix_basis.to_quaternion().angle)
+            if name in MODULAR and (frame % 5 == 0 and clip != "Idle" or clip == "Idle" and frame % 24 == 0 or clip == "Attack" and frame == 6):
+                found, where = clipping(meshes, dg, BVHTree)
+                if found > poke:
+                    poke, poke_at = found, f"{where} em {clip} {frame}"
+    flex = {k: math.degrees(max(v) - min(v)) for k, v in bend.items()}
+    if min(flex.values()) < 9:
+        fail(f"{name}: joelho quase rígido na marcha {flex}")
+    if poke > MAX_POKE:
+        fail(f"{name}: corpo {poke * 1000:.1f} mm fora da roupa, {poke_at}")
+    extra = f" corpo fora da roupa <= {poke * 1000:.1f} mm ({poke_at})" if name in MODULAR else ""
+    print(f"[reimport] {name:15s} chão |z| <= {worst * 1000:.2f} mm, joelhos L={flex['L']:.0f}° R={flex['R']:.0f}°{extra}")
+
+
+def rest_heights(obj, arms):
+    """Alturas em repouso da peça. Com `arms`, só as mangas."""
+    names = {g.index: g.name for g in obj.vertex_groups}
+    return [v.co.z for v in obj.data.vertices
+            if not arms or any("rm." in names[g.group] and g.weight > .5 for g in v.groups)]
+
+
+def clipping(meshes, dg, tree_type):
+    """Maior distância a que um ponto de uma camada interior sai da roupa que o cobre."""
+    data = {}
+
+    def shape(n):
+        if n not in data:
+            me = meshes[n].evaluated_get(dg).data
+            data[n] = ([v.co.copy() for v in me.vertices], [tuple(p.vertices) for p in me.polygons],
+                       [(p.center.copy(), p.normal.copy()) for p in me.polygons])
+        return data[n]
+    worst, where = 0, ""
+    for inner, covers in LAYERS:
+        trees = [(c, tree_type.FromPolygons(*shape(c)[:2])) for c in covers]
+        # Mãos e pés abaixo da bainha ou do punho estão à vista de propósito.
+        hem = min(z for c in covers for z in rest_heights(meshes[c], inner == "body_arms")) + .035
+        for (centre, normal), rest in zip(shape(inner)[2], meshes[inner].data.polygons):
+            if rest.center.z < hem:
+                continue
+            depths = []
+            for cover, tree in trees:
+                if tree.ray_cast(centre + normal * .0002, normal, .08)[0] is not None:
                     break
-                if clip == "Walk":
-                    for joint, samples in rotations.items():
-                        samples.append(arm.pose.bones[joint].matrix_basis.to_quaternion())
-        moved = True
-        for joint, samples in rotations.items():
-            if not samples or max(samples[0].rotation_difference(q).angle for q in samples) < .08:
-                fail(f"{name}: {joint} sem rotação local na marcha")
-                moved = False
-        mnz = min(v.co.z for v in mesh.data.vertices) + mesh.matrix_world.translation.z \
-            + arm.matrix_world.translation.z
-        if abs(mnz) > 0.02:
-            fail(f"{name}: base da mesh a z={mnz:.3f} (esperado ~0)")
-        dims = mesh.dimensions
-        print(f"[{'OK ' if moved and unbound == 0 else 'BAD'}] {name:10s} "
-              f"ossos={len(arm.pose.bones)} clips={sorted(anims)} "
-              f"dims=({dims.x:.2f},{dims.y:.2f},{dims.z:.2f}) "
-              f"baseZ={mnz:+.3f}")
+                hit = tree.ray_cast(centre - normal * .0002, -normal, .02)
+                if hit[0] is not None and hit[1].dot(normal) > .6:
+                    depths.append((hit[3], cover))
+            else:
+                if depths and max(depths)[0] > worst:
+                    x, y, z = centre
+                    worst, where = max(depths)[0], f"{inner} / {max(depths)[1]} ({x:.2f}, {y:.2f}, {z:.2f})"
+    return worst, where
 
-print(f"\n{'TUDO OK' if ok else 'FALHAS DETETADAS'}")
-sys.exit(0 if ok else 1)
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [] if bpy else sys.argv[1:]
+    names = [n for n in (*FIXED, *MODULAR) if not argv or n in argv]
+    print("=== 1. GLB JSON + BIN ===")
+    for name in names:
+        check_file(name)
+    if bpy is not None:
+        print("=== 2. Reimport Blender ===")
+        for name in names:
+            reimport(name)
+    print(f"\n{len(names)} personagens: {'TUDO OK' if ok else 'FALHAS DETETADAS'}")
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

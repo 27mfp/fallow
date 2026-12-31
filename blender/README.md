@@ -55,16 +55,18 @@ número de triângulos de cada asset. Regenerar é idempotente (sobrescreve).
 
 # Personagens, armas e itens (`chars/`)
 
-Secção do agente de personagens. 31 assets: 8 personagens, 5 armas e
-18 itens de loot/inventário — todos < 700 tris, flat shading, cores por
-material (Principled BSDF, roughness alto), sem texturas externas.
+Armas e itens de loot saem de `chars/generate.py`. Os dez personagens têm geradores
+próprios, descritos no [guia de design](../docs/GUIA_DESIGN_E_MODELOS.md#3-personagens-rigs-e-animações).
 
 ## Regenerar e validar
 
 ```sh
 blender --background --python blender/chars/generate.py          # tudo
-blender --background --python blender/chars/generate.py -- boss pistol medkit  # alguns
-python3 blender/chars/validate.py                                # magic bytes, tamanho, tris
+blender --background --python blender/chars/generate.py -- pistol medkit       # alguns
+blender --background --python blender/chars/rig.py               # 8 personagens fixos
+blender --background --python blender/chars/gen_modular_survivor.py  # 2 jogáveis modulares
+python3 blender/chars/validate_rig.py                            # personagens
+python3 blender/chars/validate.py                                # armas e itens: magic bytes, tamanho, tris
 blender --background --python blender/chars/preview.py -- zm_chars /tmp/opencode/zm_chars.png
 # outras filas: zm_weapons, zm_items1, zm_items2 (render Cycles CPU de contacto)
 ```
@@ -73,8 +75,7 @@ blender --background --python blender/chars/preview.py -- zm_chars /tmp/opencode
 
 - `chars/generate.py` — gerador único e reutilizável: biblioteca de primitivas
   (`box`, `tbox`, `cyl`, `ring`), `Builder` (acumula geometria, um objeto/mesh
-  por asset), `humanoid()` parametrizável com pose (braços/pernas por
-  pontos de ombro→cotovelo→mão), materiais partilhados por nome e exportação.
+  por asset), materiais partilhados por nome e exportação.
 - `chars/validate.py` — valida cada `.glb`: bytes mágicos `glTF`, versão,
   tamanho > 1 KB e contagem de triângulos (via JSON chunk).
 - `chars/preview.py` — folha de contactos opcional (não faz parte do pipeline).
@@ -88,7 +89,7 @@ blender --background --python blender/chars/preview.py -- zm_chars /tmp/opencode
   (Three.js). **Armas**: cano ao longo de **-Y** em Blender = **+Z** no
   `.glb` — apontam para +Z no motor; para as pousar, o z mínimo fica abaixo
   de 0. Itens: base no chão.
-- **Estilo**: low-poly (< 1200 tris; máx. atual 696, raider), flat shading,
+- **Estilo**: low-poly (itens e armas < 1200 tris, personagens < 2200), flat shading,
   paleta sombria (cinzentos, castanhos, verde musgo, metal enferrujado).
 
 ## Lista de assets (chars)

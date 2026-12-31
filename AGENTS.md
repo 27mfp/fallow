@@ -33,8 +33,9 @@ Executa os comandos abaixo na raiz de `zona-morta/`, dentro da worktree ativa.
 - Trabalha na worktree ativa, verifica `git status` antes de editar e preserva o trabalho em paralelo.
 - Faz apenas commits locais. Nunca faças `push` nem `merge`.
 - Em `generate.py`, passa sempre `-- <nomes>` com uma lista explícita de itens ou armas.
-  Nunca sobrescrevas com ele os oito personagens rigados (`survivor`, `zombie_a`,
-  `zombie_b`, `zombie_c`, `raider`, `trader`, `scavenger`, `boss`). Usa `rig.py` para esses GLB.
+  Os oito personagens fixos (`survivor`, `zombie_a`, `zombie_b`, `zombie_c`, `raider`, `trader`,
+  `scavenger`, `boss`) saem de `rig.py`. Os jogáveis `survivor_male` e `survivor_female`
+  saem de `gen_modular_survivor.py`.
 - Nunca incluas `__pycache__`, bytecode Python ou saídas de build no commit.
 - Mantém a escala de 1 unidade por metro e confirma a orientação após exportar.
 - Em edifícios, todos os objetos de cobertura e respetivos acessórios começam
@@ -60,6 +61,8 @@ sobrescrevem os GLB correspondentes em `assets/models/`.
 blender --background --python blender/chars/generate.py -- food_can pistol
 # Personagens com armature e os três clips.
 blender --background --python blender/chars/rig.py -- survivor boss
+# Jogáveis modulares, com as 26 peças vestíveis.
+blender --background --python blender/chars/gen_modular_survivor.py -- male female
 # Edifícios e props.
 blender --background --python blender/world/gen_buildings.py -- house_a train_station
 blender --background --python blender/world/gen_props.py -- bench workbench
@@ -67,8 +70,8 @@ blender --background --python blender/world/gen_props.py -- bench workbench
 blender --background --python-expr "import runpy; runpy.run_path('blender/world/gen_vehicles.py')['car_sedan']()"
 ```
 
-Confirma os nomes e a contagem de exportações no log. `generate.py` e
-`rig.py` ignoram nomes desconhecidos no filtro. Se alterares uma primitiva
+Confirma os nomes e a contagem de exportações no log. `generate.py`
+ignora nomes desconhecidos no filtro. Se alterares uma primitiva
 partilhada, revê cada modelo afetado antes de selecionar o que regenerar.
 
 ## Validação obrigatória antes do commit
@@ -77,6 +80,7 @@ partilhada, revê cada modelo afetado antes de selecionar o que regenerar.
 npm run build
 node scripts/capture.mjs all
 python3 blender/chars/validate_rig.py
+blender --background --python blender/chars/validate_rig.py
 git diff --cached --check
 ```
 

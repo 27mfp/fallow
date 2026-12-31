@@ -85,7 +85,7 @@ e os parafusos usam todos `parent=Mp`. Calcula as posições ao longo do eixo
 local e aplica a mesma matriz `M` ao grupo para manter o contacto entre as
 peças.
 
-Exporta sempre seletivamente para preservar os oito GLB rigados.
+Exporta sempre seletivamente, só os itens da tarefa.
 
 ```sh
 blender --background --python blender/chars/generate.py -- food_can scrap_parts
@@ -96,54 +96,58 @@ Segue a integração de [loot e mapas](#7-mapas-pois-loot-e-extrações) e
 
 ## 3. Personagens, rigs e animações
 
-Usa `humanoid(b, C, pose)` em [generate.py](../blender/chars/generate.py).
-Parte de cerca de 1,75 m para humanos e zombies, com variações de silhueta,
-e de 2,15 m para o chefe atual (`scale=1.23`). Define pose, volume e
-inclinação antes de acrescentar roupa e adereços. `torso_surface(z, bulk,
-lean)` calcula `y_front`, `y_back` e as rotações X da superfície do tronco
-nessa altura. Usa-as para posicionar coletes e acessórios sem os enterrar
-ou deixar suspensos quando `lean` muda.
+Os dez personagens partilham a mesma anatomia. Humanos e zombies medem entre 1,70 e
+1,82 m e o chefe 2,2 m.
 
-Passa **`parent=Mh` para cada acessório de cabeça**, incluindo gorros, óculos,
-toucas, barba e sangue facial. `Mh` é a matriz retornada por `humanoid()`.
-Posiciona os detalhes em coordenadas locais da cabeça, como os óculos de
-`build_trader()`. A matriz resolve a pose de modelação. Confirma também
-que cada ilha é atribuída ao osso `Head` durante o rig.
+| Ficheiro em [chars/](../blender/chars/) | Responsabilidade |
+|---|---|
+| [anatomy.py](../blender/chars/anatomy.py) | Perfis do corpo, grelhas com pesos, peças de roupa genéricas, armature e exportação. |
+| [motion.py](../blender/chars/motion.py) | Poses, marcha, IK dos braços e os clips `Idle`, `Walk` e `Attack`. |
+| [characters.py](../blender/chars/characters.py) | Os oito personagens fixos. [rig.py](../blender/chars/rig.py) exporta-os. |
+| [gen_modular_survivor.py](../blender/chars/gen_modular_survivor.py) | `survivor_male` e `survivor_female`, com 26 malhas vestíveis. |
 
-Atualiza `CHARS` em [rig.py](../blender/chars/rig.py) com a pose e os
-parâmetros correspondentes ao builder. O esqueleto tem oito ossos
-(`Root`, `Hips`, `Spine`, `Head`, `Arm.L`, `Arm.R`, `Leg.L`, `Leg.R`).
-`classify()` atribui 100% do peso de cada ilha de geometria conexa a um osso.
+**Malhas contínuas.** Um `Grid` é uma sequência de anéis de vértices com pesos. Os braços
+nascem dentro do peito e as pernas dentro da bacia, com pesos graduais em ombros, cotovelos,
+joelhos e pescoço. Altera as proporções em `MALE_*`, `FEMALE_*` e `HEAD`, ou deforma-as por
+arquétipo com os parâmetros `torso`, `head`, `limb`, `leg` e `arm_fix` de `Body`.
 
-- `overrides` testa o centro de uma ilha contra um ponto e uma tolerância.
-  Usa-o para casos pontuais, como a cabeça inclinada de `zombie_a`.
-- `regions` testa a caixa inteira da ilha e pode exigir uma profundidade
-  mínima. Tem precedência sobre as regras de proximidade dos braços. O rifle
-  do `raider` e o cutelo do `boss` vão inteiros para `Arm.R`.
-- Lê o relatório de classificação. Verifica as mãos, os pés, o equipamento
-  comprido e cada adereço de cabeça nas poses extremas.
+**Roupa por offset.** `grid.offset(d)` afasta a superfície `d` metros e conserva os pesos.
+Duas camadas com folgas diferentes dobram em conjunto. As folgas estão no topo de
+`gen_modular_survivor.py`. Para peças rígidas usa `on_torso()`, `plate()` ou `pack_frame()`,
+que se apoiam na superfície do tronco. Evita caixas em coordenadas fixas.
 
-O rig exporta três clips glTF a partir de pistas NLA a 24 fps, `Idle`
-(cerca de 2 s), `Walk` (0,833 s) e `Attack` (0,583 s). Preserva os nomes,
-a altura do chão e a frente em `+Z` no GLB. Para um novo personagem,
-acrescenta-o também a `CHARS` de
-[validate_rig.py](../blender/chars/validate_rig.py), à categoria da galeria
-e, se entrar no jogo, ao carregamento, tipo e regras de entidade aplicáveis
-em [world.ts](../src/world.ts) e [entities.ts](../src/entities.ts).
+**Lados.** `.R` é o lado direito anatómico, em `-X` no Blender, e `.L` o esquerdo.
+
+**Rig de 14 ossos.** `Root`, `Hips`, `Spine`, `Chest`, `Head`, `UpperArm.L/R`, `Forearm.L/R`,
+`Arm.R`, `Thigh.L/R` e `Shin.L/R`. `Arm.R` é um osso auxiliar vertical com 57 cm. A ponta fica
+na palma direita e, em repouso, a arma aponta para `+Z` no glTF. `entities.ts` depende destes
+valores. Os clips animam `Arm.R` à parte do antebraço para manter o cano orientado. O rifle, o
+cajado e o cutelo pertencem-lhe, e as mãos do `raider` e do `scavenger` chegam ao adereço por IK.
+
+**Clips.** `Idle` tem 48 fotogramas, `Walk` 20 e `Attack` 14, a 24 fps. O motor aplica o dano
+perto do fotograma 6, onde fica o impacto. Os pés assentam no chão em todos os fotogramas: o
+solver ajusta a altura da anca pela sola mais baixa.
+
+**Orçamento.** Menos de 2 200 triângulos por personagem fixo. `rig.py` retira os anéis
+redundantes e as faces que nenhuma câmara vê. Nos modulares, o corpo base fica abaixo de 2 300.
 
 ```sh
 blender --background --python blender/chars/rig.py -- survivor
+blender --background --python blender/chars/gen_modular_survivor.py -- female
 python3 blender/chars/validate_rig.py
-blender --background --python blender/chars/validate_rig.py
-blender --background --python blender/chars/rig_preview.py -- survivor:Idle:1,24 survivor:Walk:1,6,11,16 survivor:Attack:4,8
+blender --background --python blender/chars/validate_rig.py -- survivor survivor_female
+blender --background --python blender/chars/rig_preview.py -- survivor:Walk:0,5 survivor_male:Attack:6@tatico:58
 ```
 
-A validação em Python verifica o GLB, o skin de oito ossos, os pesos, os
-três clips, a base (tolerância de 0,02 m), menos de 1 200 triângulos e
-até 300 KiB. O relatório imprime as dimensões para revisão. A execução
-no Blender também reimporta e verifica a malha
-rigada e o movimento. Confirma a montagem e a leitura das poses nos PNG de
-[rig_preview.py](../blender/chars/rig_preview.py), em `/tmp/opencode/`.
+A validação em Python confirma ossos, clips, pesos, chão, alturas, orçamento e as 26 malhas.
+No Blender reimporta os GLB, verifica o chão em todos os fotogramas e mede se o corpo sai da
+roupa. O último comando escreve a pré-visualização em `/tmp/opencode/zm_preview.png`.
+`rig_preview.py -- sheets` gera as pranchas de
+[lote20_personagens_opus](../gallery/renders/lote20_personagens_opus/).
+
+Para um novo personagem, acrescenta a função a `BUILDERS`, a pose a `pose()` em `motion.py`, a
+altura a `FIXED` em `validate_rig.py` e o nome à galeria. Se entrar no jogo, atualiza também
+[world.ts](../src/world.ts) e [entities.ts](../src/entities.ts).
 
 ## 4. Edifícios e POIs
 

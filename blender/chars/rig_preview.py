@@ -1,15 +1,17 @@
-"""Renderiza frames de animação (câmara isométrica) para revisão visual.
+"""Renderiza os GLB finais dos personagens em Cycles, para revisão visual.
 
-Uso:
-    blender --background --python blender/chars/rig_preview.py -- survivor:Walk:1,6,11,16 survivor:Attack:4,8 ...
+Uso (a partir de zona-morta/):
+    blender --background --python blender/chars/rig_preview.py -- survivor:Walk:1,6,11,16 boss:Attack:4,7
+    blender --background --python blender/chars/rig_preview.py -- survivor_male:Idle:0@policia:155
     blender --background --python blender/chars/rig_preview.py -- sheets
-    (sem argumentos: conjunto por defeito -> /tmp/opencode/zm_anim_<char>_<clip>_<f>.png)
 
-Importa os GLB finais de assets/models/, aplica a action e renderiza cada frame
-com câmara ortográfica isométrica, chão e luz solar (Cycles CPU).
+Formato: `personagem:clip:fotogramas[@conjunto][:ângulo]`. Sem `sheets`, junta os
+painéis em /tmp/opencode/zm_preview.png. `sheets` gera as pranchas do lote 20.
+Requer ImageMagick.
 """
 import math
 import os
+import subprocess
 import sys
 
 import bpy
@@ -17,126 +19,205 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "assets", "models")
-DST = "/tmp/opencode"
+MODELS = os.path.join(ROOT, "assets", "models")
+SHEETS = os.path.join(ROOT, "gallery", "renders", "lote20_personagens_opus")
+TMP = "/tmp/opencode"
 
-DEFAULT = [
-    "survivor:Walk:1,6,11,16", "survivor:Attack:4,8",
-    "zombie_a:Walk:1,11", "zombie_a:Attack:8",
-    "zombie_b:Walk:6", "zombie_c:Walk:1,11",
-    "raider:Walk:6,11", "raider:Attack:8",
-    "trader:Walk:6", "scavenger:Walk:6",
-    "boss:Walk:1,11", "boss:Attack:4,8",
-]
+BODY = {"body_head", "body_torso", "body_arms", "body_legs"}
+# Os mesmos conjuntos do Provador 3D em gallery/gallery.js.
+OUTFITS = {
+    "base": BODY | {"underwear", "hair_default"},
+    "civil": BODY | {"head_cap", "top_tshirt", "pants_jeans", "shoes_sneakers", "bag_small"},
+    "policia": BODY | {"head_beanie", "face_sunglasses", "top_jacket", "vest_rig", "waist_belt", "waist_pouch",
+                       "pants_police", "shoes_boots", "bag_medium"},
+    "tatico": BODY | {"head_hat", "face_mask", "top_jacket", "vest_armor", "waist_belt", "waist_pouch",
+                      "waist_holster", "pants_police", "shoes_boots", "bag_large"},
+    "sobretudo": BODY | {"hair_default", "top_coat", "pants_jeans", "shoes_boots", "waist_belt", "waist_holster",
+                         "bag_small"},
+    "calcas": BODY | {"underwear", "hair_default", "pants_jeans"},
+    "rig_tshirt": BODY | {"head_hat", "face_sunglasses", "top_tshirt", "vest_armor", "pants_jeans", "shoes_boots",
+                          "waist_belt", "waist_holster"},
+}
 
 
-def setup_scene():
+def material(name, rgb):
+    m = bpy.data.materials.new(name)
+    if m.node_tree is None:
+        m.use_nodes = True
+    bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (*rgb, 1)
+    bsdf.inputs["Roughness"].default_value = .95
+    return m
+
+
+def setup(samples):
     sc = bpy.context.scene
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
-    bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, 0))
-    floor = bpy.context.active_object
-    m = bpy.data.materials.new("floor")
-    m.use_nodes = True
-    bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    bsdf.inputs["Base Color"].default_value = (0.10, 0.11, 0.10, 1)
-    bsdf.inputs["Roughness"].default_value = 0.95
-    floor.data.materials.append(m)
-    bpy.ops.object.light_add(type="SUN", location=(4, -6, 10))
-    sun = bpy.context.active_object
-    sun.data.energy = 3.5
-    sun.rotation_euler = (math.radians(50), math.radians(8), math.radians(35))
+    bpy.ops.mesh.primitive_plane_add(size=40)
+    bpy.context.active_object.data.materials.append(material("chao", (.105, .112, .118)))
+    bpy.context.active_object.name = "Plane"
+
+    def light(kind, energy, loc, target=(0, 0, 1), size=0):
+        data = bpy.data.lights.new("luz", kind)
+        data.energy = energy
+        if kind == "SUN":
+            data.angle = math.radians(4)
+        else:
+            data.size = size
+        o = bpy.data.objects.new("luz", data)
+        o.location = loc
+        o.rotation_euler = (Vector(target) - o.location).to_track_quat("-Z", "Y").to_euler()
+        bpy.context.collection.objects.link(o)
+        return o
+    rig = bpy.data.objects.new("luzes", None)
+    bpy.context.collection.objects.link(rig)
+    # O estúdio roda com a câmara: a face vista fica sempre bem iluminada.
+    for o in (light("SUN", 3.4, (-3.4, -5, 6.5)), light("AREA", 95, (4.2, -3.4, 2.2), size=3.5),
+              light("AREA", 150, (1.4, 4.4, 3.4), size=2.5)):
+        o.parent = rig
     world = bpy.data.worlds.new("w")
     sc.world = world
-    world.use_nodes = True
+    if world.node_tree is None:
+        world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
-    bg.inputs[0].default_value = (0.32, 0.35, 0.38, 1)
-    bg.inputs[1].default_value = 0.9
-    cam_data = bpy.data.cameras.new("cam")
-    cam_data.type = "ORTHO"
-    cam_data.ortho_scale = 2.9
-    cam = bpy.data.objects.new("cam", cam_data)
+    bg.inputs[0].default_value = (.30, .33, .37, 1)
+    bg.inputs[1].default_value = .8
+    data = bpy.data.cameras.new("cam")
+    data.type = "ORTHO"
+    cam = bpy.data.objects.new("cam", data)
     bpy.context.collection.objects.link(cam)
-    # isométrica: frente-direita, ~35° de elevação
-    target = Vector((0, 0, 0.95))
-    cam.location = target + Vector((4.2, -4.2, 3.4))
-    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.camera = cam
     sc.render.engine = "CYCLES"
-    sc.cycles.samples = 6
-    sc.cycles.use_denoising = True
     sc.cycles.device = "CPU"
-    sc.render.resolution_x = 420
-    sc.render.resolution_y = 480
+    sc.cycles.samples = samples
+    sc.cycles.use_denoising = True
     sc.view_settings.view_transform = "Standard"
-    return sc
+    return sc, cam, rig
 
 
-def render(job, sc):
-    char, clip, frames = job.split(":")
-    for f in frames.split(","):
-        f = int(f)
-        for o in list(bpy.data.objects):
-            if o.type in ("ARMATURE", "MESH") and o.name != "Plane":
-                bpy.data.objects.remove(o, do_unlink=True)
-        for coll in (bpy.data.meshes, bpy.data.armatures, bpy.data.actions):
-            for d in list(coll):
-                if d.users == 0:
-                    coll.remove(d)
-        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, char + ".glb"))
-        arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-        ad = arm.animation_data
-        if ad:
-            for tr in ad.nla_tracks:
-                tr.mute = True
-            ad.action = bpy.data.actions[clip]
-        sc.frame_set(f)
-        bpy.context.view_layer.update()
-        sc.render.filepath = os.path.join(DST, f"zm_anim_{char}_{clip}_{f:02d}.png")
+def load(name):
+    for o in list(bpy.data.objects):
+        if o.type in ("ARMATURE", "MESH") and o.name != "Plane":
+            bpy.data.objects.remove(o, do_unlink=True)
+    for coll in (bpy.data.meshes, bpy.data.armatures, bpy.data.actions):
+        for d in list(coll):
+            if not d.users:
+                coll.remove(d)
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, name + ".glb"))
+    return next(o for o in bpy.data.objects if o.type == "ARMATURE")
+
+
+def pose(arm, clip, frame, outfit=None):
+    for tr in arm.animation_data.nla_tracks:
+        tr.mute = True
+    action = bpy.data.actions[clip]
+    arm.animation_data.action = action
+    if action.slots and arm.animation_data.action_slot is None:
+        arm.animation_data.action_slot = action.slots[0]
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name != "Plane" and o.parent == arm:
+            o.hide_render = outfit is not None and o.name not in OUTFITS[outfit]
+        elif o.type == "MESH" and o.name != "Plane":
+            o.hide_render = True
+    bpy.context.scene.frame_set(frame)
+
+
+def aim(cam, rig, angle, height=.95, scale=2.2, elev=.30):
+    a = math.radians(angle)
+    d = Vector((math.sin(a), -math.cos(a), elev)).normalized()
+    cam.location = Vector((0, 0, height)) + d * 8
+    cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    cam.data.ortho_scale = scale
+    rig.rotation_euler = (0, 0, a)
+
+
+def montage(tiles, columns, path):
+    args = []
+    for label, tile in tiles:
+        args += ["-label", label, tile] if label else [tile]
+    subprocess.run(["magick", "montage", "-font", "Adwaita-Sans", "-pointsize", "20", "-background", "#1d2126",
+                    "-fill", "#ebe8dc", *args, "-tile", f"{columns}x", "-geometry", "+4+6", path], check=True)
+    print("[prancha]", path)
+
+
+class Studio:
+    def __init__(self, width, height, samples):
+        self.sc, self.cam, self.rig = setup(samples)
+        self.sc.render.resolution_x, self.sc.render.resolution_y = width, height
+        self.name, self.arm, self.count = None, None, 0
+
+    def shot(self, name, clip, frame, angle, outfit=None, **view):
+        if name != self.name:
+            self.arm, self.name = load(name), name
+        pose(self.arm, clip, frame, outfit)
+        aim(self.cam, self.rig, angle, **view)
+        self.count += 1
+        path = os.path.join(TMP, f"zm_tile_{os.getpid()}_{self.count:03d}.png")
+        self.sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
-        print("[zm-prev]", sc.render.filepath)
+        return path
 
 
-def sheets(sc):
-    """Pranchas de revisão a partir dos GLB reimportados. Requer ImageMagick."""
-    import subprocess
-    directory = os.path.join(ROOT, "gallery", "renders", "lote12_personagens_articulados")
-    os.makedirs(directory, exist_ok=True)
-    humans = ["survivor", "raider", "trader", "scavenger"]
-    infected = ["zombie_a", "zombie_b", "zombie_c", "boss"]
-    for title, chars, poses in (
-        ("chars_anatomy_front", humans + infected, [("Idle", 1, 24)]),
-        ("chars_anatomy_back", humans + infected, [("Idle", 1, 155)]),
-        ("anims_articulated_humans", humans, [("Idle", 12, 30), ("Walk", 18, 66), ("Attack", 7, 53)]),
-        ("anims_articulated_infected", infected, [("Idle", 12, 30), ("Walk", 18, 66), ("Attack", 7, 53)]),
-    ):
-        files = []
-        sc.render.resolution_x = 450 if len(chars) == 8 else 640
-        sc.render.resolution_y = 600
-        sc.camera.data.ortho_scale = 2.56 * max(1, sc.render.resolution_x / sc.render.resolution_y)
-        for clip, f, angle in poses:
-            a = math.radians(angle)
-            direction = Vector((math.sin(a), -math.cos(a), .23))
-            sc.camera.location = Vector((0, 0, 1.06)) + direction * 6
-            sc.camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
-            for char in chars:
-                render(f"{char}:{clip}:{f}", sc)
-                files.extend(["-label", char + "   /   " + clip, sc.render.filepath])
-        subprocess.run(["magick", "montage", "-font", "Adwaita-Sans", "-pointsize", "19",
-                        "-background", "#202428", "-fill", "#e7e5d9", *files,
-                        "-tile", f"{len(chars)}x", "-geometry", "+2+5",
-                        os.path.join(directory, title + ".png")], check=True)
+HUMANS = ("survivor", "raider", "trader", "scavenger")
+INFECTED = ("zombie_a", "zombie_b", "zombie_c", "boss")
+
+
+def sheets(only):
+    os.makedirs(SHEETS, exist_ok=True)
+
+    def out(name):
+        return os.path.join(SHEETS, name + ".png")
+    st = Studio(500, 780, 16)
+    everyone = HUMANS + INFECTED
+    view = dict(height=1.08, scale=2.55, elev=.24)
+    for sheet, angle in (("chars_8_front", 28), ("chars_8_back", 152)):
+        if not only or sheet in only:
+            montage([(c, st.shot(c, "Idle", 0, angle, **view)) for c in everyone], 8, out(sheet))
+    st.sc.render.resolution_x, st.sc.render.resolution_y = 640, 720
+    for sheet, chars in (("anims_humans", HUMANS), ("anims_infected", INFECTED)):
+        if only and sheet not in only:
+            continue
+        tiles = []
+        for clip, frame, angle in (("Idle", 12, 28), ("Walk", 0, 62), ("Attack", None, 58)):
+            for c in chars:
+                f = frame if frame is not None else 7 if c == "boss" else 6
+                tiles.append((f"{c}  /  {clip}", st.shot(c, clip, f, angle, height=1.0, scale=2.7, elev=.24)))
+        montage(tiles, 4, out(sheet))
+    pair = (("survivor_male", "Masculino"), ("survivor_female", "Feminino"))
+    st.sc.render.resolution_x, st.sc.render.resolution_y = 520, 760
+    if not only or "survivors_modular_base" in only:
+        montage([(f"{label} · {side}", st.shot(c, "Idle", 0, a, "base", height=.90, scale=2.02, elev=.2))
+                 for c, label in pair for a, side in ((28, "frente"), (152, "trás"))], 4, out("survivors_modular_base"))
+    if not only or "survivors_modular_outfits" in only:
+        montage([(f"{label} · {title}", st.shot(c, clip, f, a, o, height=.94, scale=2.2, elev=.24))
+                 for c, label in pair for title, o, clip, f, a in (
+                     ("Base (Nu)", "base", "Idle", 0, 28), ("Civil", "civil", "Idle", 0, 28),
+                     ("Polícia", "policia", "Idle", 0, 28), ("Tático Completo (Walk)", "tatico", "Walk", 0, 56))],
+                4, out("survivors_modular_outfits"))
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    jobs = argv or DEFAULT
-    os.makedirs(DST, exist_ok=True)
-    sc = setup_scene()
-    if argv == ["sheets"]:
-        return sheets(sc)
-    for job in jobs:
-        render(job, sc)
+    os.makedirs(TMP, exist_ok=True)
+    if argv and argv[0] == "sheets":
+        return sheets(argv[1:])
+    opts = {a.split("=")[0]: a.split("=")[1] for a in argv if "=" in a}
+    st = Studio(int(opts.get("w", 420)), int(opts.get("h", 600)), int(opts.get("spp", 10)))
+    tiles = []
+    for job in (a for a in argv if "=" not in a):
+        name, clip, frames, *angle = job.split(":")
+        frames, _, outfit = frames.partition("@")
+        if name.startswith("survivor_"):
+            outfit = outfit or "base"
+        for f in map(int, frames.split(",")):
+            for a in (angle[0].split(",") if angle else ["32"]):
+                tiles.append((f"{name} {clip} {f} {outfit}", st.shot(
+                    name, clip, f, float(a), outfit or None, height=float(opts.get("z", .95)),
+                    scale=float(opts.get("scale", 2.3)), elev=float(opts.get("elev", .3)))))
+    montage(tiles, int(opts.get("cols", 6)), opts.get("out", os.path.join(TMP, "zm_preview.png")))
 
 
 if __name__ == "__main__":
