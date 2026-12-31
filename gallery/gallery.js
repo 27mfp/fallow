@@ -24,7 +24,7 @@ const CATEGORIES = {
     'filing_cabinet', 'tool_cabinet', 'metal_shelf', 'basement_boiler', 'washing_machine',
     'cash_register_counter', 'store_fridge', 'store_shelf', 'gun_rack',
   ],
-  personagens: ['survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader', 'scavenger', 'boss'],
+  personagens: ['survivor', 'survivor_male', 'survivor_female', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader', 'scavenger', 'boss'],
   armas: ['pistol', 'rifle', 'shotgun', 'melee_axe', 'knife', 'barbed_bat', 'wooden_bat'],
   itens: [
     'medkit', 'bandage', 'ammo_box', 'backpack', 'food_can', 'water_bottle', 'book', 'key',
@@ -35,6 +35,7 @@ const CATEGORIES = {
     'lockpick_set', 'blueprint', 'armor_vest', 'weapon_scope', 'weapon_silencer', 'molotov',
     'tshirt', 'tactical_jacket', 'jeans', 'police_pants', 'tactical_pouch', 'chest_rig',
     'small_bag', 'large_backpack', 'barbed_wire',
+    'boots', 'sneakers', 'belt', 'beanie', 'cap', 'boonie_hat', 'sunglasses', 'balaclava',
   ],
 };
 
@@ -147,6 +148,100 @@ function frameModel(cam, object, isOrtho, aspect, yaw = Math.PI / 4) {
   return { box, size, center };
 }
 
+const MODULAR_SURVIVORS = new Set(['survivor_male', 'survivor_female']);
+
+const OUTFIT_NODES = [
+  'body_head', 'body_torso', 'body_arms', 'body_legs', 'underwear', 'hair_default',
+  'head_beanie', 'head_cap', 'head_hat',
+  'face_sunglasses', 'face_mask',
+  'top_tshirt', 'top_jacket', 'top_coat',
+  'vest_rig', 'vest_armor',
+  'waist_belt', 'waist_pouch', 'waist_holster',
+  'pants_jeans', 'pants_police',
+  'shoes_sneakers', 'shoes_boots',
+  'bag_small', 'bag_medium', 'bag_large',
+];
+
+const OUTFIT_NODE_SET = new Set(OUTFIT_NODES);
+
+const OUTFIT_PRESETS = {
+  base: {
+    label: 'Base (Nu)',
+    head: 'none',
+    face: 'none',
+    top: 'none',
+    vest: 'none',
+    waist: [],
+    pants: 'none',
+    shoes: 'none',
+    bag: 'none',
+  },
+  civil: {
+    label: 'Civil',
+    head: 'head_cap',
+    face: 'none',
+    top: 'top_tshirt',
+    vest: 'none',
+    waist: [],
+    pants: 'pants_jeans',
+    shoes: 'shoes_sneakers',
+    bag: 'bag_small',
+  },
+  policia: {
+    label: 'Polícia',
+    head: 'head_beanie',
+    face: 'face_sunglasses',
+    top: 'top_jacket',
+    vest: 'vest_rig',
+    waist: ['waist_belt', 'waist_pouch'],
+    pants: 'pants_police',
+    shoes: 'shoes_boots',
+    bag: 'bag_medium',
+  },
+  tatico: {
+    label: 'Tático',
+    head: 'head_hat',
+    face: 'face_mask',
+    top: 'top_jacket',
+    vest: 'vest_armor',
+    waist: ['waist_belt', 'waist_pouch', 'waist_holster'],
+    pants: 'pants_police',
+    shoes: 'shoes_boots',
+    bag: 'bag_large',
+  },
+};
+
+function applyOutfit(model, state) {
+  const visible = new Set(['body_head', 'body_torso', 'body_arms', 'body_legs']);
+  const hasTop = state.top && state.top !== 'none';
+  const hasPants = state.pants && state.pants !== 'none';
+  if (!hasPants) visible.add('underwear');
+  const hasHead = state.head && state.head !== 'none';
+  const hasGlasses = state.face === 'face_sunglasses' || state.face === 'both';
+  const hasMask = state.face === 'face_mask' || state.face === 'both';
+  if (!hasHead && !hasMask) visible.add('hair_default');
+  if (hasHead) visible.add(state.head);
+  if (hasGlasses) visible.add('face_sunglasses');
+  if (hasMask) visible.add('face_mask');
+  if (hasTop) visible.add(state.top);
+  if (state.vest && state.vest !== 'none') visible.add(state.vest);
+  if (Array.isArray(state.waist)) {
+    for (const w of state.waist) visible.add(w);
+  }
+  if (hasPants) visible.add(state.pants);
+  if (state.shoes && state.shoes !== 'none') visible.add(state.shoes);
+  if (state.bag && state.bag !== 'none') visible.add(state.bag);
+
+  model.traverse(obj => {
+    if (!obj.name || !OUTFIT_NODE_SET.has(obj.name)) return;
+    obj.visible = visible.has(obj.name);
+  });
+}
+
+function cloneOutfitState(preset) {
+  return { ...preset, waist: [...preset.waist] };
+}
+
 function countTriangles(object) {
   let tris = 0;
   object.traverse(o => {
@@ -169,6 +264,7 @@ async function loadAll() {
       entry.animations = gltf.animations;
       entry.tris = countTriangles(gltf.scene);
       const probe = skeletonClone(gltf.scene);
+      if (MODULAR_SURVIVORS.has(entry.name)) applyOutfit(probe, OUTFIT_PRESETS.base);
       const { size } = frameModel(thumbCam, probe, true, 1, thumbYawFor(entry.cat));
       entry.size = size;
       loaded.set(entry.name, entry);
@@ -180,6 +276,7 @@ async function loadAll() {
 
 function renderThumb(entry, canvas) {
   const clone = skeletonClone(entry.scene);
+  if (MODULAR_SURVIVORS.has(entry.name)) applyOutfit(clone, OUTFIT_PRESETS.base);
   const yaw = thumbYawFor(entry.cat);
   thumbScene.add(clone);
   orientStageLights(thumbScene, yaw);
@@ -366,6 +463,150 @@ function setNodePrefixVisible(root, check) {
 
 function setupViewerControls(entry, model) {
   viewerControls.innerHTML = '';
+
+  if (MODULAR_SURVIVORS.has(entry.name)) {
+    let state = cloneOutfitState(OUTFIT_PRESETS.base);
+    const wrap = document.createElement('div');
+    wrap.className = 'provador';
+
+    const presetRow = document.createElement('div');
+    presetRow.className = 'provador-row';
+    const presetLabel = document.createElement('span');
+    presetLabel.className = 'ctrl-label';
+    presetLabel.textContent = 'Provador:';
+
+    const presetButtons = new Map();
+    const presetGroup = document.createElement('div');
+    presetGroup.className = 'btn-group';
+
+    const selects = {};
+    const waistInputs = {};
+
+    const syncControls = (activePresetKey = null) => {
+      for (const [k, b] of presetButtons) {
+        b.classList.toggle('active', k === activePresetKey);
+      }
+      for (const [key, sel] of Object.entries(selects)) {
+        sel.value = state[key];
+      }
+      for (const [wName, input] of Object.entries(waistInputs)) {
+        input.checked = state.waist.includes(wName);
+      }
+      applyOutfit(model, state);
+    };
+
+    for (const [key, preset] of Object.entries(OUTFIT_PRESETS)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = preset.label;
+      btn.dataset.preset = key;
+      btn.addEventListener('click', () => {
+        state = cloneOutfitState(preset);
+        syncControls(key);
+      });
+      presetButtons.set(key, btn);
+      presetGroup.appendChild(btn);
+    }
+    presetRow.append(presetLabel, presetGroup);
+
+    const gridEl = document.createElement('div');
+    gridEl.className = 'provador-grid';
+
+    const slots = [
+      ['head', 'Cabeça', [
+        ['none', 'Nenhum'],
+        ['head_beanie', 'Gorro'],
+        ['head_cap', 'Boné'],
+        ['head_hat', 'Chapéu'],
+      ]],
+      ['face', 'Rosto', [
+        ['none', 'Nenhum'],
+        ['face_sunglasses', 'Óculos'],
+        ['face_mask', 'Balaclava'],
+        ['both', 'Ambos'],
+      ]],
+      ['top', 'Tronco', [
+        ['none', 'Nenhum'],
+        ['top_tshirt', 'T-shirt'],
+        ['top_jacket', 'Casaco'],
+        ['top_coat', 'Sobretudo'],
+      ]],
+      ['vest', 'Colete', [
+        ['none', 'Nenhum'],
+        ['vest_rig', 'Rig'],
+        ['vest_armor', 'Tático'],
+      ]],
+      ['pants', 'Pernas', [
+        ['none', 'Nenhum'],
+        ['pants_jeans', 'Jeans'],
+        ['pants_police', 'Polícia'],
+      ]],
+      ['shoes', 'Pés', [
+        ['none', 'Nenhum'],
+        ['shoes_sneakers', 'Ténis'],
+        ['shoes_boots', 'Botas'],
+      ]],
+      ['bag', 'Costas', [
+        ['none', 'Nenhum'],
+        ['bag_small', 'Pequena'],
+        ['bag_medium', 'Média'],
+        ['bag_large', 'Grande'],
+      ]],
+    ];
+
+    for (const [key, labelText, options] of slots) {
+      const field = document.createElement('label');
+      field.className = 'provador-field';
+      const title = document.createElement('span');
+      title.textContent = labelText;
+      const sel = document.createElement('select');
+      sel.dataset.slot = key;
+      for (const [val, txt] of options) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = txt;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener('change', () => {
+        state[key] = sel.value;
+        syncControls(null);
+      });
+      selects[key] = sel;
+      field.append(title, sel);
+      gridEl.appendChild(field);
+    }
+
+    const waistRow = document.createElement('div');
+    waistRow.className = 'provador-waist';
+    const waistLbl = document.createElement('span');
+    waistLbl.className = 'ctrl-label';
+    waistLbl.textContent = 'Cintura:';
+    waistRow.appendChild(waistLbl);
+
+    for (const [wName, wText] of [
+      ['waist_belt', 'Cinto'],
+      ['waist_pouch', 'Bolsa'],
+      ['waist_holster', 'Coldre'],
+    ]) {
+      const { label: cbLabel, input } = makeToggle(wText, false, checked => {
+        if (checked) {
+          if (!state.waist.includes(wName)) state.waist.push(wName);
+        } else {
+          state.waist = state.waist.filter(w => w !== wName);
+        }
+        syncControls(null);
+      });
+      input.dataset.waist = wName;
+      waistInputs[wName] = input;
+      waistRow.appendChild(cbLabel);
+    }
+
+    wrap.append(presetRow, gridEl, waistRow);
+    viewerControls.appendChild(wrap);
+    viewerControls.hidden = false;
+    syncControls('base');
+    return;
+  }
 
   if (entry.cat === 'edificios') {
     const label = document.createElement('span');

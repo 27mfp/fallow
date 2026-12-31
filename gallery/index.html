@@ -45,6 +45,12 @@
   #viewer-controls input[type="range"] { width: 120px; accent-color: var(--accent); }
   #viewer-controls label.ctrl-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
   #viewer-controls label.ctrl-toggle input { accent-color: var(--accent); margin: 0; }
+  #viewer-controls .provador { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  #viewer-controls .provador-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  #viewer-controls .provador-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 10px; width: 100%; }
+  #viewer-controls .provador-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+  #viewer-controls .provador-field select { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 4px 6px; font: inherit; font-size: 11px; border-radius: 4px; }
+  #viewer-controls .provador-waist { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 11px; padding-top: 2px; border-top: 1px solid var(--line); }
   #loading { padding: 40px 28px; color: var(--muted); font-size: 13px; }
 </style>
 <link rel="stylesheet" href="./showcase.css">
