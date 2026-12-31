@@ -3,6 +3,7 @@ import { scene } from './scene';
 import { loadModels, instantiate, getModel, type Models } from './assets';
 import { ACCESSORY_IDS, ITEM_IDS, ITEMS, type ItemId } from './items';
 import { Pickups } from './pickups';
+import { CONTAINER_KINDS, Containers, type ContainerKind } from './containers';
 import { hasClearPath, type RectCollider } from './collision';
 import { STATION_ACTIONS, Stations, type StationPoint, type StationProp } from './stations';
 import { createPlayer, createMob, attachWeapon, replacePlayerModel, Gender, PlayerEntity, Mob, MobKind } from './entities';
@@ -55,8 +56,46 @@ const BUILDING_SPECS = {
     furniture: ['interior_station_counter_top', 'interior_station_in_bench', 'interior_bench_seat'] },
 } satisfies Record<string, BuildingSpec>;
 
+/** Parede a que o móvel se encosta, vista de quem entra pela porta (frente em -Z). */
+type Wall = 'fundo' | 'esquerda' | 'direita';
+const WALL_ROTATION: Record<Wall, number> = { fundo: 0, esquerda: -Math.PI / 2, direita: Math.PI / 2 };
+/** Folga entre as costas do móvel e a parede. */
+const WALL_GAP = 0.03;
+/** Área livre atrás da porta, em metros. */
+const DOOR_CLEARANCE = 1;
+
+/**
+ * Móveis com saque de cada edifício: modelo, parede e posição ao longo dela,
+ * em coordenadas locais. O mobiliário embutido nos GLB já ocupa o centro.
+ * Os móveis altos ficam, onde há espaço, nas paredes opostas à câmara.
+ */
+const INTERIORS: Record<keyof typeof BUILDING_SPECS, readonly (readonly [ContainerKind, Wall, number])[]> = {
+  house_a: [
+    ['fridge', 'direita', -3], ['stove', 'direita', -2.15],
+    ['kitchen_counter', 'esquerda', -2.6], ['washing_machine', 'esquerda', -1.4], ['dresser_poor', 'direita', 1.1],
+  ],
+  house_b: [
+    ['fridge', 'direita', -3.28], ['stove', 'direita', -2.45],
+    ['kitchen_counter', 'esquerda', -2.9], ['tool_cabinet', 'esquerda', -1.55],
+    ['washing_machine', 'fundo', -3.25], ['dresser_poor', 'fundo', 3.12],
+  ],
+  shop_small: [
+    ['cash_register_counter', 'esquerda', -2.82], ['safe', 'esquerda', 0.5],
+    ['store_fridge', 'direita', 0.5], ['store_fridge', 'direita', -2.85],
+    ['store_shelf', 'fundo', 1.2], ['store_shelf', 'fundo', 3],
+  ],
+  gas_station: [['vending_machine', 'esquerda', 1.36], ['store_fridge', 'esquerda', 2.6], ['tool_cabinet', 'direita', 1.4]],
+  hideout_shack: [['tool_cabinet', 'esquerda', -1.1], ['dresser_poor', 'direita', -1.5]],
+  farm_barn: [['metal_shelf', 'direita', -1], ['tool_cabinet', 'direita', 0.6], ['gun_rack', 'fundo', 1.2]],
+  train_station: [
+    ['medical_cabinet', 'esquerda', 0.4], ['vending_machine', 'esquerda', 1.6],
+    ['filing_cabinet', 'fundo', 0.3], ['metal_shelf', 'direita', 0.9],
+  ],
+};
+
 interface Building extends RectCollider {
   roofs: THREE.Object3D[];
+  furniture: THREE.Object3D[];
   walls: { material: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[];
   floor: number;
   inside: boolean;
@@ -82,6 +121,7 @@ export interface World {
   surfaceAt: (x: number, z: number) => 'grass' | 'asphalt' | 'wood' | 'dirt';
   heightAt: (x: number, z: number) => number;
   pickups: Pickups;
+  containers: Containers;
   equip: (model: string | null) => void;
   setPlayerGender: (gender: Gender) => void;
   colliders: RectCollider[];
@@ -107,9 +147,13 @@ const MODELS_USED = [
   'vending_machine', 'fire_hydrant', 'road_barrier', 'cardboard_boxes',
   // Personagens
   'survivor_male', 'survivor_female', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
+  // Móveis com saque
+  ...CONTAINER_KINDS,
 ];
 
-export async function buildWorld(stations: Stations, savedPickups?: unknown, seedStations = true, seededAccessories?: unknown): Promise<World> {
+export async function buildWorld(
+  stations: Stations, savedPickups?: unknown, seedStations = true, seededAccessories?: unknown, savedContainers?: unknown,
+): Promise<World> {
   const accessories: readonly ItemId[] = ACCESSORY_IDS;
   const required = ITEM_IDS.filter(id => !accessories.includes(id)).map(id => ITEMS[id].model);
   const models = await loadModels([...new Set([...MODELS_USED, ...required])]);
@@ -119,6 +163,8 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
   )));
   const colliders: RectCollider[] = [];
   const footprints: Footprint[] = [];
+  const containers = new Containers(colliders, savedContainers);
+  const interiorIssues: string[] = [];
 
   // Chão 64×64
   box(64, 0.2, 64, MAT.grass, 0, -0.1, 0);
@@ -183,6 +229,7 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
     const bounds = localBox(group, true);
     const spec: BuildingSpec = BUILDING_SPECS[name];
     const { width, depth, thickness, gap, centerZ = 0, furniture = [] } = spec;
+    const firstCollider = colliders.length;
     const add = (lx: number, lz: number, halfW: number, halfD: number, label: string) => {
       colliders.push(transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${label}`));
     };
@@ -230,9 +277,34 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
     visit(group);
 
     const floorNode = group.children.find(node => node.name.startsWith('floor_'));
+    const floor = floorNode ? localBox(floorNode).max.y : 0;
+    const pieces: THREE.Object3D[] = [];
+    const doorway = transformBounds(
+      x, z, ry, 0, front + (thickness + DOOR_CLEARANCE) / 2, gap / 2, DOOR_CLEARANCE / 2, `${name}:entrada`,
+    );
+    INTERIORS[name].forEach(([kind, wall, along], index) => {
+      const piece = instantiate(getModel(models, kind));
+      const box = localBox(piece);
+      const inset = thickness + WALL_GAP + box.max.z;
+      const [lx, lz] = wall === 'fundo' ? [along, centerZ + depth / 2 - inset]
+        : [(width / 2 - inset) * (wall === 'esquerda' ? -1 : 1), along];
+      const id = `${name}:${kind}-${index}`;
+      const spot = transformBounds(x, z, ry, lx, lz, 0, 0, id);
+      piece.position.set(spot.x, floor, spot.z);
+      piece.rotation.y = ry + WALL_ROTATION[wall];
+      piece.visible = false; // Só se vê com o cutaway ativo.
+      scene.add(piece);
+      pieces.push(piece);
+      const collider = fromBox(box, spot.x, spot.z, piece.rotation.y, id);
+      for (const other of [...colliders.slice(firstCollider), doorway]) {
+        if (rectsOverlap(collider, other)) interiorIssues.push(`${id} sobrepõe-se a ${other.label}`);
+      }
+      colliders.push(collider);
+      containers.add(id, kind, piece, -box.min.z);
+    });
     buildings.push({
       ...transformBounds(x, z, ry, 0, centerZ, width / 2, depth / 2, name),
-      roofs, walls: [...cloned.values()], floor: floorNode ? localBox(floorNode).max.y : 0, inside: false,
+      roofs, furniture: pieces, walls: [...cloned.values()], floor, inside: false,
     });
     footprints.push({ ...fromBox(bounds, x, z, ry, name), kind: 'building' });
     group.position.set(x, 0, z);
@@ -354,7 +426,7 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
   spawnMob('raider', 25.5, 15, faceTo(25.5, 15, 0, 0), 5);
   spawnMob('trader', 20, -13, faceTo(20, -13, 0, 0), 6);
 
-  const layoutIssues = validateLayout(footprints);
+  const layoutIssues = [...validateLayout(footprints), ...interiorIssues];
   function contains(bounds: RectCollider, x: number, z: number, margin = 0) {
     const dx = x - bounds.x, dz = z - bounds.z;
     const cos = Math.cos(bounds.ry), sin = Math.sin(bounds.ry);
@@ -377,7 +449,7 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
   const pickups = new Pickups(models, colliders, WORLD_LIMIT, heightAt, savedPickups, seedStations, seededAccessories);
 
   return {
-    models, player, mobs, pickups, lamps, heightAt,
+    models, player, mobs, pickups, containers, lamps, heightAt,
     setLamps: intensity => {
       for (const material of lampMaterials) material.emissiveIntensity = intensity;
     },
@@ -402,6 +474,7 @@ export async function buildWorld(stations: Stations, savedPickups?: unknown, see
         if (inside === b.inside) continue;
         b.inside = inside;
         for (const roof of b.roofs) roof.visible = !inside;
+        for (const piece of b.furniture) piece.visible = inside;
         for (const wall of b.walls) {
           wall.material.opacity = inside ? wall.opacity * 0.22 : wall.opacity;
           wall.material.transparent = inside || wall.transparent;
@@ -439,8 +512,8 @@ function overlaps(a: Aabb, b: Aabb, pad = 0.02) {
 }
 
 // Eixos separadores dos dois retângulos orientados.
-function footprintsOverlap(a: Footprint, b: Footprint) {
-  function reachesAxis(source: Footprint, other: Footprint, angle: number, half: number) {
+function rectsOverlap(a: RectCollider, b: RectCollider) {
+  function reachesAxis(source: RectCollider, other: RectCollider, angle: number, half: number) {
     const dx = other.x - source.x, dz = other.z - source.z;
     const distance = Math.abs(dx * Math.cos(angle) - dz * Math.sin(angle));
     const localAngle = angle - other.ry;
@@ -475,7 +548,7 @@ function validateLayout(footprints: Footprint[]): string[] {
   for (let i = 0; i < aabbs.length; i++) {
     for (let j = i + 1; j < aabbs.length; j++) {
       const a = aabbs[i], b = aabbs[j];
-      if (overlaps(a.box, b.box) && footprintsOverlap(a.f, b.f)) {
+      if (overlaps(a.box, b.box) && rectsOverlap(a.f, b.f)) {
         issues.push(`${a.f.label} sobrepõe-se a ${b.f.label}`);
       }
     }

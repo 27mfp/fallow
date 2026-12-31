@@ -19,6 +19,50 @@ Survival moderno estilo DayZ + extração estilo Tarkov/Zero Sievert + hideout i
 - Fog of war, estradas, carros abandonados, POIs com tiers de loot e perigo.
 - Noite mais perigosa (zombies mais rápidos/agressivos).
 
+## Base e distritos de raid (inspiração ROB RUN)
+Decisão de 2026-12-31. A **Base** é segura, persistente e cresce por compra. Os **mapas de raid** são perigosos e repõem loot e inimigos em cada incursão. Evolui o par Zona Rural/Cidade acima: a Zona Rural acolhe a base e a cidade divide-se em distritos por tier.
+
+> Estado: só os [interiores lootáveis](#interiores-lootáveis) estão no jogo, na Zona Rural. Base em tiers, Cargo e distritos são roadmap.
+
+### Base em 3 tiers
+| Tier | Local | Acesso | Estações e capacidade | Black Market |
+|---|---|---|---|---|
+| 1 | `trailer_base` — Rulote | Inicial | 2 estações | Catálogo T1 |
+| 2 | Casa/Terreno médio | *Plot Title* no Black Market | 5 estações, +15% de armazenamento e de valor de venda | Catálogo T2 |
+| 3 | `mansion_base` — Complexo/Mansão | *Plot Title* no Black Market | Todas as estações, até 9 GPUs, várias mesas de Cargo e de cultivo | Catálogo T3 |
+
+- Subir de tier muda o local da base e o catálogo disponível.
+- O tier da base limita o que se compra. O tier do distrito define o que se encontra e o risco.
+
+### Distritos de raid e POIs
+A lista de POIs está decidida. A repartição por distrito, o loot e o risco são uma primeira proposta.
+
+| Distrito | POIs | Loot dominante | Risco |
+|---|---|---|---|
+| **T1 — Subúrbios** | Conveniência, Ferragens, Farmácia | Comida, ferramentas, materiais, medicamentos | Zombies dispersos |
+| **T2 — Baixa Comercial** | Armaria, Joalharia, Hotel, Bar de Strip, Esquadra da Polícia | Armas, joias, dinheiro, equipamento tático | Mais zombies, saqueadores, alarmes |
+| **T3 — Distrito Financeiro & Cultural** | Banco, Museu/Galeria, Hospital, Fábrica, Centro Comercial | Cofres, arte, GPUs, blueprints, material médico raro | Grupos armados e chefes |
+
+## Cargo — objetos volumosos
+- Não cabem nos slots do inventário e são carregados **nas 2 mãos**: `cargo_weed_plant`, `cargo_safe`, `cargo_weapon_case`, `cargo_money_bag`, `cargo_art_statue`, `cargo_jewelry_box`.
+- Transportar reduz a velocidade e impede o uso de armas. **Sacar uma arma larga o objeto no chão**, onde pode ser recuperado.
+- Conta como extraído quando chega ao **comboio** ou ao **carro**.
+- Na base, o jogador escolhe entre **vender inteiro** no Black Market (imediato) ou **processar/colocar**: `grow_table` para plantas raras, `cargo_workbench` para abrir cofres, malas e caixas.
+- O processamento demora **45–120 s** e acelera com as ferramentas certas. O tempo curto mantém a decisão dentro da sessão.
+
+## Interiores lootáveis
+- Os edifícios têm móveis 3D com conteúdo próprio, encostados às paredes e visíveis com o cutaway. `[E]` a ≤ 2,4 m abre o inventário com o móvel em destaque na coluna central. Com `Tab`, os móveis a ≤ 3,0 m aparecem listados por nome.
+- O loot corresponde ao móvel:
+  - Cozinha: `fridge`, `stove`, `kitchen_counter` — comida, água, utensílios.
+  - Quarto e lavandaria: `dresser_poor`, `washing_machine` — roupa, trapos, ligaduras.
+  - Comércio: `cash_register_counter`, `store_fridge`, `store_shelf`, `vending_machine` — moedas, chaves, mantimentos.
+  - Oficina: `tool_cabinet`, `metal_shelf` — ferramentas e materiais.
+  - Valor: `filing_cabinet`, `safe` — blueprints, GPUs, gazuas, munições.
+  - Especializados: `medical_cabinet`, `gun_rack` — medicamentos e armas.
+- Um móvel fica **por revistar** até ser aberto. O estado e o conteúdo são guardados. Na Zona Rural o loot não se repõe; nos mapas de raid será reposto por incursão.
+- Os móveis também guardam itens, cada tipo com um número próprio de slots.
+- Colocação: nunca sobre mobiliário embutido nem no metro livre atrás da porta, com espaço para o jogador à frente. A validação de layout do mapa verifica-o.
+
 ## Raid e extração
 - **PvE single-player** com IA (zombies + saqueadores); sem servidor no MVP.
 - **Comboio a cada 12 min**, janela de **90 s** para embarcar; raid de ~10–12 min; loot e inimigos repõem por raid.
@@ -89,6 +133,8 @@ Survival moderno estilo DayZ + extração estilo Tarkov/Zero Sievert + hideout i
 5. **Fase 5 — Extras**: eventos noturnos, rusgas, wipe sazonal, co-op/multiplayer.
 
 ## Em aberto
+- Repartição final dos POIs pelos distritos T1/T2/T3 e correspondência com os tiers T1–T4 da cidade atual.
+- Destino das estações, melhorias e itens guardados ao mudar de base.
 - Nome final (Runevale: Zona Morta?).
 - Lista fechada de traits e valores.
 - Curva de XP das skills (1–20) e números de loot/preços.

@@ -264,6 +264,17 @@ pelo que convém reservar primeiro espaço para os maiores POIs.
 No checkout de referência, `main.ts` arranca o mapa rural.
 `CITY_*` fornece dados e `validateCityLayout()` para a integração da cidade.
 
+### Móveis com saque
+
+`INTERIORS`, em `world.ts`, lista os móveis de cada edifício: modelo, parede
+(`fundo`, `esquerda` ou `direita`, vista de quem entra) e posição ao longo dela.
+O código encosta-os à parede a partir da caixa do GLB. `layoutIssues` acusa
+sobreposições com paredes, mobiliário embutido, outros móveis e o metro livre
+atrás da porta. O mobiliário embutido novo tem de constar em `furniture`, em
+`BUILDING_SPECS`. Para um tipo novo, acrescenta a entrada em `CATALOG` de
+[containers.ts](../src/containers.ts) e o GLB à lista de [assets.ts](../src/assets.ts).
+O `id` guardado inclui o índice na lista, por isso acrescenta os móveis novos no fim.
+
 ### Medir e validar as pegadas
 
 Carrega os GLB reais com [assets.ts](../src/assets.ts) e mede cada instância

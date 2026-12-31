@@ -18,6 +18,7 @@ Executa os comandos abaixo na raiz de `zona-morta/`, dentro da worktree ativa.
 |---|---|
 | [src/](src/) | Three.js, Vite e TypeScript. `main.ts` arranca o jogo, `scene.ts` controla a câmara e `assets.ts` carrega os modelos. |
 | [src/world.ts](src/world.ts) | Mapa rural, pegadas, colisões, cutaway e validação de layout. |
+| [src/containers.ts](src/containers.ts) | Móveis com saque: catálogo por tipo, alcance, transferências e estado guardado. A posição de cada móvel está em `INTERIORS`, em `world.ts`. |
 | [src/cityMap.ts](src/cityMap.ts) | Dados e validação de layout da cidade, POIs, loot, inimigos e extrações. |
 | [blender/world/](blender/world/) | Geradores Blender headless de edifícios, veículos e props, com biblioteca comum. |
 | [blender/chars/](blender/chars/) | Gerador de personagens, armas e loot, pipeline de rig e validação. |

@@ -524,6 +524,7 @@ export interface SaveData {
   skills: string;
   stations: unknown;
   accessories: ItemId[];
+  containers: unknown[];
 }
 
 export function loadSave(): Partial<SaveData> {

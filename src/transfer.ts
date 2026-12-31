@@ -5,6 +5,7 @@ import { ITEMS, type BodySlot, type ItemId } from './items';
 export type ItemSource = { id: ItemId; quantity: number } & (
   | { kind: 'cell'; ref: SlotRef }
   | { kind: 'ground'; entry: number; index: number }
+  | { kind: 'storage'; container: string; index: number }
   | { kind: 'body'; slot: BodySlot }
   | { kind: 'hotbar'; index: number }
 );
@@ -16,17 +17,21 @@ export type ItemTarget =
   | { kind: 'body'; slot: BodySlot }
   | { kind: 'hands' }
   | { kind: 'hotbar'; index: number }
-  | { kind: 'ground' };
+  | { kind: 'ground' }
+  /** Móvel do mapa, identificado pelo seu `id`. */
+  | { kind: 'storage'; container: string };
 
 /** Regras dos destinos. O espaço livre e o peso são confirmados ao mover. */
 export function canTransfer(source: ItemSource, target: ItemTarget, inventory: Inventory): boolean {
   const { id } = source;
   switch (target.kind) {
-    case 'ground': return source.kind !== 'ground';
+    case 'ground': return source.kind !== 'ground' && source.kind !== 'storage';
+    case 'storage':
+      return source.kind !== 'hotbar' && !(source.kind === 'storage' && source.container === target.container);
     case 'hands': return source.kind !== 'body' && !!ITEMS[id].weapon;
     case 'hotbar':
       return source.kind !== 'body' && isQuickItem(id) && !(source.kind === 'hotbar' && source.index === target.index);
-    case 'body': return ITEMS[id].equipSlot === target.slot && (source.kind === 'cell' || source.kind === 'ground');
+    case 'body': return ITEMS[id].equipSlot === target.slot && source.kind !== 'body' && source.kind !== 'hotbar';
     case 'pockets': return source.kind !== 'hotbar';
     case 'container':
     case 'cell': {

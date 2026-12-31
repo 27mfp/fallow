@@ -1,10 +1,11 @@
 import type { Models } from './assets';
 import { FISTS } from './combat';
+import type { Container } from './containers';
 import type { Crafting } from './crafting';
 import type { Gender } from './entities';
 import { button, el, formatNumber, get, image, kg, replaceContents, setPressed, setText } from './dom';
 import { getItemIcon, icon, type UiIcon } from './icons';
-import { HOTBAR_SIZE, isQuickItem, type ContainerId, type Inventory, type SlotRef } from './inventory';
+import { HOTBAR_SIZE, isQuickItem, type ContainerId, type Inventory, type SlotRef, type Stack } from './inventory';
 import { BODY_SLOTS, isItemId, ITEMS, WEAPON_SLOTS, type BodySlot, type ItemId, type WeaponSlot } from './items';
 import { pickupLabel, type Pickup } from './pickups';
 import { STATION_NAMES, type CraftRecipe, type StationKind } from './recipes';
@@ -24,6 +25,8 @@ export interface PanelActions {
   assign: (index: number, id: ItemId | null) => void;
   dropOne: (ref: SlotRef) => void;
   pickup: (entry: Pickup) => void;
+  search: (containerId: string) => void;
+  takeAll: (containerId: string) => void;
   station: (kind: StationProp) => void;
   craft: (id: string) => void;
   gender: (gender: Gender) => void;
@@ -87,6 +90,12 @@ export class InventoryPanel {
   private collapsed = new Set<ContainerId>();
   private station: StationKind = 'hand';
   private nearby: readonly StationPoint[] = [];
+  private ground: GroundEntry[] = [];
+  private storage: Container[] = [];
+  /** Móvel aberto com [E]. Fica no topo da coluna central. */
+  private pinned: string | null = null;
+  /** Móvel com o conteúdo à vista. */
+  private opened: string | null = null;
   private drag: ItemSource | null = null;
   private dropElement: Element | null = null;
   private hovered: HTMLElement | null = null;
@@ -121,7 +130,16 @@ export class InventoryPanel {
     if (!wasOpen) this.root.focus({ preventScroll: true });
   }
 
+  openContainer(id: string) {
+    this.pinned = id;
+    this.opened = id;
+    get('nearby-list').scrollTop = 0;
+    this.open('inventory');
+  }
+
   close() {
+    this.pinned = null;
+    this.opened = null;
     this.endDrag();
     this.closeMenu();
     this.hideTip();
@@ -139,18 +157,24 @@ export class InventoryPanel {
     this.renderTab();
   }
 
-  update(nearby: readonly StationPoint[], ground: GroundEntry[]) {
+  update(nearby: readonly StationPoint[], ground: GroundEntry[], storage: Container[]) {
     // Trocar os elementos a meio de um arrasto cancelava-o.
     if (!this.isOpen || this.drag) return;
     this.nearby = nearby;
+    this.ground = ground;
+    this.storage = [...storage].sort((a, b) => Number(b.id === this.pinned) - Number(a.id === this.pinned));
     const stations = nearby.map(point => point.kind).join('/');
     const inventoryKey = `${this.inventory.revision}:${this.inventory.ammo}`;
-    const groundKey = `${stations}|${ground.map(({ entry, reachable }) =>
-      `${entry.id}:${reachable}:${entry.ammo ?? 0}:${entry.stacks.map(stack => `${stack.id}${stack.quantity}`)}`).join('/')}`;
+    const stackKey = (stacks: Stack[]) => stacks.map(stack => `${stack.id}${stack.quantity}`).join();
+    const groundKey = [
+      stations, this.opened,
+      ...ground.map(({ entry, reachable }) => `${entry.id}:${reachable}:${entry.ammo ?? 0}:${stackKey(entry.stacks)}`),
+      ...this.storage.map(({ id, searched, items }) => `${id}:${searched}:${stackKey(items)}`),
+    ].join('/');
     const craftKey = `${stations}:${this.crafting.revision}`;
     const inventoryChanged = inventoryKey !== this.inventoryKey;
     if (inventoryChanged) this.renderBody();
-    if (groundKey !== this.groundKey) this.renderGround(ground);
+    if (groundKey !== this.groundKey) this.renderGround();
     if (inventoryChanged || craftKey !== this.craftKey) this.renderTab();
     this.inventoryKey = inventoryKey;
     this.groundKey = groundKey;
@@ -251,7 +275,7 @@ export class InventoryPanel {
     const send = (label: string, target: ItemTarget, name: UiIcon) =>
       ({ label, icon: name, run: () => { this.transferIfValid(source, target); } });
     if (source.kind === 'hotbar') return null;
-    if (source.kind === 'ground') return send('Apanhar', { kind: 'pockets' }, 'ground');
+    if (source.kind === 'ground' || source.kind === 'storage') return send('Apanhar', { kind: 'pockets' }, 'ground');
     if (source.kind === 'body') return send('Desequipar', { kind: 'pockets' }, 'close');
     const wear = wearTarget(id);
     if (wear) return send('Equipar', wear, 'torso');
@@ -279,7 +303,7 @@ export class InventoryPanel {
       }
     };
     add(this.primary(source));
-    if (source.kind === 'ground') {
+    if (source.kind === 'ground' || source.kind === 'storage') {
       send('Equipar', wearTarget(source.id), 'torso');
       send('Pôr nas mãos', { kind: 'hands' }, 'hand');
       send('Apanhar para o seguro', { kind: 'container', container: 'safe' }, 'safe');
@@ -287,6 +311,8 @@ export class InventoryPanel {
     }
     const target = safeToggle(source);
     send(target.kind === 'pockets' ? 'Mover para os bolsos' : 'Mover para o seguro', target, 'safe');
+    const open = this.storage.find(({ id }) => id === this.opened);
+    if (open) send(`Guardar em ${open.label}`, { kind: 'storage', container: open.id }, 'safe');
     if (source.kind === 'cell' && isQuickItem(source.id)) {
       const free = Array.from({ length: HOTBAR_SIZE }, (_, i) => i).find(i => !this.inventory.slot(i));
       if (free !== undefined && !this.hasShortcut(source.id)) send(`Atribuir ao atalho ${free + 1}`, { kind: 'hotbar', index: free }, 'grid');
@@ -584,12 +610,15 @@ export class InventoryPanel {
     return section;
   }
 
-  // ── Centro: chão e estações ──────────────────────────────────────────────
+  // ── Centro: móveis, chão e estações ──────────────────────────────────────
 
-  private renderGround(ground: GroundEntry[]) {
+  private renderGround() {
+    const { ground } = this;
     const loose = ground.filter(({ entry }) => !entry.bag);
     const bags = ground.filter(({ entry }) => entry.bag);
+    const [first, ...others] = this.storage.map(entry => this.containerCard(entry));
     const content: HTMLElement[] = [];
+    if (first) content.push(first);
     if (this.nearby.length) {
       const row = el('div', '', 'station-row');
       for (const kind of new Set(this.nearby.map(point => point.kind))) {
@@ -617,10 +646,45 @@ export class InventoryPanel {
       bag.append(header, grid);
       content.push(bag);
     }
-    const count = loose.length + bags.reduce((total, { entry }) => total + entry.stacks.length, 0);
+    content.push(...others);
+    const count = loose.length + bags.reduce((total, { entry }) => total + entry.stacks.length, 0)
+      + this.storage.reduce((total, { searched, items }) => total + (searched ? items.length : 0), 0);
     setText(get('ground-count'), count === 1 ? '1 item' : `${count} itens`);
-    if (!ground.length) content.push(el('p', 'Nada no chão. Arrasta para aqui o que quiseres largar.', 'empty-copy'));
+    if (!ground.length && !this.storage.length) content.push(el('p', 'Nada no chão. Arrasta para aqui o que quiseres largar.', 'empty-copy'));
     replaceContents(get('nearby-list'), content);
+  }
+
+  /** Cabeçalho com o nome do móvel. Clicar mostra ou esconde o conteúdo. */
+  private containerCard(entry: Container) {
+    const { id, label, items, searched, slots } = entry;
+    const open = id === this.opened;
+    const card = el('section', '', open ? 'ground-bag container open' : 'ground-bag container');
+    card.setAttribute('aria-label', label);
+    this.mark(card, { targets: [{ kind: 'storage', container: id }] });
+    const header = el('header');
+    const toggle = button('', () => {
+      this.opened = open ? null : id;
+      if (open) this.renderGround();
+      else this.actions.search(id);
+    }, `container-${id}`);
+    toggle.className = 'gear-text';
+    toggle.setAttribute('aria-expanded', String(open));
+    const status = !searched ? 'Por revistar' : items.length ? `${items.length}/${slots} slots` : 'Vazio';
+    toggle.append(el('small', status), el('strong', label), icon('chevron', 'chevron'));
+    header.append(image(this.icon(entry.kind)), toggle);
+    if (open && items.length) header.append(button('Apanhar tudo', () => this.actions.takeAll(id), `take-${id}`));
+    card.append(header);
+    if (open) {
+      const grid = el('div', '', 'cells');
+      for (let index = 0; index < slots; index++) {
+        const stack = items[index];
+        const key = `storage-${id}-${index}`;
+        grid.append(stack ? this.itemTile({ kind: 'storage', container: id, index, ...stack }, { key })
+          : this.tile({ key, label: 'Vazio' }));
+      }
+      card.append(grid);
+    }
+    return card;
   }
 
   private groundTile(entry: Pickup, index: number, reachable: boolean) {

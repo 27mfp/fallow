@@ -315,6 +315,12 @@ button.gear-text[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
 .ground-bag { display: grid; gap: 7px; }
 .ground-bag header { display: flex; align-items: center; gap: 8px; }
 .ground-bag header .item-icon { width: 30px; height: 30px; }
+#nearby-list .container { padding: 6px 8px; background: var(--slot); border: 1px solid var(--border); border-radius: 4px; }
+#nearby-list .container.open { border-color: rgba(169, 187, 104, 0.55); background: rgba(169, 187, 104, 0.07); }
+#hud .container button.gear-text { min-width: 0; margin-left: 0; }
+.container button.gear-text small { grid-column: 1; }
+.container button.gear-text .chevron { grid-row: 1 / 3; align-self: center; }
+#hud .container header > button:last-child:not(.gear-text) { flex: none; min-height: 26px; padding: 3px 9px; }
 .empty-copy { padding: 6px 2px; color: var(--muted); }
 
 .panel-tabs { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--border); }
@@ -384,6 +390,8 @@ button.gear-text[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
 .dragging .hands-card.can-drop { border-color: rgba(169, 187, 104, 0.75); }
 .dragging .tile.drop-over, .dragging .hands-card.drop-over { border-color: #dcec94; background-color: rgba(169, 187, 104, 0.34); }
 .dragging .body-section.drop-over { background: rgba(169, 187, 104, 0.16); }
+.dragging #nearby-list .container.can-drop { border-color: rgba(169, 187, 104, 0.75); }
+.dragging #nearby-list .container.drop-over { border-color: #dcec94; background: rgba(169, 187, 104, 0.2); }
 .dragging #ground-zone.can-drop #ground-panel { border-color: rgba(169, 187, 104, 0.6); }
 .dragging #ground-zone.drop-over #ground-panel { border-color: #dcec94; background: rgba(38, 46, 28, 0.9); }
 

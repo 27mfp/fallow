@@ -6,6 +6,7 @@ import { button, el, formatNumber, get, image, kg, setPressed, setText } from '.
 import { getItemIcon, icon, setIcon, type UiIcon } from './icons';
 import { HOTBAR_SIZE, type Inventory, type Vitals } from './inventory';
 import { ITEMS } from './items';
+import type { Container } from './containers';
 import { InventoryPanel, type GroundEntry, type PanelActions, type PanelTab } from './panel';
 import type { StationKind } from './recipes';
 import type { StationPoint } from './stations';
@@ -91,6 +92,12 @@ export class Hud {
     this.panel.open(tab, station);
     this.updateExpanded();
     return true;
+  }
+
+  /** Abre o inventário com um móvel do mapa em destaque na coluna central. */
+  openContainer(id: string) {
+    this.panel.openContainer(id);
+    this.updateExpanded();
   }
 
   /** Sem separador, alterna o painel. Com separador, muda para ele ou fecha se já estiver visível. */
@@ -185,7 +192,9 @@ export class Hud {
     }
   }
 
-  updatePanel(nearby: readonly StationPoint[], ground: GroundEntry[]) { this.panel.update(nearby, ground); }
+  updatePanel(nearby: readonly StationPoint[], ground: GroundEntry[], containers: Container[]) {
+    this.panel.update(nearby, ground, containers);
+  }
 
   toast(message: string) {
     if (this.messages.lastElementChild?.textContent === message) return;
