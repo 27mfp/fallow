@@ -40,6 +40,9 @@ SPECS = {
     "wood_dark": ("#4a3524", 0.90, 0.0),
     "brass": ("#b08a3e", 0.60, 0.55),
     "gold": ("#c9a13b", 0.50, 0.60),
+    "copper": ("#a8643c", 0.52, 0.65),
+    "lens": ("#ddd29a", 0.30, 0.08),
+    "blue_dark": ("#2b4e6b", 0.78, 0.0),
     # tecidos
     "charcoal": ("#262b2f", 0.94, 0.0),
     "charcoal_dark": ("#1a1d20", 0.94, 0.0),
@@ -168,6 +171,104 @@ def ring(seg, r_out, r_in, w):
         f.append((a + 1, a + 3, c + 3, c + 1))
         f.append((a + 0, a + 1, c + 1, c + 0))
         f.append((a + 2, c + 2, c + 3, a + 3))
+    return v, f
+
+
+def tube(r_out, r_in, h, seg=12):
+    """Cilindro oco fechado (manifold) ao longo de Z."""
+    v, f = [], []
+    hz = h / 2.0
+    for i in range(seg):
+        a = 2.0 * math.pi * i / seg
+        ca, sa = math.cos(a), math.sin(a)
+        v.append((r_out * ca, r_out * sa, -hz))
+        v.append((r_in * ca, r_in * sa, -hz))
+        v.append((r_out * ca, r_out * sa, hz))
+        v.append((r_in * ca, r_in * sa, hz))
+    for i in range(seg):
+        j = (i + 1) % seg
+        a, c = i * 4, j * 4
+        f.append((a + 0, c + 0, c + 2, a + 2))  # exterior
+        f.append((a + 1, a + 3, c + 3, c + 1))  # interior
+        f.append((a + 0, a + 1, c + 1, c + 0))  # fundo
+        f.append((a + 2, c + 2, c + 3, a + 3))  # topo
+    return v, f
+
+
+def loft(rings, cap_start=True, cap_end=True):
+    """Liga uma sequência de anéis 3D com o mesmo nº de vértices numa malha fechada."""
+    n = len(rings[0])
+    v = [p for ring_pts in rings for p in ring_pts]
+    f = []
+    for r in range(len(rings) - 1):
+        b0, b1 = r * n, (r + 1) * n
+        for i in range(n):
+            j = (i + 1) % n
+            f.append((b0 + i, b0 + j, b1 + j, b1 + i))
+    if cap_start:
+        f.append(tuple(reversed(range(n))))
+    if cap_end:
+        off = (len(rings) - 1) * n
+        f.append(tuple(range(off, off + n)))
+    return v, f
+
+
+def lathe(profile_rz, seg=12):
+    """Sólido de revolução fechado em torno de Z a partir de pares (r, z).
+    Suporta r=0 no primeiro ou último ponto para pontas cónicas."""
+    v, f = [], []
+    ring_starts = []
+    for idx, (r, z) in enumerate(profile_rz):
+        if r <= 1e-6:
+            ring_starts.append(("apex", len(v)))
+            v.append((0.0, 0.0, z))
+        else:
+            ring_starts.append(("ring", len(v)))
+            for i in range(seg):
+                a = 2.0 * math.pi * i / seg
+                v.append((r * math.cos(a), r * math.sin(a), z))
+    for k in range(len(ring_starts) - 1):
+        t0, s0 = ring_starts[k]
+        t1, s1 = ring_starts[k + 1]
+        if t0 == "ring" and t1 == "ring":
+            for i in range(seg):
+                j = (i + 1) % seg
+                f.append((s0 + i, s0 + j, s1 + j, s1 + i))
+        elif t0 == "apex" and t1 == "ring":
+            for i in range(seg):
+                j = (i + 1) % seg
+                f.append((s0, s1 + j, s1 + i))
+        elif t0 == "ring" and t1 == "apex":
+            for i in range(seg):
+                j = (i + 1) % seg
+                f.append((s0 + i, s0 + j, s1))
+    if ring_starts[0][0] == "ring":
+        s0 = ring_starts[0][1]
+        f.append(tuple(reversed(range(s0, s0 + seg))))
+    if ring_starts[-1][0] == "ring":
+        sn = ring_starts[-1][1]
+        f.append(tuple(range(sn, sn + seg)))
+    return v, f
+
+
+def leaf_geo(length, width, arch=0.014, thick=0.004):
+    """Folha facetada pontiaguda com nervura central: base na origem, ponta em +Y."""
+    hw = width * 0.5
+    ht = thick * 0.5
+    v = [
+        (0.0, 0.0, 0.0),                         # 0 base
+        (-hw * 0.65, length * 0.28, arch * 0.55),  # 1 esq baixa
+        (hw * 0.65, length * 0.28, arch * 0.55),   # 2 dir baixa
+        (0.0, length * 0.48, arch + ht),          # 3 topo nervura
+        (0.0, length * 0.48, arch - ht),          # 4 fundo nervura
+        (-hw, length * 0.60, arch * 0.72),        # 5 esq larga
+        (hw, length * 0.60, arch * 0.72),         # 6 dir larga
+        (0.0, length, arch * 0.15),               # 7 ponta
+    ]
+    f = [
+        (0, 1, 3), (0, 3, 2), (1, 5, 3), (3, 6, 2), (5, 7, 3), (3, 7, 6),
+        (0, 4, 1), (0, 2, 4), (1, 4, 5), (4, 2, 6), (5, 4, 7), (4, 6, 7),
+    ]
     return v, f
 
 
@@ -611,78 +712,320 @@ def _weapon_finish(b, scale=1.0):
 
 
 def build_pistol(b):
-    """Pistola 9mm (~0.21 m). Origem no punho, cano em +Z (glTF)."""
-    b.add(box(0.030, 0.20, 0.036), "gunmetal", loc=(0, 0.05, 0.02))       # ferrolho
-    b.add(box(0.028, 0.15, 0.020), "dark", loc=(0, 0.035, -0.002))        # armação
-    b.add(cyl(0.010, 0.010, 0.030, 6), "black", loc=(0, 0.158, 0.02), rot=(90, 0, 0))
-    b.add(tbox(0.030, 0.056, 0.030, 0.050, 0.115), "dark", loc=(0, -0.035, -0.072), rot=(-12, 0, 0))
-    b.add(box(0.032, 0.052, 0.02), "gunmetal", loc=(0, -0.052, -0.12), rot=(-12, 0, 0))  # base carregador
-    b.add(box(0.010, 0.060, 0.008), "dark", loc=(0, 0.005, -0.028))       # guarda-gatilho
-    b.add(box(0.010, 0.008, 0.026), "dark", loc=(0, -0.024, -0.016))
-    b.add(box(0.006, 0.010, 0.020), "steel", loc=(0, 0.006, -0.016), rot=(18, 0, 0))  # gatilho
-    b.add(box(0.024, 0.014, 0.008), "black", loc=(0, -0.042, 0.042))      # mira tras
-    b.add(box(0.006, 0.012, 0.009), "black", loc=(0, 0.132, 0.042))       # mira frente
-    for y in (-0.02, -0.005, 0.01):                                       # serrilhado
-        b.add(box(0.032, 0.006, 0.026), "dark", loc=(0, y, 0.02))
+    """Pistola 9mm (~0.22 m). Origem no punho, cano em +Z (glTF)."""
+    # ferrolho com janela de ejeção reentrante real (topo + lado direito +X)
+    b.add(box(0.030, 0.074, 0.032), "gunmetal", loc=(0, -0.015, 0.021))        # parte traseira
+    b.add(box(0.030, 0.094, 0.032), "gunmetal", loc=(0, 0.103, 0.021))         # parte dianteira
+    b.add(box(0.011, 0.036, 0.032), "gunmetal", loc=(-0.0095, 0.039, 0.021))   # parede esq janela
+    b.add(box(0.030, 0.036, 0.012), "gunmetal", loc=(0, 0.039, 0.011))         # base janela
+    # topo chanfrado do ferrolho
+    b.add(tbox(0.030, 0.074, 0.022, 0.072, 0.007), "gunmetal", loc=(0, -0.015, 0.0405))
+    b.add(tbox(0.030, 0.094, 0.022, 0.092, 0.007), "gunmetal", loc=(0, 0.103, 0.0405))
+    # câmara / bloco do cano visível na janela de ejeção
+    b.add(box(0.017, 0.032, 0.018), "steel_light", loc=(0.004, 0.039, 0.026))
+    b.add(box(0.006, 0.030, 0.008), "black", loc=(0.011, 0.039, 0.024))
+    # serrilhado traseiro (5 ranhuras finas) e dianteiro (2)
+    for y in (-0.042, -0.034, -0.026, -0.018, -0.010):
+        b.add(box(0.0315, 0.0032, 0.022), "dark", loc=(0, y, 0.020), rot=(-10, 0, 0))
+    for y in (0.118, 0.126):
+        b.add(box(0.0315, 0.0032, 0.020), "dark", loc=(0, y, 0.020), rot=(-10, 0, 0))
+    # cano e boca oca
+    b.add(tube(0.0082, 0.0052, 0.014, 8), "steel", loc=(0, 0.155, 0.023), rot=(90, 0, 0))
+    b.add(cyl(0.0052, 0.0052, 0.012, 8), "black", loc=(0, 0.149, 0.023), rot=(90, 0, 0))
+    b.add(cyl(0.0050, 0.0050, 0.010, 6), "gunmetal", loc=(0, 0.149, 0.009), rot=(90, 0, 0))  # guia mola
+    # armação inferior + rail tático + beavertail + cão
+    b.add(box(0.027, 0.172, 0.018), "dark", loc=(0, 0.056, -0.002))
+    for y in (0.105, 0.125):
+        b.add(box(0.025, 0.008, 0.005), "black", loc=(0, y, -0.012))
+    b.add(tbox(0.024, 0.028, 0.018, 0.018, 0.014), "dark", loc=(0, -0.044, 0.002), rot=(-12, 0, 0))  # beavertail
+    b.add(box(0.009, 0.014, 0.018), "steel", loc=(0, -0.056, 0.018), rot=(-28, 0, 0))               # cão
+    # retém do ferrolho e desmontagem (ambos lados visíveis)
+    b.add(box(0.004, 0.024, 0.007), "steel", loc=(-0.015, 0.008, 0.002))
+    b.add(box(0.004, 0.012, 0.008), "steel", loc=(-0.015, 0.052, -0.001))
+    b.add(box(0.004, 0.010, 0.009), "steel", loc=(-0.015, -0.014, -0.020))  # botão carregador
+    # punho ergonómico + placas laterais + base do carregador
+    b.add(tbox(0.028, 0.054, 0.027, 0.048, 0.112), "dark", loc=(0, -0.036, -0.064), rot=(-15, 0, 0))
+    for s in (-1, 1):
+        b.add(box(0.004, 0.038, 0.082), "charcoal_dark", loc=(s * 0.0145, -0.038, -0.064), rot=(-15, 0, 0))
+    b.add(tbox(0.032, 0.058, 0.029, 0.052, 0.014), "gunmetal", loc=(0, -0.053, -0.122), rot=(-15, 0, 0))
+    # guarda-gatilho fechado + gatilho
+    b.add(box(0.010, 0.052, 0.006), "dark", loc=(0, 0.012, -0.036))
+    b.add(box(0.010, 0.007, 0.028), "dark", loc=(0, 0.037, -0.022), rot=(12, 0, 0))
+    b.add(box(0.006, 0.008, 0.020), "steel", loc=(0, 0.008, -0.019), rot=(22, 0, 0))
+    # miras traseira (entalhe + pontos claros) e dianteira (ponto claro)
+    for s in (-1, 1):
+        b.add(box(0.007, 0.011, 0.008), "black", loc=(s * 0.0075, -0.044, 0.046))
+        b.add(box(0.003, 0.002, 0.003), "lens", loc=(s * 0.0075, -0.050, 0.046))
+    b.add(box(0.022, 0.011, 0.003), "black", loc=(0, -0.044, 0.043))
+    b.add(box(0.0055, 0.011, 0.009), "black", loc=(0, 0.138, 0.047))
+    b.add(box(0.0035, 0.003, 0.0035), "lens", loc=(0, 0.132, 0.048))
     _weapon_finish(b)
 
 
 def build_rifle(b):
-    """Rifle de assalto estilo AK (~0.90 m). Origem no punho, cano em +Z (glTF)."""
-    rifle_parts(b, Matrix.Identity(4), s=0.85)
+    """Rifle de assalto estilo AK (~0.90 m). Geometria própria (mantém rifle_parts intacta para o raider)."""
+    # coronha de madeira em loft suave (inclinação clássica AK)
+    stock_rings = [
+        [(-0.019, -0.082, -0.012), (0.019, -0.082, -0.012), (0.019, -0.082, 0.044), (-0.019, -0.082, 0.044)],
+        [(-0.018, -0.185, -0.036), (0.018, -0.185, -0.036), (0.018, -0.185, 0.034), (-0.018, -0.185, 0.034)],
+        [(-0.020, -0.298, -0.082), (0.020, -0.298, -0.082), (0.020, -0.298, 0.026), (-0.020, -0.298, 0.026)],
+    ]
+    b.add(loft(stock_rings), "wood")
+    # soleira metálica/borracha + argola de bandoleira
+    b.add(box(0.042, 0.016, 0.112), "black", loc=(0, -0.305, -0.028), rot=(-4, 0, 0))
+    b.add(box(0.043, 0.006, 0.098), "gunmetal", loc=(0, -0.296, -0.028), rot=(-4, 0, 0))
+    b.add(tube(0.011, 0.0065, 0.007, 8), "steel", loc=(0, -0.255, -0.078), rot=(0, 90, 0))
+
+    # caixa da culatra (stamped receiver) + tampa superior com relevos
+    b.add(box(0.042, 0.248, 0.062), "gunmetal", loc=(0, 0.042, 0.018))
+    b.add(tbox(0.042, 0.228, 0.026, 0.218, 0.022), "gunmetal", loc=(0, 0.035, 0.060))
+    for y in (-0.030, 0.025, 0.080):
+        b.add(box(0.034, 0.009, 0.005), "dark", loc=(0, y, 0.068))
+    # relevos laterais: reentrância carregador + trilho ótico (esq -X) + ferrolho/seletor (dir +X)
+    for s in (-1, 1):
+        b.add(box(0.003, 0.042, 0.016), "dark", loc=(s * 0.0215, 0.095, 0.005))
+    b.add(box(0.006, 0.115, 0.018), "dark", loc=(-0.023, 0.005, 0.022))        # rail lateral esq
+    b.add(box(0.005, 0.090, 0.016), "steel_light", loc=(0.021, 0.075, 0.036))  # ferrolho dir
+    b.add(box(0.016, 0.010, 0.010), "steel", loc=(0.029, 0.096, 0.036))        # manípulo de armação
+    b.add(box(0.005, 0.110, 0.012), "dark", loc=(0.023, 0.025, 0.022), rot=(6, 0, 0))  # seletor lateral
+    b.add(box(0.008, 0.014, 0.014), "steel", loc=(0.025, 0.078, 0.028))        # patilha seletor
+
+    # bloco da alça de mira traseira
+    b.add(box(0.034, 0.044, 0.024), "dark", loc=(0, 0.168, 0.066))
+    b.add(box(0.018, 0.038, 0.009), "steel", loc=(0, 0.165, 0.078))
+
+    # punho ergonómico + guarda-gatilho + gatilho + retém do carregador
+    b.add(tbox(0.030, 0.048, 0.032, 0.052, 0.104), "wood_dark", loc=(0, -0.048, -0.058), rot=(-18, 0, 0))
+    b.add(box(0.033, 0.050, 0.010), "dark", loc=(0, -0.064, -0.106), rot=(-18, 0, 0))
+    b.add(box(0.012, 0.062, 0.006), "dark", loc=(0, 0.008, -0.038))
+    b.add(box(0.012, 0.006, 0.028), "dark", loc=(0, 0.038, -0.024))
+    b.add(box(0.006, 0.008, 0.022), "steel", loc=(0, 0.006, -0.022), rot=(22, 0, 0))
+    b.add(box(0.010, 0.010, 0.020), "steel", loc=(0, 0.046, -0.020), rot=(-12, 0, 0))  # retém carregador
+
+    # carregador curvo suave em 3 segmentos contínuos (loft sem degraus!)
+    def mag_ring(cy, cz, pitch_deg, w, d):
+        M = Matrix.Translation((0, cy, cz)) @ Matrix.Rotation(math.radians(pitch_deg), 4, "X")
+        hw, hd = w * 0.5, d * 0.5
+        return [tuple(M @ Vector(p)) for p in ((-hw, -hd, 0), (hw, -hd, 0), (hw, hd, 0), (-hw, hd, 0))]
+
+    mag_stations = [
+        (0.092, -0.006, 0.0, 0.027, 0.066),
+        (0.100, -0.072, -10.0, 0.027, 0.066),
+        (0.118, -0.136, -21.0, 0.026, 0.064),
+        (0.148, -0.196, -32.0, 0.026, 0.063),
+    ]
+    b.add(loft([mag_ring(*st) for st in mag_stations]), "rust")
+    # nervura dorsal + base metálica do carregador
+    spine_stations = [
+        (0.092 - 0.032, -0.006, 0.0, 0.014, 0.008),
+        (0.100 - 0.032, -0.072, -10.0, 0.014, 0.008),
+        (0.118 - 0.030, -0.136, -21.0, 0.014, 0.008),
+        (0.148 - 0.028, -0.196, -32.0, 0.014, 0.008),
+    ]
+    b.add(loft([mag_ring(*st) for st in spine_stations]), "rust_dark")
+    b.add(box(0.030, 0.068, 0.010), "dark", loc=(0.0, 0.151, -0.200), rot=(-32, 0, 0))
+
+    # guarda-mão de madeira (inferior com palm swell + superior do tubo de gases + abraçadeira)
+    b.add(tbox(0.046, 0.165, 0.040, 0.155, 0.036), "wood", loc=(0, 0.258, 0.015))
+    b.add(tbox(0.038, 0.140, 0.028, 0.135, 0.024), "wood_dark", loc=(0, 0.258, 0.052))
+    b.add(box(0.044, 0.016, 0.044), "dark", loc=(0, 0.344, 0.022))  # retentor frontal
+
+    # tubo de gases superior + bloco de gases inclinado a 45°
+    b.add(cyl(0.009, 0.009, 0.088, 8), "gunmetal", loc=(0, 0.372, 0.054), rot=(90, 0, 0))
+    seg(b, (0, 0.405, 0.054), (0, 0.432, 0.022), 0.022, 0.024, "dark")
+    b.add(cyl(0.015, 0.015, 0.028, 8), "dark", loc=(0, 0.432, 0.022), rot=(90, 0, 0))
+
+    # cano + vareta de limpeza + mira frontal protegida + trava-chamas
+    b.add(cyl(0.010, 0.0095, 0.400, 8), "gunmetal", loc=(0, 0.365, 0.022), rot=(90, 0, 0))
+    b.add(cyl(0.0036, 0.0036, 0.205, 6), "steel", loc=(0, 0.448, 0.006), rot=(90, 0, 0))
+    # torre de mira frontal
+    b.add(box(0.018, 0.026, 0.052), "dark", loc=(0, 0.525, 0.046))
+    for s in (-1, 1):
+        b.add(box(0.004, 0.020, 0.026), "gunmetal", loc=(s * 0.009, 0.525, 0.072))
+    b.add(box(0.0035, 0.006, 0.018), "lens", loc=(0, 0.525, 0.070))
+    # trava-chamas com boca oca
+    b.add(tube(0.0135, 0.0075, 0.044, 8), "dark", loc=(0, 0.568, 0.022), rot=(90, 0, 0))
+    b.add(cyl(0.0075, 0.0075, 0.020, 8), "black", loc=(0, 0.558, 0.022), rot=(90, 0, 0))
     _weapon_finish(b)
 
 
 def build_shotgun(b):
-    """Shotgun de bomba (~0.95 m). Origem no punho, cano em +Z (glTF)."""
-    s = 0.92
+    """Caçadeira de bomba (~0.95 m). Origem no punho, cano em +Z (glTF)."""
+    # coronha de madeira em loft suave (punho estreito -> coronha alta)
+    stock_rings = [
+        [(-0.020, -0.068, -0.014), (0.020, -0.068, -0.014), (0.020, -0.068, 0.044), (-0.020, -0.068, 0.044)],
+        [(-0.018, -0.145, -0.036), (0.018, -0.145, -0.036), (0.018, -0.145, 0.028), (-0.018, -0.145, 0.028)],
+        [(-0.021, -0.245, -0.066), (0.021, -0.245, -0.066), (0.021, -0.245, 0.024), (-0.021, -0.245, 0.024)],
+        [(-0.022, -0.338, -0.092), (0.022, -0.338, -0.092), (0.022, -0.338, 0.022), (-0.022, -0.338, 0.022)],
+    ]
+    b.add(loft(stock_rings), "wood")
+    # soleira de borracha ventilada + espaçador claro + pino de bandoleira
+    b.add(box(0.045, 0.004, 0.114), "offwhite", loc=(0, -0.340, -0.035), rot=(-4, 0, 0))
+    b.add(box(0.046, 0.020, 0.118), "rubber", loc=(0, -0.351, -0.036), rot=(-4, 0, 0))
+    b.add(cyl(0.005, 0.005, 0.014, 6), "steel", loc=(0, -0.285, -0.084))
 
-    def A(geo, mat, loc, rot=(0, 0, 0)):
-        b.add(geo, mat, loc=tuple(c * s for c in loc), rot=rot, scale=(s, s, s))
+    # recetor metálico chanfrado + janela de ejeção + segurança + guarda-gatilho/gatilho
+    b.add(box(0.046, 0.205, 0.064), "gunmetal", loc=(0, 0.032, 0.022))
+    b.add(tbox(0.046, 0.205, 0.030, 0.195, 0.014), "gunmetal", loc=(0, 0.032, 0.061))
+    # janela de ejeção (+X) com ferrolho polido reentrante + rampa inferior
+    b.add(box(0.005, 0.072, 0.024), "steel_light", loc=(0.022, 0.052, 0.032))
+    b.add(box(0.006, 0.078, 0.004), "dark", loc=(0.023, 0.052, 0.045))
+    b.add(box(0.024, 0.074, 0.005), "steel", loc=(0, 0.056, -0.010))            # janela carregamento
+    b.add(box(0.012, 0.018, 0.006), "steel", loc=(0, -0.056, 0.068))            # segurança superior
+    # guarda-gatilho fechado + gatilho
+    b.add(box(0.014, 0.056, 0.007), "dark", loc=(0, -0.022, -0.036))
+    b.add(box(0.014, 0.007, 0.030), "dark", loc=(0, 0.005, -0.022))
+    b.add(box(0.014, 0.007, 0.026), "dark", loc=(0, -0.048, -0.022))
+    b.add(box(0.006, 0.009, 0.022), "steel", loc=(0, -0.020, -0.020), rot=(22, 0, 0))
 
-    A(box(0.044, 0.28, 0.095), "wood", (-0.0, -0.24, -0.025), rot=(-6, 0, 0))
-    A(box(0.048, 0.022, 0.125), "black", (0, -0.385, -0.045), rot=(-6, 0, 0))
-    A(tbox(0.044, 0.06, 0.046, 0.075, 0.12), "wood", (0, -0.075, 0.0), rot=(90, 0, 0))
-    A(box(0.052, 0.22, 0.078), "gunmetal", (0, 0.02, 0.022))
-    A(cyl(0.016, 0.016, 0.52, 8), "gunmetal", (0, 0.38, 0.046), rot=(90, 0, 0))
-    A(cyl(0.014, 0.014, 0.44, 8), "dark", (0, 0.34, 0.004), rot=(90, 0, 0))
-    A(box(0.058, 0.17, 0.058), "wood_dark", (0, 0.32, 0.004))
-    for y in (0.26, 0.32, 0.38):
-        A(box(0.062, 0.014, 0.062), "brown_light", (0, y, 0.004))
-    A(box(0.010, 0.014, 0.014), "brass", (0, 0.635, 0.066))
-    A(box(0.040, 0.03, 0.02), "gunmetal", (0, -0.02, -0.025))
+    # cano longo + fita ventilada superior + tubo carregador inferior + braçadeira
+    b.add(cyl(0.0135, 0.0130, 0.455, 10), "gunmetal", loc=(0, 0.360, 0.046), rot=(90, 0, 0))
+    b.add(tube(0.0132, 0.0095, 0.014, 10), "gunmetal", loc=(0, 0.592, 0.046), rot=(90, 0, 0))
+    b.add(cyl(0.0095, 0.0095, 0.014, 10), "black", loc=(0, 0.584, 0.046), rot=(90, 0, 0))
+    b.add(box(0.009, 0.435, 0.006), "dark", loc=(0, 0.365, 0.061))              # rib superior
+    b.add(cyl(0.0125, 0.0125, 0.375, 10), "dark", loc=(0, 0.320, 0.011), rot=(90, 0, 0))
+    b.add(cyl(0.0142, 0.0135, 0.024, 10), "steel", loc=(0, 0.514, 0.011), rot=(90, 0, 0))  # tampa tubo
+    # braçadeira cano/tubo carregador
+    b.add(box(0.032, 0.024, 0.056), "gunmetal", loc=(0, 0.482, 0.028))
+    b.add(cyl(0.004, 0.004, 0.036, 6), "steel_light", loc=(0, 0.482, 0.028), rot=(0, 90, 0))
+
+    # telha/bomba estriada em madeira escura + barras de ação
+    b.add(cyl(0.027, 0.027, 0.175, 10), "wood_dark", loc=(0, 0.315, 0.011), rot=(90, 0, 0))
+    for y in (0.245, 0.273, 0.301, 0.329, 0.357, 0.385):
+        b.add(cyl(0.0295, 0.0295, 0.010, 10), "brown_light", loc=(0, y, 0.011), rot=(90, 0, 0))
+    for s in (-1, 1):
+        b.add(box(0.004, 0.125, 0.008), "steel", loc=(s * 0.019, 0.185, 0.012))
+
+    # mira frontal em latão
+    b.add(box(0.010, 0.014, 0.007), "dark", loc=(0, 0.585, 0.066))
+    b.add(cyl(0.0042, 0.0038, 0.009, 8), "brass", loc=(0, 0.586, 0.072))
     _weapon_finish(b)
 
 
 def build_melee_axe(b):
-    """Machado de lenha/corte (~0.72 m). Construido na vertical e deitado com o gume para cima."""
-    # cabo ao longo de Z (punho em z=-0.25, cabeca em z=0.40)
-    b.add(cyl(0.016, 0.021, 0.72, 6), "wood", loc=(0, 0, 0.11))
-    b.add(cyl(0.023, 0.023, 0.17, 6), "dark", loc=(0, 0, -0.15))          # punho envolto
-    b.add(box(0.045, 0.045, 0.025), "rust", loc=(0, 0, -0.245))            # pomo
-    # olho e corpo do machado
-    b.add(box(0.050, 0.058, 0.115), "rust_dark", loc=(0, 0.0, 0.40))
-    b.add(tbox(0.036, 0.06, 0.010, 0.20, 0.17), "steel", loc=(0, -0.105, 0.40), rot=(90, 0, 0))
-    b.add(box(0.014, 0.012, 0.205), "steel_light", loc=(0, -0.186, 0.40))  # fio
-    b.add(tbox(0.032, 0.045, 0.014, 0.020, 0.075), "steel", loc=(0, 0.058, 0.40), rot=(-90, 0, 0))
-    b.add(box(0.018, 0.02, 0.035), "steel", loc=(0, 0.095, 0.40))          # ponta traseira
-    # deitar: cabeca para +Y, gume para +Z; depois rodar 180 em Z => +Y vira -Y (glTF +Z)
+    """Machado de corte (~0.74 m). Construído na vertical e deitado com gume para cima."""
+    def oval_ring(cy, cz, rx, ry, seg=8):
+        return [(rx * math.cos(2 * math.pi * i / seg),
+                 cy + ry * math.sin(2 * math.pi * i / seg), cz) for i in range(seg)]
+
+    # cabo de madeira curvo/ergonómico (loft contínuo com alargamento final fawn's foot)
+    handle_stations = [
+        (0.022, -0.275, 0.018, 0.032),  # alargamento final (pomo)
+        (0.006, -0.235, 0.016, 0.024),
+        (-0.006, -0.145, 0.015, 0.022), # zona do punho
+        (-0.002, -0.020, 0.016, 0.023),
+        (0.010, 0.120, 0.017, 0.025),   # curva ergonómica
+        (0.006, 0.255, 0.018, 0.027),
+        (0.000, 0.360, 0.019, 0.030),
+        (0.000, 0.455, 0.018, 0.029),   # topo no olho do machado
+    ]
+    b.add(loft([oval_ring(*st) for st in handle_stations]), "wood")
+    # tampa escura do alargamento final + cunha superior no olho
+    b.add(box(0.030, 0.056, 0.012), "wood_dark", loc=(0, 0.022, -0.278))
+    b.add(box(0.022, 0.044, 0.014), "wood_dark", loc=(0, 0.0, 0.458))
+    b.add(box(0.005, 0.036, 0.016), "steel", loc=(0, 0.0, 0.460))
+
+    # punho envolto escuro com faixas sobrepostas
+    grip_stations = [
+        (0.005, -0.228, 0.0185, 0.0265),
+        (-0.005, -0.145, 0.0178, 0.0248),
+        (-0.003, -0.068, 0.0180, 0.0252),
+    ]
+    b.add(loft([oval_ring(*st) for st in grip_stations]), "charcoal_dark")
+    for z, cy in ((-0.205, 0.002), (-0.165, -0.004), (-0.125, -0.005), (-0.088, -0.003)):
+        b.add(cyl(0.023, 0.023, 0.012, 8), "brown", loc=(0, cy, z), rot=(8, 0, 0), scale=(0.82, 1.12, 1.0))
+
+    # cabeça em ferro forjado escuro: olho + lâmina em cunha alargada + fio polido + martelo traseiro
+    b.add(tbox(0.048, 0.072, 0.046, 0.070, 0.105), "dark", loc=(0, 0.002, 0.402))
+    # lâmina em cunha alargada (loft do olho até ao gume, com barba curva para baixo)
+    def blade_ring(y, x_half, z_bot, z_top):
+        return [(-x_half, y, z_bot), (x_half, y, z_bot), (x_half, y, z_top), (-x_half, y, z_top)]
+
+    blade_stations = [
+        (-0.032, 0.022, 0.352, 0.452),
+        (-0.078, 0.016, 0.336, 0.458),
+        (-0.132, 0.011, 0.312, 0.466),
+        (-0.168, 0.006, 0.296, 0.472),
+    ]
+    b.add(loft([blade_ring(*st) for st in blade_stations]), "gunmetal")
+    # fio polido brilhante (cunha afiada)
+    edge_stations = [
+        (-0.164, 0.0065, 0.295, 0.473),
+        (-0.194, 0.0014, 0.292, 0.476),
+    ]
+    b.add(loft([blade_ring(*st) for st in edge_stations]), "steel_light")
+    # parte traseira tipo martelo (poll) com face batida
+    b.add(tbox(0.044, 0.078, 0.038, 0.064, 0.046), "gunmetal", loc=(0, 0.056, 0.402), rot=(-90, 0, 0))
+    b.add(box(0.036, 0.008, 0.060), "steel", loc=(0, 0.081, 0.402))
+
+    # deitar: cabeça para +Y, gume para +Z; _weapon_finish roda 180° em Z => -Y (glTF +Z)
     b.transform_all(Matrix.Rotation(math.radians(-90), 4, "X"))
     _weapon_finish(b)
 
 
 def build_knife(b):
-    """Faca de combate (~0.29 m). Origem no punho, lamina em +Z (glTF)."""
-    b.add(cyl(0.016, 0.018, 0.125, 6), "dark", loc=(0, -0.052, 0), rot=(90, 0, 0))
-    for y in (-0.085, -0.055, -0.025):
-        b.add(cyl(0.019, 0.019, 0.012, 6), "black", loc=(0, y, 0), rot=(90, 0, 0))
-    b.add(box(0.050, 0.014, 0.062), "gunmetal", loc=(0, 0.018, 0))
-    b.add(box(0.028, 0.026, 0.026), "steel", loc=(0, -0.125, 0))
-    # lamina: corpo + ponta clip
-    b.add(tbox(0.008, 0.042, 0.008, 0.034, 0.105), "steel", loc=(0, 0.088, 0.004), rot=(-90, 0, 0))
-    b.add(tbox(0.008, 0.034, 0.002, 0.006, 0.055), "steel", loc=(0, 0.168, 0.006), rot=(-90, 0, 0))
-    b.add(box(0.0045, 0.125, 0.010), "steel_light", loc=(0, 0.105, -0.016))  # fio
-    b.add(box(0.006, 0.07, 0.008), "rust", loc=(0, 0.10, 0.021))             # sangue/ferrugem
+    """Faca tática de combate (~0.30 m). Origem no punho, lâmina em +Z (glTF)."""
+    # punho estriado de borracha (oval ergonómico)
+    def grip_ring(y, rx, rz, seg=8):
+        return [(rx * math.cos(2 * math.pi * i / seg), y,
+                 rz * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+
+    b.add(loft([
+        grip_ring(-0.104, 0.012, 0.016),
+        grip_ring(-0.072, 0.014, 0.019),
+        grip_ring(-0.038, 0.014, 0.019),
+        grip_ring(0.010, 0.012, 0.017),
+    ]), "rubber")
+    for y in (-0.090, -0.070, -0.050, -0.030, -0.010):
+        b.add(cyl(0.0165, 0.0165, 0.009, 8), "dark", loc=(0, y, 0), rot=(90, 0, 0), scale=(0.86, 1.0, 1.18))
+
+    # guarda metálica dupla
+    b.add(box(0.034, 0.011, 0.066), "gunmetal", loc=(0, 0.015, 0.0))
+    b.add(tbox(0.030, 0.011, 0.022, 0.010, 0.010), "steel", loc=(0, 0.016, 0.036), rot=(15, 0, 0))
+    b.add(tbox(0.030, 0.011, 0.022, 0.010, 0.010), "steel", loc=(0, 0.016, -0.036), rot=(-15, 0, 0))
+
+    # pomo metálico com furo real de fiel
+    b.add(tbox(0.024, 0.030, 0.020, 0.026, 0.014), "steel", loc=(0, -0.110, 0), rot=(-90, 0, 0))
+    b.add(tube(0.0105, 0.0052, 0.009, 8), "gunmetal", loc=(0, -0.122, 0), rot=(0, 90, 0))
+
+    # lâmina clip-point com bisel real (loft de secções pentagonais/losango)
+    def blade_sec(y, x_spine, x_edge, z_bot, z_mid, z_top):
+        return [
+            (0.0, y, z_bot),
+            (x_edge, y, z_mid),
+            (x_spine, y, z_top),
+            (-x_spine, y, z_top),
+            (-x_edge, y, z_mid),
+        ]
+
+    b.add(loft([
+        blade_sec(0.020, 0.0032, 0.0036, -0.018, 0.002, 0.020),   # ricasso
+        blade_sec(0.088, 0.0030, 0.0034, -0.019, 0.001, 0.020),   # meio da lâmina
+        blade_sec(0.122, 0.0026, 0.0030, -0.016, 0.002, 0.020),   # início do clip
+        blade_sec(0.154, 0.0018, 0.0022, -0.006, 0.005, 0.013),   # curva clip-point
+        blade_sec(0.178, 0.0005, 0.0006, 0.006, 0.008, 0.009),    # ponta afiada
+    ]), "steel")
+
+    # fio polido brilhante ao longo da barriga até à ponta
+    def edge_sec(y, x_h, z_lo, z_hi):
+        return [(0.0, y, z_lo), (x_h, y, z_hi), (-x_h, y, z_hi)]
+
+    b.add(loft([
+        edge_sec(0.028, 0.0022, -0.0205, -0.015),
+        edge_sec(0.090, 0.0022, -0.0215, -0.015),
+        edge_sec(0.125, 0.0020, -0.0182, -0.012),
+        edge_sec(0.156, 0.0014, -0.0075, -0.003),
+        edge_sec(0.179, 0.0004, 0.0055, 0.0075),
+    ]), "steel_light")
+
+    # canal central (fuller) em ambos os lados
+    for s in (-1, 1):
+        b.add(box(0.0016, 0.082, 0.0065), "gunmetal", loc=(s * 0.0034, 0.074, 0.009))
+
+    # serrilhado discreto no dorso
+    for y in (0.030, 0.040, 0.050, 0.060):
+        b.add(tbox(0.0052, 0.0065, 0.0035, 0.0025, 0.0045), "gunmetal", loc=(0, y, 0.022))
+
     _weapon_finish(b)
 
 
@@ -690,228 +1033,598 @@ def build_knife(b):
 # ITENS DE LOOT / INVENTARIO (origem no centro da base, z=0 no chao)
 # ===========================================================================
 def build_medkit(b):
-    b.add(box(0.34, 0.14, 0.20), "med_white", loc=(0, 0, 0.10))
-    b.add(box(0.345, 0.145, 0.028), "apron", loc=(0, 0, 0.19))
-    # cruz vermelha (frente e topo)
-    b.add(box(0.14, 0.012, 0.045), "red", loc=(0, -0.072, 0.10))
-    b.add(box(0.045, 0.012, 0.14), "red", loc=(0, -0.072, 0.10))
-    b.add(box(0.14, 0.045, 0.010), "red", loc=(0, 0, 0.205))
-    b.add(box(0.045, 0.14, 0.010), "red", loc=(0, 0, 0.205))
-    # asa e fechos
+    """Mala rígida médica branca com rebordo da tampa, fechos em latão, cruz frente/topo e pega."""
+    # pés de borracha nos cantos (assentes em z=0)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.add(box(0.036, 0.028, 0.010), "dark", loc=(sx * 0.145, sy * 0.052, 0.005))
+    # corpo rígido inferior + sulco da tampa + tampa chanfrada
+    b.add(tbox(0.336, 0.138, 0.344, 0.144, 0.148), "med_white", loc=(0, 0, 0.084))
+    b.add(box(0.338, 0.138, 0.010), "dark", loc=(0, 0, 0.160))              # vedante
+    b.add(tbox(0.348, 0.148, 0.336, 0.136, 0.042), "med_white", loc=(0, 0, 0.184))
+    b.add(box(0.350, 0.150, 0.014), "offwhite", loc=(0, 0, 0.169))          # rebordo da tampa
+    # moldura frontal discreta + cruz vermelha nítida na frente (-Y) e no topo (+Z) (sem faces coplanares!)
+    b.add(box(0.162, 0.006, 0.118), "offwhite", loc=(0, -0.073, 0.086))
+    b.add(box(0.034, 0.008, 0.104), "red", loc=(0, -0.076, 0.086))
     for s in (-1, 1):
-        b.add(box(0.022, 0.03, 0.03), "dark", loc=(s * 0.085, 0, 0.212))
-        b.add(box(0.04, 0.02, 0.05), "brass", loc=(s * 0.115, -0.075, 0.18))
-    b.add(box(0.19, 0.03, 0.024), "dark", loc=(0, 0, 0.232))
+        b.add(box(0.041, 0.008, 0.034), "red", loc=(s * 0.0375, -0.076, 0.086))
+    b.add(box(0.036, 0.106, 0.006), "red", loc=(0, 0, 0.207))
+    for s in (-1, 1):
+        b.add(box(0.042, 0.036, 0.006), "red", loc=(s * 0.039, 0, 0.207))
+    # fechos frontais em latão com base escura + dobradiças traseiras
+    for s in (-1, 1):
+        b.add(box(0.036, 0.014, 0.044), "dark", loc=(s * 0.112, -0.076, 0.164))
+        b.add(box(0.026, 0.018, 0.034), "brass", loc=(s * 0.112, -0.080, 0.164))
+        b.add(cyl(0.008, 0.008, 0.030, 6), "steel", loc=(s * 0.105, 0.074, 0.164), rot=(0, 90, 0))
+    # pega ergonómica articulada no topo
+    for s in (-1, 1):
+        b.add(box(0.024, 0.028, 0.018), "gunmetal", loc=(s * 0.092, 0, 0.212))
+        b.add(box(0.014, 0.016, 0.032), "dark", loc=(s * 0.082, 0, 0.228))
+    b.add(tbox(0.184, 0.026, 0.172, 0.022, 0.022), "dark", loc=(0, 0, 0.244))
 
 
 def build_bandage(b):
-    b.add(cyl(0.045, 0.045, 0.085, 8), "offwhite", loc=(0, 0, 0.0425))
-    b.add(cyl(0.018, 0.018, 0.088, 6), "apron", loc=(0, 0, 0.0425))
-    b.add(box(0.07, 0.008, 0.085), "offwhite", loc=(0.045, 0, 0.0425), rot=(0, 0, 20))
-    b.add(box(0.008, 0.07, 0.03), "red", loc=(0.047, 0, 0.04))
-    b.add(box(0.03, 0.025, 0.03), "steel", loc=(-0.03, -0.04, 0.07))
+    """Rolo limpo de ligadura (12 lados) com núcleo oco, aba tangente rente, faixa vermelha e clipe."""
+    r_out, r_in, h = 0.045, 0.018, 0.088
+    # rolo principal oco (12 lados) + tubo interior de cartão reentrante
+    b.add(tube(r_out, r_in, h, 12), "offwhite", loc=(0, 0, h * 0.5))
+    b.add(tube(r_in, r_in - 0.0032, h - 0.003, 12), "khaki", loc=(0, 0, h * 0.5))
+    # anel discreto de camadas no topo
+    b.add(tube(0.033, 0.0305, h + 0.001, 12), "med_white", loc=(0, 0, h * 0.5))
+    # aba da ligadura a desenrolar-se tangente e rente ao rolo (loft fino de 3.5 mm)
+    tail_pts = [
+        (0.035, -0.025, 0.0036),   # tangente embutida na parede do rolo
+        (0.050, -0.020, 0.0034),
+        (0.068, -0.026, 0.0032),
+        (0.084, -0.040, 0.0030),   # ponta da ligadura
+    ]
+    tail_rings = []
+    for i, (x, y, th) in enumerate(tail_pts):
+        if i < len(tail_pts) - 1:
+            dx, dy = tail_pts[i + 1][0] - x, tail_pts[i + 1][1] - y
+        else:
+            dx, dy = x - tail_pts[i - 1][0], y - tail_pts[i - 1][1]
+        L = max(1e-6, math.hypot(dx, dy))
+        nx, ny = -dy / L * th * 0.5, dx / L * th * 0.5
+        tail_rings.append([
+            (x - nx, y - ny, 0.0),
+            (x + nx, y + ny, 0.0),
+            (x + nx, y + ny, h - 0.001),
+            (x - nx, y - ny, h - 0.001),
+        ])
+    b.add(loft(tail_rings), "offwhite")
+    # faixa médica vermelha discreta à volta do rolo + pequena cruz branca na frente (sem coplanares)
+    b.add(cyl(r_out + 0.0010, r_out + 0.0010, 0.018, 12), "red", loc=(0, 0, h * 0.5))
+    b.add(box(0.0042, 0.0025, 0.013), "med_white", loc=(-0.006, -(r_out + 0.0006), h * 0.5), rot=(0, 0, -8))
+    b.add(box(0.013, 0.0022, 0.0042), "med_white", loc=(-0.006, -(r_out + 0.0005), h * 0.5), rot=(0, 0, -8))
+    # mola/clipe metálico pequeno encostado rente à superfície (ZERO blocos flutuantes)
+    clip_ang = math.radians(-52)
+    cx, cy = (r_out + 0.0008) * math.cos(clip_ang), (r_out + 0.0008) * math.sin(clip_ang)
+    Mc = Matrix.Translation((cx, cy, h * 0.5)) @ Matrix.Rotation(clip_ang + math.pi * 0.5, 4, "Z")
+    b.add(box(0.014, 0.0024, 0.022), "steel_light", parent=Mc)
+    for sz in (-0.007, 0.007):
+        b.add(box(0.012, 0.0030, 0.003), "steel", loc=(0, 0.0005, sz), parent=Mc)
 
 
 def build_ammo_box(b):
-    b.add(box(0.18, 0.11, 0.12), "olive_dark", loc=(0, 0, 0.06))
-    b.add(box(0.185, 0.115, 0.025), "olive", loc=(0, 0, 0.128))
-    b.add(box(0.10, 0.012, 0.05), "yellow", loc=(0, -0.058, 0.062))
-    b.add(box(0.04, 0.016, 0.035), "steel", loc=(0, -0.06, 0.118))
-    b.add(box(0.05, 0.03, 0.02), "dark", loc=(0.07, 0, 0.148))
-    for x in (0.115, 0.135, 0.155):
-        b.add(cyl(0.009, 0.009, 0.05, 6), "brass", loc=(x, 0.0, 0.009), rot=(90, 0, 0))
-        b.add(cyl(0.009, 0.004, 0.018, 6), "rust", loc=(x, 0.033, 0.009), rot=(90, 0, 0))
+    """Caixa metálica militar verde-oliva com tampa saliente, fecho articulado, alça e 3 cartuchos."""
+    # corpo + base reforçada + tampa saliente + vedante
+    b.add(box(0.184, 0.108, 0.010), "olive_dark", loc=(0, 0, 0.005))
+    b.add(box(0.180, 0.104, 0.114), "olive_dark", loc=(0, 0, 0.062))
+    b.add(box(0.184, 0.108, 0.006), "black", loc=(0, 0, 0.120))           # junta borracha
+    b.add(tbox(0.192, 0.116, 0.186, 0.110, 0.026), "olive", loc=(0, 0, 0.135))
+    # faixa amarela militar na frente (-Y) com inscrições escuras (abaixo do fecho)
+    b.add(box(0.126, 0.005, 0.024), "yellow", loc=(0.0, -0.054, 0.048))
+    b.add(box(0.088, 0.006, 0.006), "dark", loc=(0.0, -0.055, 0.052))
+    b.add(box(0.058, 0.006, 0.005), "dark", loc=(0.0, -0.055, 0.042))
+    # fecho frontal articulado + dobradiça traseira
+    b.add(box(0.036, 0.014, 0.030), "gunmetal", loc=(0, -0.058, 0.128))
+    b.add(box(0.026, 0.016, 0.044), "steel", loc=(0, -0.060, 0.102), rot=(8, 0, 0))
+    b.add(box(0.030, 0.012, 0.008), "steel_light", loc=(0, -0.064, 0.082))
+    b.add(box(0.046, 0.012, 0.024), "gunmetal", loc=(0, 0.056, 0.122))
+    # alça de transporte no topo (barra em U + pega escura)
+    for sx in (-1, 1):
+        b.add(box(0.012, 0.022, 0.012), "gunmetal", loc=(sx * 0.052, 0, 0.152))
+        b.add(box(0.008, 0.008, 0.022), "steel", loc=(sx * 0.048, 0, 0.164))
+    b.add(box(0.104, 0.014, 0.012), "dark", loc=(0, 0, 0.176))
+    # 3 cartuchos em latão/cobre assentes em z=0 ao lado da caixa
+    case_prof = [(0.0088, 0.0), (0.0088, 0.004), (0.0078, 0.005), (0.0082, 0.034), (0.0056, 0.042), (0.0054, 0.047)]
+    bullet_prof = [(0.0054, 0.047), (0.0050, 0.055), (0.0028, 0.063), (0.0, 0.068)]
+    for cx, cy, yaw in ((0.118, -0.020, 8), (0.140, -0.004, -5), (0.162, -0.022, 14)):
+        M = Matrix.Translation((cx, cy, 0.0088)) @ Euler((math.radians(-90), 0, math.radians(yaw)), "XYZ").to_matrix().to_4x4()
+        b.add(lathe(case_prof, 8), "brass", loc=(0, 0, -0.032), parent=M)
+        b.add(lathe(bullet_prof, 8), "copper", loc=(0, 0, -0.032), parent=M)
 
 
 def build_backpack(b):
-    b.add(tbox(0.32, 0.20, 0.28, 0.18, 0.44), "moss", loc=(0, 0, 0.22))
-    b.add(tbox(0.30, 0.19, 0.25, 0.15, 0.10), "moss_dark", loc=(0, 0, 0.47))
-    b.add(box(0.22, 0.07, 0.18), "khaki", loc=(0, -0.125, 0.16))
-    b.add(box(0.23, 0.075, 0.05), "moss_dark", loc=(0, -0.128, 0.245))
-    b.add(box(0.20, 0.04, 0.14), "khaki", loc=(0, 0.105, 0.16))
+    """Mochila tática robusta com aba/fivelas, bolsos frontal/laterais, colchonete enrolado e alças."""
+    # corpo principal + reforço na base (assente em z=0)
+    b.add(tbox(0.320, 0.195, 0.312, 0.192, 0.050), "brown", loc=(0, 0, 0.025))
+    b.add(tbox(0.316, 0.192, 0.275, 0.172, 0.375), "moss", loc=(0, 0, 0.235))
+    # aba superior (storm flap) com rebordo frontal
+    b.add(tbox(0.295, 0.190, 0.255, 0.155, 0.082), "moss_dark", loc=(0, -0.008, 0.448))
+    b.add(box(0.280, 0.032, 0.092), "moss_dark", loc=(0, -0.100, 0.398), rot=(8, 0, 0))
+    # bolso frontal + fecho + tiras MOLLE
+    b.add(tbox(0.232, 0.068, 0.220, 0.060, 0.178), "khaki", loc=(0, -0.122, 0.140))
+    b.add(box(0.236, 0.072, 0.024), "moss_dark", loc=(0, -0.124, 0.222))
+    for z in (0.105, 0.148, 0.190):
+        b.add(box(0.210, 0.008, 0.014), "olive_dark", loc=(0, -0.156, z))
+    # correias frontais verticais + fivelas em latão
     for s in (-1, 1):
-        b.add(box(0.05, 0.12, 0.16), "khaki", loc=(s * 0.175, 0.0, 0.15))
-        b.add(box(0.04, 0.022, 0.34), "brown", loc=(s * 0.09, 0.108, 0.24))
-        b.add(box(0.03, 0.02, 0.05), "brass", loc=(s * 0.07, -0.168, 0.25))
-        b.add(box(0.028, 0.02, 0.16), "brown", loc=(s * 0.07, -0.163, 0.33))
+        b.add(box(0.028, 0.016, 0.225), "brown", loc=(s * 0.074, -0.158, 0.290))
+        b.add(box(0.034, 0.022, 0.032), "brass", loc=(s * 0.074, -0.162, 0.252))
+    # bolsos laterais com abas
+    for s in (-1, 1):
+        b.add(tbox(0.056, 0.122, 0.050, 0.114, 0.172), "khaki", loc=(s * 0.174, -0.005, 0.148))
+        b.add(box(0.060, 0.126, 0.028), "moss_dark", loc=(s * 0.176, -0.005, 0.228))
+    # colchonete enrolado preso no topo com 2 correias e fivelas
+    b.add(cyl(0.056, 0.056, 0.340, 10), "khaki", loc=(0, 0.010, 0.528), rot=(0, 90, 0))
+    b.add(tube(0.044, 0.022, 0.344, 10), "brown_light", loc=(0, 0.010, 0.528), rot=(0, 90, 0))
+    for s in (-1, 1):
+        b.add(cyl(0.060, 0.060, 0.022, 10), "brown", loc=(s * 0.095, 0.010, 0.528), rot=(0, 90, 0))
+        b.add(box(0.024, 0.018, 0.022), "brass", loc=(s * 0.095, -0.048, 0.528))
+    # alças acolchoadas encostadas atrás (+Y) + pega superior
+    b.add(box(0.220, 0.016, 0.290), "charcoal", loc=(0, 0.098, 0.230))
+    for s in (-1, 1):
+        b.add(box(0.048, 0.024, 0.325), "brown", loc=(s * 0.088, 0.114, 0.240))
+        b.add(box(0.036, 0.012, 0.240), "charcoal_dark", loc=(s * 0.088, 0.124, 0.255))
+    b.add(box(0.180, 0.016, 0.018), "dark", loc=(0, 0.125, 0.265))          # fita peitoral
 
 
 def build_food_can(b):
-    b.add(cyl(0.048, 0.048, 0.10, 8), "rust_cloth", loc=(0, 0, 0.058))
-    b.add(cyl(0.050, 0.050, 0.012, 8), "steel", loc=(0, 0, 0.006))
-    b.add(cyl(0.050, 0.050, 0.012, 8), "steel", loc=(0, 0, 0.110))
-    b.add(cyl(0.043, 0.043, 0.010, 8), "steel_light", loc=(0, 0, 0.118))
-    b.add(box(0.014, 0.062, 0.05), "paper", loc=(0.044, 0, 0.058))
-    b.add(box(0.016, 0.03, 0.03), "red", loc=(0.045, 0, 0.058))
-    b.add(box(0.012, 0.05, 0.022), "dark", loc=(0, 0, 0.122))
+    """Lata cilíndrica (12 lados) com virolas, tampa reentrante, anel pull-tab e rótulo envolvente."""
+    # corpo cilíndrico metálico (12 lados)
+    b.add(cyl(0.0475, 0.0475, 0.106, 12), "steel", loc=(0, 0, 0.056))
+    # rebordos / virolas no topo e base (tampa reentrante real!)
+    b.add(tube(0.0505, 0.0435, 0.008, 12), "steel_light", loc=(0, 0, 0.004))
+    b.add(tube(0.0505, 0.0435, 0.010, 12), "steel_light", loc=(0, 0, 0.110))
+    # tampa reentrante com sulco + anel de abertura (pull-tab)
+    b.add(tube(0.036, 0.032, 0.0025, 12), "steel_light", loc=(0, 0, 0.1095))
+    b.add(cyl(0.0045, 0.0045, 0.004, 6), "dark", loc=(0, -0.004, 0.111))
+    b.add(box(0.012, 0.016, 0.0025), "steel_light", loc=(0, -0.010, 0.1115))
+    b.add(tube(0.0105, 0.0062, 0.0026, 8), "steel_light", loc=(0, 0.009, 0.1135), rot=(-12, 0, 0))
+    # rótulo cilíndrico envolvente rente (NUNCA uma caixa saliente!)
+    b.add(cyl(0.0488, 0.0488, 0.080, 12), "paper", loc=(0, 0, 0.057))
+    b.add(cyl(0.0494, 0.0494, 0.028, 12), "red", loc=(0, 0, 0.065))
+    b.add(cyl(0.0493, 0.0493, 0.004, 12), "rust_dark", loc=(0, 0, 0.081))
+    b.add(cyl(0.0493, 0.0493, 0.004, 12), "rust_dark", loc=(0, 0, 0.049))
+    b.add(cyl(0.0491, 0.0491, 0.012, 12), "khaki", loc=(0, 0, 0.028))
 
 
 def build_water_bottle(b):
-    b.add(cyl(0.045, 0.043, 0.20, 8), "plastic_blue", loc=(0, 0, 0.10))
-    b.add(cyl(0.043, 0.020, 0.05, 8), "plastic_blue", loc=(0, 0, 0.225))
-    b.add(cyl(0.022, 0.022, 0.035, 8), "offwhite", loc=(0, 0, 0.2675))
-    b.add(cyl(0.047, 0.047, 0.075, 8), "moss", loc=(0, 0, 0.11))
-    b.add(box(0.012, 0.045, 0.045), "paper", loc=(0.044, 0, 0.11))
+    """Garrafa de plástico azul-escuro (12 lados) com nervuras, rótulo envolvente rente e tampa."""
+    # perfil contínuo em lathe com base chanfrada, nervuras de pega, cintura e ombro afilado
+    profile = [
+        (0.038, 0.000),
+        (0.0445, 0.010),
+        (0.0450, 0.028),
+        (0.0422, 0.035),  # nervura 1
+        (0.0450, 0.043),
+        (0.0422, 0.051),  # nervura 2
+        (0.0450, 0.060),
+        (0.0442, 0.074),  # zona do rótulo
+        (0.0442, 0.156),
+        (0.0452, 0.165),
+        (0.0426, 0.172),  # nervura superior
+        (0.0448, 0.180),
+        (0.0350, 0.205),  # ombro afilado
+        (0.0210, 0.232),
+        (0.0178, 0.238),  # gargalo
+        (0.0178, 0.256),
+    ]
+    b.add(lathe(profile, 12), "plastic_blue")
+    # rótulo cilíndrico envolvente rente (NUNCA uma caixa saliente!)
+    b.add(cyl(0.0452, 0.0452, 0.070, 12), "offwhite", loc=(0, 0, 0.115))
+    b.add(cyl(0.0457, 0.0457, 0.024, 12), "blue_dark", loc=(0, 0, 0.120))
+    b.add(cyl(0.0458, 0.0458, 0.006, 12), "screen", loc=(0, 0, 0.102))
+    # anel de segurança + tampa de rosca estriada
+    b.add(cyl(0.0206, 0.0206, 0.0065, 12), "blue_dark", loc=(0, 0, 0.244))
+    b.add(cyl(0.0212, 0.0204, 0.021, 12), "blue_dark", loc=(0, 0, 0.260))
+    b.add(cyl(0.0175, 0.0175, 0.003, 12), "offwhite", loc=(0, 0, 0.271))
 
 
 def build_book(b):
-    b.add(box(0.165, 0.225, 0.040), "rust", loc=(0, 0, 0.020))
-    b.add(box(0.155, 0.210, 0.028), "paper", loc=(0.006, 0, 0.020))
-    b.add(box(0.020, 0.226, 0.043), "rust_dark", loc=(-0.076, 0, 0.020))
-    b.add(box(0.11, 0.035, 0.004), "gold", loc=(0.008, 0.065, 0.041))
-    b.add(box(0.08, 0.022, 0.004), "paper", loc=(0.008, 0.015, 0.041))
-    b.add(box(0.07, 0.02, 0.004), "paper", loc=(0.008, -0.075, 0.041))
+    """Manual de sobrevivência capa dura com lombada nervurada, páginas em 3 lados, cantos e fita."""
+    # capa inferior e superior sobressaindo ao bloco de páginas em 3 lados
+    b.add(box(0.172, 0.234, 0.006), "rust", loc=(0, 0, 0.003))
+    b.add(box(0.172, 0.234, 0.006), "rust", loc=(0, 0, 0.041))
+    # bloco de páginas creme visível em 3 lados (+X, -Y, +Y)
+    b.add(box(0.156, 0.220, 0.032), "paper", loc=(0.004, 0, 0.022))
+    for z in (0.014, 0.022, 0.030):
+        b.add(box(0.157, 0.221, 0.0018), "offwhite", loc=(0.004, 0, z))
+    # lombada nervurada em -X
+    b.add(box(0.014, 0.236, 0.044), "rust_dark", loc=(-0.082, 0, 0.022))
+    for y in (-0.085, -0.028, 0.028, 0.085):
+        b.add(box(0.018, 0.010, 0.046), "brown", loc=(-0.082, y, 0.022))
+    # barra dourada de título + subtítulo + emblema
+    b.add(box(0.114, 0.032, 0.003), "gold", loc=(0.010, 0.062, 0.045))
+    b.add(box(0.084, 0.012, 0.0025), "paper", loc=(0.010, 0.022, 0.0448))
+    b.add(box(0.056, 0.008, 0.0025), "brass", loc=(0.010, -0.068, 0.0448))
+    # cantos reforçados em latão nos 4 cantos exteriores
+    for sx, sy in ((1, 1), (1, -1)):
+        b.add(box(0.024, 0.024, 0.046), "brass", loc=(sx * 0.075, sy * 0.106, 0.022))
+    # fita marcadora vermelha a espreitar na base (-Y) assente no chão
+    b.add(box(0.014, 0.038, 0.003), "red", loc=(0.024, -0.124, 0.0015), rot=(0, 0, 12))
+    b.add(box(0.014, 0.014, 0.016), "red", loc=(0.020, -0.112, 0.010), rot=(-35, 0, 8))
 
 
 def build_key(b):
-    b.add(cyl(0.028, 0.028, 0.010, 8), "brass", loc=(0, 0.036, 0.005))
-    b.add(cyl(0.013, 0.013, 0.012, 6), "black", loc=(0, 0.036, 0.0055))
-    b.add(box(0.013, 0.09, 0.008), "brass", loc=(0, -0.026, 0.0045))
-    b.add(box(0.024, 0.015, 0.008), "brass", loc=(0.014, -0.058, 0.0045))
-    b.add(box(0.019, 0.012, 0.008), "brass", loc=(0.012, -0.036, 0.0045))
-    b.add(cyl(0.008, 0.008, 0.008, 6), "steel", loc=(0, -0.073, 0.0045))
+    """Chave clássica em latão com argola oca real, colar decorativo, haste e palhetão recortado."""
+    # argola oca real (tube em vez de disco preto!)
+    b.add(tube(0.030, 0.017, 0.010, 12), "brass", loc=(0, 0.040, 0.005))
+    b.add(tube(0.025, 0.019, 0.012, 12), "gold", loc=(0, 0.040, 0.006))
+    # orelhas decorativas discretas no topo/lados da argola
+    b.add(box(0.014, 0.008, 0.009), "gold", loc=(0, 0.071, 0.005))
+    for s in (-1, 1):
+        b.add(box(0.007, 0.012, 0.008), "brass", loc=(s * 0.031, 0.040, 0.005))
+    # colar decorativo torneado + haste cilíndrica + ponta arredondada
+    b.add(cyl(0.0095, 0.0095, 0.008, 8), "gold", loc=(0, 0.008, 0.0055), rot=(90, 0, 0))
+    b.add(cyl(0.0075, 0.0075, 0.006, 8), "brass", loc=(0, 0.001, 0.0055), rot=(90, 0, 0))
+    b.add(cyl(0.0058, 0.0055, 0.088, 8), "brass", loc=(0, -0.042, 0.0055), rot=(90, 0, 0))
+    b.add(cyl(0.0065, 0.0038, 0.008, 8), "gold", loc=(0, -0.088, 0.0055), rot=(90, 0, 0))
+    # palhetão recortado detalhado (dentes sem sobreposição coplanar!)
+    b.add(box(0.015, 0.036, 0.006), "brass", loc=(0.0105, -0.062, 0.0045))
+    b.add(box(0.013, 0.009, 0.0058), "gold", loc=(0.0245, -0.075, 0.0045))    # dente ponta
+    b.add(box(0.009, 0.007, 0.0058), "gold", loc=(0.0225, -0.061, 0.0045))    # dente médio
+    b.add(box(0.013, 0.008, 0.0058), "gold", loc=(0.0245, -0.048, 0.0045))    # dente recuado
 
 
 def build_gpu(b):
-    b.add(box(0.27, 0.11, 0.040), "gpu_shroud", loc=(0, 0, 0.027))
-    b.add(box(0.25, 0.10, 0.010), "steel", loc=(0, 0, 0.004))
-    for x in (-0.065, 0.065):
-        b.add(cyl(0.042, 0.042, 0.012, 8), "dark", loc=(x, 0, 0.049))
-        b.add(cyl(0.015, 0.015, 0.016, 6), "steel", loc=(x, 0, 0.051))
-        for ang in (0, 60, 120):
-            b.add(box(0.072, 0.012, 0.006), "steel", loc=(x, 0, 0.056), rot=(0, 0, ang))
-    b.add(box(0.014, 0.115, 0.060), "steel", loc=(-0.14, 0, 0.030))
-    b.add(box(0.07, 0.014, 0.012), "brass", loc=(0.06, 0.055, 0.010))
-    b.add(box(0.03, 0.025, 0.020), "black", loc=(0.10, 0.055, 0.050))
-    b.add(box(0.05, 0.006, 0.014), "rust", loc=(0.10, -0.057, 0.032))
+    """Placa gráfica dedicada com 2 ventoinhas reentrantes, alhetas, heatpipe cobre, PCIe e I/O."""
+    # backplate e PCB assentes na base
+    b.add(box(0.268, 0.112, 0.005), "dark", loc=(0, 0, 0.0025))
+    b.add(box(0.264, 0.108, 0.005), "olive_dark", loc=(0, 0, 0.0075))
+    # dissipador com alhetas metálicas visíveis na lateral frontal (-Y) e traseira (+Y)
+    b.add(box(0.244, 0.098, 0.022), "steel", loc=(0, 0, 0.021))
+    for i in range(11):
+        x = -0.110 + i * 0.022
+        b.add(box(0.005, 0.106, 0.020), "steel_light", loc=(x, 0, 0.021))
+    # tubo de calor (heatpipe) em cobre a sobressair na frente (-Y)
+    b.add(cyl(0.0048, 0.0048, 0.185, 8), "copper", loc=(0.008, -0.056, 0.022), rot=(0, 90, 0))
+    for x in (-0.084, 0.100):
+        b.add(cyl(0.0048, 0.0048, 0.020, 8), "copper", loc=(x, -0.048, 0.022), rot=(90, 0, 0))
+    # carenagem chanfrada superior (em torno das ventoinhas)
+    b.add(tbox(0.272, 0.116, 0.258, 0.106, 0.020), "gpu_shroud", loc=(0, 0, 0.039))
+    b.add(box(0.048, 0.005, 0.011), "red", loc=(0.055, -0.057, 0.040))      # detalhe marca
+    # 2 ventoinhas reentrantes com anel protetor, cubo central e 5 pás anguladas cada
+    for x in (-0.062, 0.062):
+        b.add(tube(0.046, 0.038, 0.009, 12), "gunmetal", loc=(x, 0, 0.0515))
+        b.add(cyl(0.039, 0.039, 0.004, 12), "black", loc=(x, 0, 0.048))
+        b.add(cyl(0.013, 0.013, 0.009, 8), "steel_light", loc=(x, 0, 0.052))
+        for k in range(5):
+            ang = k * 72
+            r = 0.024
+            bx = x + r * math.cos(math.radians(ang))
+            by = r * math.sin(math.radians(ang))
+            b.add(box(0.024, 0.011, 0.003), "charcoal", loc=(bx, by, 0.051), rot=(18, 0, ang))
+    # conector PCIe dourado na borda (+Y)
+    b.add(box(0.095, 0.014, 0.006), "gold", loc=(-0.032, 0.061, 0.0075))
+    b.add(box(0.022, 0.014, 0.006), "gold", loc=(-0.098, 0.061, 0.0075))
+    # espelho traseiro I/O metálico (-X) com saídas de vídeo
+    b.add(box(0.008, 0.122, 0.058), "steel_light", loc=(-0.138, 0, 0.029))
+    b.add(box(0.018, 0.028, 0.006), "steel_light", loc=(-0.145, -0.054, 0.056))
+    for y in (-0.028, 0.0, 0.028):
+        b.add(box(0.005, 0.015, 0.008), "black", loc=(-0.143, y, 0.022))
+    # ficha de alimentação 8-pin no bordo frontal (-Y)
+    b.add(box(0.026, 0.016, 0.015), "black", loc=(0.096, -0.055, 0.039))
+    b.add(box(0.020, 0.004, 0.009), "steel", loc=(0.096, -0.063, 0.039))
 
 
 def build_laptop(b):
-    b.add(box(0.34, 0.24, 0.022), "gunmetal", loc=(0, 0, 0.011))
-    b.add(box(0.30, 0.12, 0.008), "dark", loc=(0, 0.035, 0.024))
-    b.add(box(0.09, 0.055, 0.006), "steel", loc=(0, -0.075, 0.024))
-    b.add(box(0.06, 0.008, 0.004), "steel_light", loc=(0.12, -0.112, 0.023))
-    # ecra inclinado para tras (~18 graus)
-    Ml = Matrix.Translation((0, 0.118, 0.022)) @ Matrix.Rotation(math.radians(-18), 4, "X")
-    b.add(box(0.34, 0.018, 0.23), "gunmetal", loc=(0, 0, 0.115), parent=Ml)
-    b.add(box(0.31, 0.006, 0.19), "screen", loc=(0, -0.011, 0.118), parent=Ml)
-    b.add(box(0.20, 0.006, 0.012), "steel", loc=(0, -0.012, 0.222), parent=Ml)
+    """Portátil robusto aberto (~108°), teclado, touchpad, ecrã terminal, webcam, dobradiças e grelhas."""
+    # base robusta + protetores de borracha nos 4 cantos
+    b.add(tbox(0.340, 0.242, 0.332, 0.234, 0.022), "gunmetal", loc=(0, 0, 0.011))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.add(box(0.028, 0.026, 0.024), "rubber", loc=(sx * 0.160, sy * 0.110, 0.012))
+    # grelhas laterais de ventilação e portas
     for s in (-1, 1):
-        b.add(cyl(0.010, 0.010, 0.03, 6), "dark", loc=(s * 0.12, 0.118, 0.022), rot=(0, 90, 0))
+        for y in (0.015, 0.038, 0.061):
+            b.add(box(0.004, 0.014, 0.009), "black", loc=(s * 0.171, y, 0.011))
+    # cavidade do teclado + blocos de teclas + barra de espaços + touchpad com botões
+    b.add(box(0.296, 0.114, 0.004), "charcoal_dark", loc=(0, 0.026, 0.0225))
+    for z_row, y_row in ((0.0255, 0.066), (0.0255, 0.044), (0.0255, 0.022), (0.0255, 0.000)):
+        b.add(box(0.278, 0.015, 0.0045), "dark", loc=(0, y_row, z_row))
+    b.add(box(0.110, 0.015, 0.0045), "dark", loc=(-0.012, -0.020, 0.0255))     # espaço
+    b.add(box(0.056, 0.015, 0.0045), "charcoal", loc=(0.110, -0.020, 0.0255))  # setas
+    b.add(box(0.088, 0.050, 0.003), "steel", loc=(0, -0.072, 0.023))           # touchpad
+    for s in (-1, 1):
+        b.add(box(0.040, 0.011, 0.0035), "dark", loc=(s * 0.022, -0.104, 0.023))
+    b.add(box(0.014, 0.007, 0.003), "lens", loc=(0.126, 0.098, 0.023))         # LED power
+    # dobradiças duplas
+    for s in (-1, 1):
+        b.add(cyl(0.010, 0.010, 0.036, 8), "dark", loc=(s * 0.112, 0.116, 0.024), rot=(0, 90, 0))
+    # tampa do ecrã aberta a ~108° (inclinada 18° para trás)
+    Ml = Matrix.Translation((0, 0.116, 0.024)) @ Matrix.Rotation(math.radians(-18), 4, "X")
+    b.add(tbox(0.340, 0.018, 0.332, 0.016, 0.228), "gunmetal", loc=(0, 0, 0.116), parent=Ml)
+    for sx in (-1, 1):
+        b.add(box(0.026, 0.021, 0.024), "rubber", loc=(sx * 0.160, 0, 0.222), parent=Ml)
+    b.add(box(0.314, 0.005, 0.198), "black", loc=(0, -0.009, 0.118), parent=Ml)       # moldura
+    b.add(box(0.292, 0.005, 0.174), "screen", loc=(0, -0.011, 0.116), parent=Ml)      # ecrã
+    # webcam no topo da moldura
+    b.add(cyl(0.0045, 0.0045, 0.005, 6), "steel_light", loc=(0, -0.011, 0.212), rot=(90, 0, 0), parent=Ml)
+    # linhas discretas de terminal no ecrã
+    for idx, (w, yz, mat) in enumerate([
+        (0.110, 0.180, "lens"),
+        (0.185, 0.160, "offwhite"),
+        (0.145, 0.144, "steel_light"),
+        (0.210, 0.128, "offwhite"),
+        (0.120, 0.112, "steel_light"),
+        (0.075, 0.092, "lens"),
+    ]):
+        b.add(box(w, 0.002, 0.0065), mat, loc=(-0.126 + w * 0.5, -0.014, yz), parent=Ml)
 
 
 def build_crypto_coin(b):
-    b.add(cyl(0.045, 0.045, 0.008, 10), "gold", loc=(0, 0, 0.004))
-    b.add(cyl(0.040, 0.040, 0.004, 10), "brass", loc=(0, 0, 0.010))
-    b.add(cyl(0.031, 0.031, 0.004, 8), "gold", loc=(0, 0, 0.013))
-    # simbolo "Z" em relevo
-    b.add(box(0.032, 0.008, 0.004), "wood_dark", loc=(0, 0.012, 0.0165))
-    b.add(box(0.034, 0.008, 0.004), "wood_dark", loc=(0, 0, 0.0165), rot=(0, 0, 42))
-    b.add(box(0.032, 0.008, 0.004), "wood_dark", loc=(0, -0.012, 0.0165))
+    """Moeda/token cripto grossa (12 lados) em ouro/latão num pequeno suporte, 'Z' bem legível."""
+    # pequeno suporte/base discreto assente em z=0 para mostrar a moeda de frente-3/4
+    b.add(tbox(0.068, 0.044, 0.058, 0.036, 0.011), "charcoal_dark", loc=(0, 0.004, 0.0055))
+    b.add(box(0.044, 0.008, 0.012), "gunmetal", loc=(0, -0.012, 0.012))
+    b.add(tbox(0.036, 0.014, 0.022, 0.010, 0.032), "gunmetal", loc=(0, 0.018, 0.024), rot=(22, 0, 0))
+
+    # moeda inclinada ~66° (local +Z aponta para frente -Y e acima +Z; local +X = direita, +Y = cima)
+    Mc = Matrix.Translation((0, 0.000, 0.057)) @ Matrix.Rotation(math.radians(66), 4, "X")
+    # disco principal (12 lados) + rebordo serrilhado elevado + face reentrante
+    b.add(cyl(0.052, 0.052, 0.012, 12), "brass", parent=Mc)
+    for i in range(12):
+        a = 2.0 * math.pi * i / 12.0
+        b.add(box(0.005, 0.006, 0.013), "gold",
+              loc=(0.0525 * math.cos(a), 0.0525 * math.sin(a), 0),
+              rot=(0, 0, math.degrees(a)), parent=Mc)
+    for s in (-1, 1):
+        b.add(tube(0.052, 0.043, 0.0045, 12), "gold", loc=(0, 0, s * 0.0068), parent=Mc)
+        b.add(tube(0.043, 0.039, 0.0022, 12), "wood_dark", loc=(0, 0, s * 0.0062), parent=Mc)
+        # símbolo "Z" bem legível e orientado (diagonal ligeiramente deslocada em Z para evitar z-fighting)
+        b.add(box(0.044, 0.0095, 0.0044), "gold", loc=(0, 0.020, s * 0.0078), parent=Mc)
+        b.add(box(0.044, 0.0095, 0.0044), "gold", loc=(0, -0.020, s * 0.0078), parent=Mc)
+        b.add(box(0.052, 0.0092, 0.0038), "gold", loc=(0, 0.0, s * 0.0075), rot=(0, 0, s * 48), parent=Mc)
 
 
 def build_drug_plant(b):
-    b.add(tbox(0.13, 0.13, 0.17, 0.17, 0.16), "pot", loc=(0, 0, 0.08))
-    b.add(tbox(0.185, 0.185, 0.19, 0.19, 0.035), "pot", loc=(0, 0, 0.165))
-    b.add(box(0.16, 0.16, 0.02), "soil", loc=(0, 0, 0.19))
-    b.add(cyl(0.014, 0.008, 0.24, 5), "moss_dark", loc=(0, 0, 0.31))
-    # folhas
-    leaves = [(-0.07, 0.0, 0.27, 0, 25), (0.07, 0.01, 0.29, 0, -25),
-              (0.0, -0.07, 0.33, 0, 0), (0.0, 0.07, 0.35, 0, 0),
-              (-0.06, -0.04, 0.38, 0, 30), (0.06, 0.04, 0.40, 0, -30)]
-    for x, y, z, rx, rz in leaves:
-        rz2 = rz if y == 0 else 0
-        b.add(box(0.12, 0.045, 0.014), "leaf", loc=(x, y, z),
-              rot=(rx + (35 if y < -0.03 else (-35 if y > 0.03 else 0)), rz2, 90 if y != 0 else 0))
-    # brotos
-    b.add(box(0.05, 0.05, 0.075), "purple_bud", loc=(0.0, 0.0, 0.455))
-    b.add(box(0.038, 0.038, 0.055), "purple_bud", loc=(-0.045, -0.02, 0.41), rot=(0, -18, 0))
-    b.add(box(0.038, 0.038, 0.055), "purple_bud", loc=(0.045, 0.02, 0.42), rot=(0, 18, 0))
+    """Vaso de barro com terra escura, caule/ramos, rosetas de folhas anguladas e brotos roxos."""
+    # vaso de barro (12 lados) com rebordo saliente + terra escura
+    b.add(cyl(0.068, 0.090, 0.148, 12), "pot", loc=(0, 0, 0.074))
+    b.add(tube(0.099, 0.082, 0.030, 12), "pot", loc=(0, 0, 0.156))
+    b.add(cyl(0.084, 0.086, 0.024, 12), "soil", loc=(0, 0, 0.152))
+    # caule principal + 4 ramos curtos
+    b.add(cyl(0.011, 0.0065, 0.285, 6), "moss_dark", loc=(0, 0, 0.295))
+    branches = [
+        ((0, 0, 0.24), (0.055, -0.032, 0.31)),
+        ((0, 0, 0.26), (-0.052, -0.028, 0.33)),
+        ((0, 0, 0.28), (0.042, 0.048, 0.35)),
+        ((0, 0, 0.30), (-0.046, 0.042, 0.37)),
+    ]
+    for p1, p2 in branches:
+        seg(b, p1, p2, 0.008, 0.008, "moss_dark")
+
+    # rosetas de folhas pontiagudas radiantes em 3 camadas anguladas
+    tiers = [
+        (0.215, 5, 18, 0.135, 0.044, 14, "leaf"),
+        (0.295, 5, 54, 0.120, 0.040, 24, "leaf"),
+        (0.372, 4, 22, 0.095, 0.034, 34, "moss"),
+    ]
+    for z, count, phase, length, width, tilt, mat in tiers:
+        for i in range(count):
+            yaw = phase + i * (360.0 / count)
+            b.add(leaf_geo(length, width, arch=0.014, thick=0.0045), mat,
+                  loc=(0, 0, z), rot=(tilt, 0, yaw))
+    # folhas menores nos ramos laterais
+    for p1, p2 in branches:
+        yaw = math.degrees(math.atan2(p2[1], p2[0])) - 90.0
+        b.add(leaf_geo(0.068, 0.026, arch=0.008, thick=0.0035), "leaf",
+              loc=p2, rot=(22, 0, yaw))
+
+    # flores / brotos roxos e verdes no topo e pontas dos ramos
+    b.add(tbox(0.042, 0.042, 0.022, 0.022, 0.072), "purple_bud", loc=(0, 0, 0.452))
+    b.add(tbox(0.046, 0.046, 0.028, 0.028, 0.028), "moss", loc=(0, 0, 0.422), rot=(0, 0, 45))
+    for _, p2 in branches:
+        b.add(tbox(0.030, 0.030, 0.018, 0.018, 0.046), "purple_bud", loc=(p2[0], p2[1], p2[2] + 0.022))
 
 
 def build_drug_pack(b):
-    b.add(box(0.16, 0.10, 0.055), "tape", loc=(0, 0, 0.0275), rot=(0, 0, 4))
-    b.add(box(0.15, 0.095, 0.05), "dirty_white", loc=(0.005, 0.005, 0.08), rot=(0, 0, -8))
-    b.add(box(0.036, 0.105, 0.059), "black", loc=(-0.035, 0, 0.0275), rot=(0, 0, 4))
-    b.add(box(0.034, 0.10, 0.054), "tape", loc=(0.03, 0.005, 0.08), rot=(0, 0, -8))
-    b.add(box(0.035, 0.03, 0.006), "purple_bud", loc=(0.0, -0.02, 0.106), rot=(0, 0, -8))
-    b.add(box(0.05, 0.012, 0.02), "leaf", loc=(-0.05, -0.052, 0.03), rot=(0, 0, 10))
+    """Pacote do mercado negro: 2 tijolos selados a vácuo empilhados, fitas cruzadas rentes e selo roxo."""
+    def add_brick(M, wrap_mat, tape_mat):
+        # tijolo selado a vácuo ligeiramente chanfrado (base + topo)
+        b.add(tbox(0.156, 0.098, 0.164, 0.106, 0.024), wrap_mat, loc=(0, 0, 0.012), parent=M)
+        b.add(tbox(0.164, 0.106, 0.156, 0.098, 0.024), wrap_mat, loc=(0, 0, 0.036), parent=M)
+        # costuras laterais seladas a quente
+        for s in (-1, 1):
+            b.add(box(0.008, 0.090, 0.005), "apron", loc=(s * 0.084, 0, 0.024), parent=M)
+        # fitas adesivas escuras cruzadas rentes em torno do pacote
+        for sx in (-0.042, 0.042):
+            b.add(box(0.022, 0.109, 0.050), tape_mat, loc=(sx, 0, 0.024), parent=M)
+        b.add(box(0.167, 0.024, 0.051), tape_mat, loc=(0, 0, 0.024), parent=M)
+
+    M1 = Matrix.Rotation(math.radians(6), 4, "Z")
+    add_brick(M1, "dirty_white", "tape")
+    M2 = Matrix.Translation((0.004, -0.003, 0.048)) @ Matrix.Rotation(math.radians(-9), 4, "Z")
+    add_brick(M2, "offwhite", "charcoal_dark")
+    # etiqueta / selo roxo discreto no topo do pacote superior
+    b.add(box(0.048, 0.034, 0.0025), "paper", loc=(0.002, -0.002, 0.0505), parent=M2)
+    b.add(box(0.032, 0.022, 0.003), "purple_bud", loc=(0.002, -0.002, 0.0515), parent=M2)
+    b.add(box(0.016, 0.005, 0.0032), "offwhite", loc=(0.002, -0.002, 0.052), parent=M2)
 
 
 def build_flashlight(b):
-    # deitada ao longo de Y (lente para +Y)
-    b.add(cyl(0.022, 0.022, 0.16, 8), "dark", loc=(0, 0.0, 0.022), rot=(-90, 0, 0))
-    b.add(cyl(0.025, 0.025, 0.016, 8), "gunmetal", loc=(0, -0.02, 0.022), rot=(-90, 0, 0))
-    b.add(cyl(0.025, 0.025, 0.016, 8), "gunmetal", loc=(0, 0.015, 0.022), rot=(-90, 0, 0))
-    b.add(cyl(0.024, 0.040, 0.07, 8), "gunmetal", loc=(0, 0.115, 0.022), rot=(-90, 0, 0))
-    b.add(cyl(0.036, 0.036, 0.012, 8), "yellow", loc=(0, 0.152, 0.022), rot=(-90, 0, 0))
-    b.add(cyl(0.024, 0.024, 0.028, 8), "rust", loc=(0, -0.094, 0.022), rot=(-90, 0, 0))
-    b.add(box(0.02, 0.035, 0.012), "rust", loc=(0, 0.0, 0.046))
-    b.add(box(0.012, 0.03, 0.006), "steel", loc=(0.024, 0.115, 0.022))
+    """Lanterna tática metálica deitada assente em z=0 (lente para frente -Y = glTF +Z)."""
+    # ligeira inclinação natural (~4°) para que tanto a cabeça larga como a tampa traseira toquem z=0
+    Mf = Matrix.Translation((0, 0.010, 0.029)) @ Matrix.Rotation(math.radians(3.8), 4, "X")
+    # corpo + cabeça alargada em lathe (eixo Z local mapeado para -Y via rot X=+90)
+    Mrot = Mf @ Matrix.Rotation(math.radians(90), 4, "X")
+    body_prof = [
+        (0.019, -0.118),
+        (0.022, -0.112),  # tampa traseira
+        (0.022, -0.088),
+        (0.020, -0.085),  # punho
+        (0.020, 0.040),
+        (0.024, 0.052),   # pescoço do interruptor
+        (0.024, 0.072),
+        (0.036, 0.100),   # cabeça alargada
+        (0.036, 0.128),
+    ]
+    b.add(lathe(body_prof, 12), "dark", parent=Mrot)
+    # anéis de pega estriados no punho
+    for z in (-0.068, -0.044, -0.020, 0.004, 0.028):
+        b.add(cyl(0.0222, 0.0222, 0.010, 12), "gunmetal", loc=(0, 0, z), parent=Mrot)
+    # anel de destaque na cabeça + aro protetor frontal (bezel)
+    b.add(cyl(0.0372, 0.0372, 0.012, 12), "gunmetal", loc=(0, 0, 0.110), parent=Mrot)
+    b.add(tube(0.0368, 0.0305, 0.014, 12), "gunmetal", loc=(0, 0, 0.133), parent=Mrot)
+    # refletor parabólico + lente amarelada reentrante
+    b.add(tube(0.0305, 0.0240, 0.008, 12), "steel_light", loc=(0, 0, 0.129), parent=Mrot)
+    b.add(cyl(0.0295, 0.0295, 0.004, 12), "lens", loc=(0, 0, 0.126), parent=Mrot)
+    b.add(cyl(0.014, 0.014, 0.005, 8), "yellow", loc=(0, 0, 0.127), parent=Mrot)
+    # interruptor superior + colar metálico
+    b.add(cyl(0.0095, 0.0095, 0.008, 8), "steel", loc=(0, -0.062, 0.024), parent=Mf)
+    b.add(cyl(0.0068, 0.0068, 0.010, 8), "red", loc=(0, -0.062, 0.027), parent=Mf)
+    # tampa traseira com botão e argola real
+    b.add(cyl(0.0226, 0.0226, 0.014, 12), "gunmetal", loc=(0, 0, -0.104), parent=Mrot)
+    b.add(cyl(0.011, 0.011, 0.005, 8), "rubber", loc=(0, 0, -0.119), parent=Mrot)
+    b.add(tube(0.011, 0.007, 0.005, 8), "steel_light", loc=(0, 0.128, 0.0), rot=(0, 90, 0), parent=Mf)
 
 
 def build_battery(b):
-    b.add(box(0.24, 0.17, 0.19), "battery", loc=(0, 0, 0.095))
-    b.add(box(0.245, 0.175, 0.028), "dark", loc=(0, 0, 0.204))
-    b.add(box(0.13, 0.010, 0.09), "yellow", loc=(0, -0.088, 0.10))
-    b.add(box(0.05, 0.010, 0.03), "rust", loc=(0.06, -0.088, 0.16))
-    b.add(cyl(0.016, 0.016, 0.036, 6), "brass", loc=(-0.08, -0.05, 0.236))
-    b.add(cyl(0.016, 0.016, 0.036, 6), "steel", loc=(0.08, -0.05, 0.236))
-    for x in (-0.075, -0.025, 0.025, 0.075):
-        b.add(cyl(0.014, 0.014, 0.012, 6), "rust", loc=(x, 0.045, 0.224))
+    """Bateria automóvel 12V com tampa moldada, 6 tampões, bornes + verm./- azul, etiqueta e pega."""
+    # flange base + corpo com nervuras estruturais
+    b.add(box(0.252, 0.178, 0.014), "charcoal_dark", loc=(0, 0, 0.007))
+    b.add(box(0.240, 0.168, 0.174), "battery", loc=(0, 0, 0.100))
+    for x in (-0.088, 0.088):
+        b.add(box(0.010, 0.172, 0.155), "charcoal_dark", loc=(x, 0, 0.098))
+    # tampa moldada com ressalto
+    b.add(tbox(0.248, 0.176, 0.242, 0.170, 0.028), "dark", loc=(0, 0, 0.198))
+    b.add(box(0.228, 0.068, 0.010), "charcoal_dark", loc=(0, 0.036, 0.214))
+    # 6 tampões de células alinhados
+    for i in range(6):
+        x = -0.092 + i * 0.0368
+        b.add(cyl(0.011, 0.011, 0.010, 6), "gunmetal", loc=(x, 0.036, 0.222))
+        b.add(box(0.015, 0.003, 0.003), "dark", loc=(x, 0.036, 0.2275))
+    # bornes claramente diferenciados: + (anel vermelho + latão) e - (anel azul + aço)
+    b.add(cyl(0.021, 0.020, 0.008, 10), "red", loc=(-0.082, -0.048, 0.216))
+    b.add(cyl(0.013, 0.011, 0.030, 8), "brass", loc=(-0.082, -0.048, 0.233))
+    b.add(box(0.016, 0.004, 0.0032), "red", loc=(-0.048, -0.048, 0.2136))       # sinal +
+    b.add(box(0.004, 0.016, 0.0028), "red", loc=(-0.048, -0.048, 0.2134))
+    b.add(cyl(0.021, 0.020, 0.008, 10), "blue_dark", loc=(0.082, -0.048, 0.216))
+    b.add(cyl(0.012, 0.010, 0.030, 8), "steel_light", loc=(0.082, -0.048, 0.233))
+    b.add(box(0.016, 0.004, 0.003), "blue_dark", loc=(0.048, -0.048, 0.2135))  # sinal -
+    # etiqueta amarela frontal com faixa escura/vermelha
+    b.add(box(0.148, 0.005, 0.086), "yellow", loc=(0, -0.086, 0.100))
+    b.add(box(0.148, 0.006, 0.018), "red", loc=(0, -0.0865, 0.132))
+    b.add(box(0.106, 0.006, 0.010), "dark", loc=(0, -0.0865, 0.102))
+    b.add(box(0.078, 0.006, 0.008), "dark", loc=(0, -0.0865, 0.080))
+    # pega dobrável (dobradiças laterais + barra superior)
     for s in (-1, 1):
-        b.add(box(0.022, 0.03, 0.06), "black", loc=(s * 0.09, 0.0, 0.248))
-    b.add(box(0.20, 0.03, 0.024), "black", loc=(0, 0.0, 0.286))
-    for s in (-1, 1):
-        b.add(box(0.02, 0.18, 0.06), "brown" if False else "dark", loc=(s * 0.122, 0, 0.18))
+        b.add(box(0.014, 0.026, 0.024), "gunmetal", loc=(s * 0.124, -0.004, 0.194))
+        b.add(box(0.010, 0.014, 0.068), "black", loc=(s * 0.118, -0.004, 0.234), rot=(0, s * 10, 0))
+    b.add(box(0.228, 0.022, 0.018), "black", loc=(0, -0.004, 0.268))
 
 
 def build_tire(b):
-    b.add(ring(10, 0.32, 0.19, 0.20), "rubber", loc=(0, 0, 0.32))
-    b.add(cyl(0.19, 0.19, 0.12, 10), "steel", loc=(0, 0, 0.32), rot=(0, 90, 0))
-    b.add(cyl(0.075, 0.075, 0.14, 8), "gunmetal", loc=(0, 0, 0.32), rot=(0, 90, 0))
-    for i in range(10):
-        a = 360.0 * i / 10.0
-        r = 0.325
-        y = r * math.cos(math.radians(a))
-        z = 0.32 + r * math.sin(math.radians(a))
-        b.add(box(0.215, 0.075, 0.04), "black", loc=(0, y, z), rot=(a - 90, 0, 0))
-    for i in range(4):
-        a = math.radians(45 + 90 * i)
-        b.add(box(0.15, 0.03, 0.03), "dark", loc=(0, 0.10 * math.cos(a), 0.32 + 0.10 * math.sin(a)),
-              rot=(math.degrees(a) - 90, 0, 0))
+    """Pneu todo-o-terreno (12 lados) com piso alinhado, jante reentrante, cubo e 5 porcas."""
+    zc = 0.320
+    # carcaça principal (12 lados) com ombros chanfrados
+    b.add(ring(12, 0.312, 0.185, 0.192), "rubber", loc=(0, 0, zc))
+    b.add(ring(12, 0.296, 0.192, 0.210), "charcoal_dark", loc=(0, 0, zc))
+    # 12 blocos de piso todo-o-terreno exatamente alinhados à circunferência
+    for i in range(12):
+        a = 360.0 * i / 12.0
+        rad = math.radians(a)
+        r_lug = 0.308
+        y = r_lug * math.cos(rad)
+        z = zc + r_lug * math.sin(rad)
+        off = 0.038 if (i % 2 == 0) else -0.038
+        b.add(box(0.118, 0.062, 0.024), "black", loc=(off, y, z), rot=(a - 90, 0, 0))
+        b.add(box(0.072, 0.056, 0.022), "black", loc=(-off * 1.45, y, z), rot=(a - 90, 0, 0))
+    # jante metálica reentrante (aro + disco interior + cubo central + 5 porcas em ambos lados)
+    b.add(ring(12, 0.190, 0.168, 0.166), "steel_light", loc=(0, 0, zc))
+    b.add(cyl(0.172, 0.172, 0.100, 12), "gunmetal", loc=(0, 0, zc), rot=(0, 90, 0))
+    b.add(cyl(0.056, 0.056, 0.136, 10), "steel", loc=(0, 0, zc), rot=(0, 90, 0))
+    b.add(cyl(0.036, 0.036, 0.146, 8), "dark", loc=(0, 0, zc), rot=(0, 90, 0))
+    for i in range(5):
+        a = math.radians(i * 72.0 + 18.0)
+        # 5 aberturas/relevos na jante
+        b.add(cyl(0.024, 0.024, 0.106, 6), "black",
+              loc=(0, 0.122 * math.cos(a), zc + 0.122 * math.sin(a)), rot=(0, 90, 0))
+        # 5 porcas metálicas em redor do cubo
+        b.add(cyl(0.011, 0.011, 0.128, 6), "steel_light",
+              loc=(0, 0.076 * math.cos(a), zc + 0.076 * math.sin(a)), rot=(0, 90, 0))
 
 
 def build_fuel_can(b):
-    b.add(box(0.16, 0.30, 0.36), "rust_cloth", loc=(0, 0, 0.18))
-    b.add(tbox(0.16, 0.30, 0.12, 0.22, 0.07), "rust_cloth", loc=(0, 0.0, 0.395))
-    b.add(cyl(0.028, 0.028, 0.035, 6), "steel", loc=(0.03, -0.06, 0.445))
-    b.add(box(0.06, 0.15, 0.028), "rust", loc=(0, 0.085, 0.465))
-    for y in (0.02, 0.15):
-        b.add(box(0.05, 0.028, 0.055), "rust", loc=(0, y, 0.445))
+    """Jerrican militar enferrujado com ombros chanfrados, relevos em X, pega tripla e bocal."""
+    # base com rebordo + corpo principal + ombros chanfrados + costura soldada central
+    b.add(box(0.156, 0.296, 0.012), "rust_dark", loc=(0, 0, 0.006))
+    b.add(box(0.164, 0.304, 0.340), "rust_cloth", loc=(0, 0, 0.180))
+    b.add(tbox(0.164, 0.304, 0.118, 0.228, 0.058), "rust_cloth", loc=(0, 0, 0.379))
+    b.add(box(0.010, 0.310, 0.352), "rust_dark", loc=(0, 0, 0.182))          # costura soldada
+    # relevos em X estampados + losango central em ambas as faces (±X)
     for s in (-1, 1):
-        b.add(box(0.010, 0.26, 0.030), "rust_dark", loc=(s * 0.081, 0, 0.19), rot=(38, 0, 0))
-        b.add(box(0.010, 0.26, 0.030), "rust_dark", loc=(s * 0.081, 0, 0.19), rot=(-38, 0, 0))
-    b.add(box(0.17, 0.02, 0.03), "rust_dark", loc=(0, -0.15, 0.32))
+        b.add(box(0.009, 0.242, 0.028), "rust_dark", loc=(s * 0.083, 0, 0.188), rot=(42, 0, 0))
+        b.add(box(0.009, 0.242, 0.028), "rust_dark", loc=(s * 0.083, 0, 0.188), rot=(-42, 0, 0))
+        b.add(box(0.012, 0.068, 0.068), "rust", loc=(s * 0.084, 0, 0.188), rot=(45, 0, 0))
+    # pega superior tripla característica (3 barras paralelas + 2 suportes front/rear)
+    for y in (-0.010, 0.112):
+        b.add(box(0.112, 0.020, 0.052), "rust", loc=(0, y, 0.428))
+    for x in (-0.044, 0.0, 0.044):
+        b.add(cyl(0.011, 0.011, 0.138, 6), "rust_dark" if x == 0 else "rust",
+              loc=(x, 0.052, 0.452), rot=(90, 0, 0))
+    # bocal inclinado para a frente (-Y) com tampa e fecho de alavanca
+    Ms = Matrix.Translation((0, -0.098, 0.408)) @ Matrix.Rotation(math.radians(32), 4, "X")
+    b.add(cyl(0.024, 0.022, 0.056, 8), "gunmetal", loc=(0, 0, 0.018), parent=Ms)
+    b.add(cyl(0.028, 0.026, 0.016, 8), "steel_light", loc=(0, 0, 0.048), parent=Ms)
+    b.add(box(0.012, 0.036, 0.010), "brass", loc=(0, -0.020, 0.046), parent=Ms)
+    b.add(box(0.016, 0.014, 0.034), "dark", loc=(0, 0.024, 0.030), parent=Ms)
 
 
 def build_scrap_parts(b):
-    b.add(box(0.26, 0.20, 0.025), "rust_dark", loc=(0, 0, 0.0125), rot=(0, 0, 10))
-    # engrenagem
-    b.add(cyl(0.085, 0.085, 0.03, 8), "steel", loc=(0.0, 0.0, 0.045), rot=(10, 6, 0))
-    b.add(cyl(0.030, 0.030, 0.034, 6), "black", loc=(0.0, 0.0, 0.046), rot=(10, 6, 0))
-    for i in range(6):
-        a = math.radians(60 * i)
-        b.add(box(0.035, 0.03, 0.03), "steel", loc=(0.095 * math.cos(a), 0.095 * math.sin(a), 0.047),
-              rot=(10, 6, math.degrees(a)))
-    # tubo torto
-    b.add(cyl(0.022, 0.022, 0.30, 6), "rust", loc=(-0.02, 0.02, 0.085), rot=(70, 0, 55))
-    b.add(cyl(0.028, 0.028, 0.03, 6), "rust_dark", loc=(-0.115, 0.115, 0.125), rot=(70, 0, 55))
-    # chapa e parafuso
-    b.add(box(0.16, 0.10, 0.016), "steel", loc=(-0.04, 0.06, 0.036), rot=(0, -12, 25))
-    b.add(cyl(0.026, 0.026, 0.04, 6), "steel_light", loc=(0.10, -0.07, 0.03), rot=(0, 90, 20))
-    b.add(box(0.07, 0.05, 0.03), "brass", loc=(-0.07, -0.07, 0.03), rot=(0, 0, -20))
-    b.add(box(0.05, 0.06, 0.04), "rust_dark", loc=(0.09, 0.07, 0.035), rot=(0, 0, 30))
+    """Pilha coesa assente em z=0: chapa enferrujada, engrenagem alinhada, tubo com flange ligada, porcas e cantoneira."""
+    # chapa enferrujada de base assente em z=0 + remendo + rebites
+    Mbase = Matrix.Rotation(math.radians(8), 4, "Z")
+    b.add(box(0.280, 0.220, 0.014), "rust_dark", loc=(0, 0, 0.007), parent=Mbase)
+    b.add(box(0.110, 0.085, 0.006), "rust", loc=(-0.068, 0.048, 0.016), parent=Mbase)
+    for rx, ry in ((-0.120, -0.090), (0.120, -0.090), (0.120, 0.090), (-0.120, 0.090)):
+        b.add(cyl(0.007, 0.007, 0.006, 6), "steel", loc=(rx, ry, 0.016), parent=Mbase)
+
+    # engrenagem dentada (todos os dentes na MESMA matriz Mg — alinhamento exato!)
+    Mg = Matrix.Translation((0.022, -0.008, 0.026)) @ Matrix.Rotation(math.radians(15), 4, "Z")
+    b.add(tube(0.076, 0.028, 0.024, 12), "steel", parent=Mg)
+    b.add(tube(0.038, 0.020, 0.028, 10), "gunmetal", parent=Mg)
+    for i in range(8):
+        a = math.radians(i * 45.0)
+        b.add(box(0.022, 0.018, 0.022), "steel",
+              loc=(0.082 * math.cos(a), 0.082 * math.sin(a), 0.0),
+              rot=(0, 0, i * 45.0), parent=Mg)
+
+    # tubo metálico enferrujado inclinado com flange LIGADA EXATAMENTE à ponta (mesma matriz Mp!)
+    p0 = Vector((-0.112, -0.072, 0.026))   # extremidade inferior assente na chapa
+    p1 = Vector((0.086, 0.072, 0.090))     # extremidade superior apoiada sobre a engrenagem
+    axis = p1 - p0
+    L = axis.length
+    q = Vector((0, 0, 1)).rotation_difference(axis.normalized())
+    Mp = Matrix.Translation((p0 + p1) * 0.5) @ q.to_matrix().to_4x4()
+    b.add(tube(0.019, 0.0125, L, 10), "rust", parent=Mp)
+    b.add(tube(0.023, 0.0125, 0.014, 10), "rust_dark", loc=(0, 0, -L * 0.5 + 0.007), parent=Mp)
+    # flange na ponta exata do tubo + 4 parafusos da flange
+    fz = L * 0.5 - 0.007
+    b.add(tube(0.036, 0.0125, 0.014, 10), "rust_dark", loc=(0, 0, fz), parent=Mp)
+    for i in range(4):
+        a = math.radians(i * 90.0 + 45.0)
+        b.add(cyl(0.0042, 0.0042, 0.018, 6), "steel_light",
+              loc=(0.027 * math.cos(a), 0.027 * math.sin(a), fz), parent=Mp)
+
+    # cantoneira L de latão assente por cima da chapa
+    Mb = Matrix.Translation((-0.078, 0.056, 0.019)) @ Matrix.Rotation(math.radians(28), 4, "Z")
+    b.add(box(0.074, 0.036, 0.007), "brass", loc=(0, 0, 0.0035), parent=Mb)
+    b.add(box(0.007, 0.036, 0.044), "brass", loc=(-0.0335, 0, 0.022), parent=Mb)
+    for sy in (-0.010, 0.010):
+        b.add(cyl(0.004, 0.004, 0.009, 6), "dark", loc=(0.018, sy, 0.004), parent=Mb)
+
+    # porcas sextavadas e parafuso assentes diretamente na chapa
+    b.add(tube(0.017, 0.0085, 0.014, 6), "steel_light", loc=(0.098, -0.072, 0.021))
+    b.add(tube(0.015, 0.0075, 0.012, 6), "brass", loc=(0.064, -0.092, 0.020))
+    Mbolt = Matrix.Translation((-0.012, -0.090, 0.025)) @ Matrix.Rotation(math.radians(-22), 4, "Z")
+    b.add(cyl(0.0115, 0.0115, 0.012, 6), "steel_light", loc=(-0.024, 0, 0), rot=(0, 90, 0), parent=Mbolt)
+    b.add(cyl(0.0068, 0.0068, 0.052, 8), "steel", loc=(0.006, 0, 0), rot=(0, 90, 0), parent=Mbolt)
+    for x in (0.008, 0.018, 0.028):
+        b.add(cyl(0.0076, 0.0076, 0.004, 8), "gunmetal", loc=(x, 0, 0), rot=(0, 90, 0), parent=Mbolt)
 
 
 # ---------------------------------------------------------------------------
