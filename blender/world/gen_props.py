@@ -1022,153 +1022,1172 @@ def street_sign():
 
 
 # ---------------------------------------------------------------------------
-# Lote 6 (intocados neste lote) — 9 Props de Hideout e Loot
+# Auxiliares adicionais para Lote 6 (funis ocos, loft orgânico, cintas, folhas)
+# ---------------------------------------------------------------------------
+def hollow_cone(name, cx, cy, z0, z1, r0_in, r0_out, r1_in, r1_out,
+                mat_ref, verts=12):
+    """Tronco de cone oco ao longo de Z (funil metálico com interior visível)."""
+    angles = [2.0 * math.pi * i / verts for i in range(verts)]
+    ca = [math.cos(a) for a in angles]
+    sa = [math.sin(a) for a in angles]
+    rings = [
+        (z0, r0_out),
+        (z1, r1_out),
+        (z1, r1_in),
+        (z0, r0_in),
+    ]
+    v = []
+    for z, r in rings:
+        for i in range(verts):
+            v.append((cx + r * ca[i], cy + r * sa[i], z))
+    n = verts
+    faces = []
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, n + j, n + i))
+        faces.append((n + i, n + j, 2 * n + j, 2 * n + i))
+        faces.append((2 * n + i, 2 * n + j, 3 * n + j, 3 * n + i))
+        faces.append((3 * n + i, 3 * n + j, j, i))
+    return make_mesh(name, v, faces, mat_ref=mat_ref)
+
+
+def loft_x(name, sections, mat_ref, cap_ends=True):
+    """Cria malha fechada ligando secções [(x, [(y, z), ...]), ...] ao longo de X."""
+    n = len(sections[0][1])
+    m = len(sections)
+    verts = []
+    for x, pts in sections:
+        for y, z in pts:
+            verts.append((x, y, z))
+    faces = []
+    for s in range(m - 1):
+        b0 = s * n
+        b1 = (s + 1) * n
+        for i in range(n):
+            j = (i + 1) % n
+            faces.append((b0 + i, b0 + j, b1 + j, b1 + i))
+    if cap_ends:
+        faces.append(tuple(range(n - 1, -1, -1)))
+        top = (m - 1) * n
+        faces.append(tuple(range(top, top + n)))
+    return make_mesh(name, verts, faces, mat_ref=mat_ref, triangulate_ngons=True)
+
+
+def leaf_blade(name, base_pt, angle_z, tilt_up, length, width, droop, mat_ref):
+    """Folha low-poly arqueada em cunha fechada (4 triângulos, zero cubos)."""
+    bx, by, bz = base_pt
+    c = math.cos(angle_z)
+    s = math.sin(angle_z)
+    rx, ry = c, s
+    sx, sy = -s, c
+    h1 = math.sin(tilt_up) * (length * 0.50)
+    r1 = math.cos(tilt_up) * (length * 0.50)
+    h2 = h1 + math.sin(tilt_up - droop) * (length * 0.50)
+    r2 = r1 + math.cos(tilt_up - droop) * (length * 0.50)
+
+    hw = width * 0.5
+    p_base = (bx, by, bz)
+    p_mid_l = (bx + rx * r1 + sx * hw, by + ry * r1 + sy * hw, bz + h1 + 0.014)
+    p_mid_r = (bx + rx * r1 - sx * hw, by + ry * r1 - sy * hw, bz + h1 + 0.014)
+    p_tip = (bx + rx * r2, by + ry * r2, bz + h2)
+
+    verts = [p_base, p_mid_l, p_mid_r, p_tip]
+    faces = [
+        (0, 1, 3),
+        (0, 3, 2),
+        (0, 2, 1),
+        (1, 2, 3),
+    ]
+    return make_mesh(name, verts, faces, mat_ref=mat_ref)
+
+
+def fan_disc_y(name, cx, cy, cz, r, depth, mat_ref, verts=6):
+    """Disco/ventoinha virado para +Y sem tampa traseira (poupa metade dos tris)."""
+    angles = [2.0 * math.pi * i / verts for i in range(verts)]
+    y0 = cy - depth * 0.5
+    y1 = cy + depth * 0.5
+    v = [(cx + r * math.cos(a), y0, cz + r * math.sin(a)) for a in angles]
+    v += [(cx + r * math.cos(a), y1, cz + r * math.sin(a)) for a in angles]
+    faces = []
+    for i in range(verts):
+        j = (i + 1) % verts
+        faces.append((i, j, verts + j, verts + i))
+    faces.append(tuple(range(verts, 2 * verts)))
+    return make_mesh(name, v, faces, mat_ref=mat_ref, triangulate_ngons=True)
+
+
+def hub_cap_y(name, cx, cy, cz, r, bulge, mat_ref):
+    """Calota piramidal de 4 triângulos para cubo central de ventoinha (+Y)."""
+    v = [
+        (cx - r, cy, cz - r),
+        (cx + r, cy, cz - r),
+        (cx + r, cy, cz + r),
+        (cx - r, cy, cz + r),
+        (cx, cy + bulge, cz),
+    ]
+    faces = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]
+    return make_mesh(name, v, faces, mat_ref=mat_ref)
+
+
+def led_chip_y(name, cx, cy, cz, wx, dy, hz, mat_ref):
+    """Pequeno LED retangular em relevo (+Y) sem face traseira (10 -> 6 tris)."""
+    hx, hy, hh = wx * 0.5, dy * 0.5, hz * 0.5
+    v = [
+        (cx - hx, cy - hy, cz - hh), (cx + hx, cy - hy, cz - hh),
+        (cx + hx, cy - hy, cz + hh), (cx - hx, cy - hy, cz + hh),
+        (cx - hx, cy + hy, cz - hh), (cx + hx, cy + hy, cz - hh),
+        (cx + hx, cy + hy, cz + hh), (cx - hx, cy + hy, cz + hh),
+    ]
+    # Apenas frente + topo + lados (embutido na carenagem atrás e em baixo)
+    faces = [
+        (4, 5, 6, 7),
+        (3, 2, 6, 7),
+        (1, 5, 6, 2),
+        (0, 3, 7, 4),
+    ]
+    return make_mesh(name, v, faces, mat_ref=mat_ref)
+
+
+def strip_profile_x(name, pts_yz, width_x, x_center, thickness, mat_ref):
+    """Cinta/faixa metálica que acompanha uma polilinha aberta (y, z) com espessura para fora."""
+    m = len(pts_yz)
+    hx = width_x * 0.5
+    # Calcula normais exteriores médias em cada vértice da polilinha (no plano YZ)
+    normals = []
+    for i in range(m):
+        nx, ny = 0.0, 0.0
+        if i > 0:
+            dy = pts_yz[i][0] - pts_yz[i - 1][0]
+            dz = pts_yz[i][1] - pts_yz[i - 1][1]
+            ln = math.hypot(dy, dz) or 1.0
+            nx += -dz / ln
+            ny += dy / ln
+        if i < m - 1:
+            dy = pts_yz[i + 1][0] - pts_yz[i][0]
+            dz = pts_yz[i + 1][1] - pts_yz[i][1]
+            ln = math.hypot(dy, dz) or 1.0
+            nx += -dz / ln
+            ny += dy / ln
+        ln = math.hypot(nx, ny) or 1.0
+        normals.append((nx / ln, ny / ln))
+
+    # Constrói polígono fechado (interior frente->trás, exterior trás->frente)
+    poly = list(pts_yz)
+    for i in range(m - 1, -1, -1):
+        py, pz = pts_yz[i]
+        ny, nz = normals[i]
+        poly.append((py + ny * thickness, pz + nz * thickness))
+    return profile_x(name, poly, width_x, x_center=x_center, mat_ref=mat_ref)
+
+
+# ---------------------------------------------------------------------------
+# Lote 6 — 9 Props de Hideout e Loot
 # ---------------------------------------------------------------------------
 def generator():
+    """Gerador portátil de sobrevivência em gaiola tubular aberta (+Y = painel)."""
     reset_scene()
-    metal = mat("metal_dark", "metal_dark", rough=0.7, metal=0.3)
-    paint = mat("paint", "yellow_faded", rough=0.75, metal=0.1)
-    rust = mat("rust", "metal_rust", rough=0.9, metal=0.2)
-    dark = mat("dark", "black_matte", rough=0.85)
-    box("frame", (1.3, 0.75, 0.12), (0, 0, 0.06), metal)
-    box("body", (1.2, 0.65, 0.75), (0, 0, 0.5), paint)
-    box("grille", (0.55, 0.04, 0.42), (-0.28, 0.33, 0.52), dark)
-    box("panel", (0.34, 0.06, 0.3), (0.34, 0.34, 0.55), dark)
-    cyl("tank", 0.18, 0.9, (-0.05, 0, 0.97), rust, verts=10, rot=(0, HALF_PI, 0))
-    cyl("exhaust", 0.05, 0.55, (0.48, -0.22, 1.05), metal, verts=8)
-    for x in (-0.5, 0.5):
-        cyl(f"wheel_{x}", 0.15, 0.08, (x, -0.4, 0.15), dark,
-            verts=8, rot=(0, HALF_PI, 0))
+    cage_m = mat("cage", "metal_dark", rough=0.65, metal=0.45)
+    metal_m = mat("metal", "metal", rough=0.58, metal=0.50)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.42, metal=0.70)
+    tank_m = mat("tank", "yellow_faded", rough=0.78, metal=0.15)
+    rust_m = mat("rust", "metal_rust", rough=0.88, metal=0.25)
+    rust_d = mat("rust_dark", "rust_dark", rough=0.90, metal=0.30)
+    tire_m = mat("tire", "tire", rough=0.92)
+    black_m = mat("black", "black_matte", rough=0.82)
+    white_m = mat("white", "white_off", rough=0.50)
+    red_m = mat("red", "red_cross", rough=0.65)
+    green_m = mat("green", "green_cross", rough=0.45)
+    amber_m = mat("amber", "amber", rough=0.55)
+
+    # --- Gaiola tubular metálica (roll-cage) ---
+    # Limites: X ~ [-0.62, +0.64] (1.26 m <= 1.35 m), Y ~ [-0.41, +0.41] (0.82 m <= 0.95 m)
+    t = 0.042
+    z_bot = 0.165
+    z_top = 0.985
+    x0, x1 = -0.49, 0.49
+    y0, y1 = -0.30, 0.30
+
+    # Longarinas inferiores e superiores ao longo de X
+    for sy in (y0, y1):
+        box(f"cage_bot_x_{sy:.2f}", (x1 - x0 + t, t, t), (0.0, sy, z_bot), cage_m)
+        box(f"cage_top_x_{sy:.2f}", (x1 - x0 + t, t, t), (0.0, sy, z_top), cage_m)
+    # Travessas inferiores e superiores ao longo de Y
+    for sx in (x0, x1):
+        box(f"cage_bot_y_{sx:.2f}", (t, y1 - y0 - t, t), (sx, 0.0, z_bot), cage_m)
+        box(f"cage_top_y_{sx:.2f}", (t, y1 - y0 - t, t), (sx, 0.0, z_top), cage_m)
+    # 4 postes verticais de canto
+    for sx in (x0, x1):
+        for sy in (y0, y1):
+            box(f"cage_post_{sx:.2f}_{sy:.2f}", (t, t, z_top - z_bot - t),
+                (sx, sy, (z_bot + z_top) * 0.5), cage_m)
+    # Travessa intermédia traseira e lateral esquerda para rigidez
+    box("cage_mid_back", (x1 - x0 - t, 0.032, 0.032), (0.0, y0, 0.72), cage_m)
+    box("cage_mid_left", (0.032, y1 - y0 - t, 0.032), (x0, 0.0, 0.72), cage_m)
+    # Base metálica interna sob o motor/alternador
+    box("motor_plate", (0.86, 0.50, 0.026), (-0.02, -0.01, z_bot + 0.025), metal_m)
+
+    # --- 2 Rodas de borracha no lado -X (assentes exatamente em z = 0.000) ---
+    wr = 0.145
+    wx = -0.44
+    cyl("wheel_axle", 0.018, 0.80, (wx, 0.0, wr), chrome_m, verts=6, rot=(HALF_PI, 0.0, 0.0))
+    for sy in (-1, 1):
+        wy = sy * 0.365
+        cyl(f"wheel_tire_{sy}", wr, 0.072, (wx, wy, wr), tire_m,
+            verts=8, rot=(HALF_PI, 0.0, 0.0))
+        cyl(f"wheel_rim_{sy}", 0.078, 0.080, (wx, wy, wr), chrome_m,
+            verts=6, rot=(HALF_PI, 0.0, 0.0))
+        # Suporte do eixo à longarina
+        box(f"axle_bracket_{sy}", (0.055, 0.035, 0.055), (wx, sy * 0.30, z_bot - 0.02), cage_m)
+
+    # --- 2 Apoios de borracha no lado +X (assentes exatamente em z = 0.000) ---
+    fx = 0.43
+    for sy in (-1, 1):
+        fy = sy * 0.295
+        box(f"foot_leg_{sy}", (0.048, 0.048, 0.105), (fx, fy, 0.095), cage_m)
+        box(f"foot_pad_{sy}", (0.085, 0.075, 0.044), (fx, fy, 0.022), tire_m)
+
+    # --- Pega dobrável de transporte no lado +X ---
+    for sy in (-1, 1):
+        strut(f"handle_arm_{sy}", (x1, sy * 0.25, 0.78), (0.625, sy * 0.25, 0.87),
+              0.026, 0.026, cage_m)
+    cyl("handle_bar", 0.015, 0.52, (0.625, 0.0, 0.87), chrome_m, verts=6, rot=(HALF_PI, 0.0, 0.0))
+    cyl("handle_grip", 0.024, 0.26, (0.625, 0.0, 0.87), tire_m, verts=6, rot=(HALF_PI, 0.0, 0.0))
+
+    # --- Alternador cilíndrico (-X) + Bloco de motor com cabeça aletada (+X/centro) ---
+    # Alternador à esquerda (eixo X)
+    cyl("alternator", 0.145, 0.34, (-0.23, -0.01, 0.415), metal_m,
+        verts=8, rot=(0.0, HALF_PI, 0.0))
+    cyl("alt_endcap", 0.132, 0.055, (-0.42, -0.01, 0.415), black_m,
+        verts=8, rot=(0.0, HALF_PI, 0.0))
+    box("alt_termbox", (0.12, 0.10, 0.08), (-0.22, -0.01, 0.585), black_m)
+
+    # Cárter / bloco do motor ao centro
+    box("engine_block", (0.28, 0.30, 0.28), (0.06, -0.02, 0.375), cage_m)
+    # Cabeça de cilindro inclinada com 3 alhetas de arrefecimento
+    rbox("cyl_core", (0.16, 0.17, 0.18), (0.09, -0.04, 0.57), metal_m, rot=(0.22, 0.14, 0.0))
+    for i in range(3):
+        fz = 0.525 + i * 0.046
+        rbox(f"cyl_fin_{i}", (0.215, 0.215, 0.014), (0.09 + i * 0.006, -0.04 - i * 0.010, fz),
+             chrome_m, rot=(0.22, 0.14, 0.0))
+    rbox("valve_cover", (0.14, 0.13, 0.045), (0.11, -0.065, 0.675), black_m, rot=(0.22, 0.14, 0.0))
+
+    # Filtro de ar preto atrás do motor
+    box("air_filter", (0.17, 0.11, 0.15), (-0.05, -0.20, 0.54), black_m)
+
+    # Arranque de corda (recoil starter) bem visível em +Y (lado esquerdo-centro)
+    cyl("recoil_drum", 0.115, 0.075, (-0.02, 0.16, 0.40), red_m,
+        verts=8, rot=(HALF_PI, 0.0, 0.0))
+    fan_disc_y("recoil_grille", -0.02, 0.205, 0.40, 0.080, 0.016, black_m, verts=6)
+    # Corda curta + pega em T do arranque
+    strut("recoil_cord", (-0.09, 0.19, 0.47), (-0.15, 0.24, 0.52), 0.012, 0.012, white_m)
+    rbox("recoil_grip", (0.095, 0.028, 0.028), (-0.16, 0.25, 0.53), tire_m, rot=(0.3, 0.4, 0.2))
+
+    # --- Depósito de combustível superior amarelo-desbotado/enferrujado ---
+    tank_pts = [
+        (-0.24, 0.755),
+        ( 0.24, 0.755),
+        ( 0.255, 0.89),
+        ( 0.19, 0.965),
+        (-0.19, 0.965),
+        (-0.255, 0.89),
+    ]
+    profile_x("fuel_tank", tank_pts, 0.84, x_center=-0.02, mat_ref=tank_m)
+    # Faixas/manchas de ferrugem e suportes no depósito
+    box("tank_seam_l", (0.055, 0.515, 0.165), (-0.36, 0.0, 0.86), rust_m)
+    box("tank_seam_r", (0.055, 0.515, 0.165), ( 0.32, 0.0, 0.86), rust_m)
+    box("tank_rust_top", (0.28, 0.22, 0.012), (-0.18, -0.04, 0.968), rust_m)
+    # Tampa de combustível superior + indicador de nível
+    cyl("fuel_cap", 0.056, 0.042, (-0.22, 0.06, 0.986), chrome_m, verts=8)
+    cyl("fuel_gauge", 0.032, 0.018, (-0.06, 0.08, 0.972), white_m, verts=6)
+    strut("fuel_line", (-0.02, 0.05, 0.755), (0.06, 0.02, 0.58), 0.016, 0.016, black_m)
+
+    # --- Silenciador / escape metálico com protetor térmico (traseira-direita) ---
+    box("muffler_body", (0.22, 0.15, 0.17), (0.31, -0.17, 0.55), rust_d)
+    # Protetor térmico furado à volta do silenciador
+    box("heat_shield_b", (0.25, 0.018, 0.195), (0.31, -0.258, 0.55), metal_m)
+    box("heat_shield_r", (0.018, 0.18, 0.195), (0.435, -0.17, 0.55), metal_m)
+    for sz in (0.51, 0.59):
+        box(f"shield_slot_{sz:.2f}", (0.16, 0.010, 0.020), (0.31, -0.268, sz), black_m)
+    # Tubo de coletor + escape para cima (altura final ~1.14 m)
+    strut("exhaust_in", (0.16, -0.10, 0.58), (0.26, -0.16, 0.55), 0.036, 0.036, rust_m)
+    cyl("exhaust_pipe", 0.030, 0.46, (0.37, -0.18, 0.86), rust_m, verts=6)
+    cyl("exhaust_tip", 0.034, 0.11, (0.385, -0.195, 1.095), cage_m,
+        verts=6, rot=(-0.38, 0.35, 0.0))
+
+    # --- Painel de controlo frontal (+Y) ---
+    px, py, pz = 0.27, 0.295, 0.48
+    box("panel_frame", (0.38, 0.055, 0.42), (px, py, pz), cage_m)
+    box("panel_face", (0.34, 0.016, 0.38), (px, py + 0.026, pz), black_m)
+    # Voltímetro / mostrador no topo esquerdo do painel
+    box("meter_bezel", (0.125, 0.020, 0.105), (px - 0.08, py + 0.038, pz + 0.10), metal_m)
+    box("meter_face", (0.098, 0.010, 0.078), (px - 0.08, py + 0.048, pz + 0.10), white_m)
+    rbox("meter_needle", (0.010, 0.008, 0.052), (px - 0.07, py + 0.054, pz + 0.10),
+         red_m, rot=(0.0, -0.45, 0.0))
+    # Interruptor principal vermelho + LED piloto verde no topo direito
+    rbox("switch_rocker", (0.042, 0.030, 0.054), (px + 0.09, py + 0.048, pz + 0.11),
+         red_m, rot=(0.35, 0.0, 0.0))
+    box("pilot_led", (0.024, 0.018, 0.024), (px + 0.015, py + 0.042, pz + 0.11), green_m)
+    # 2 tomadas industriais na parte inferior do painel
+    for i, ox in enumerate((-0.075, 0.075)):
+        sx = px + ox
+        sz = pz - 0.085
+        box(f"socket_box_{i}", (0.105, 0.024, 0.115), (sx, py + 0.040, sz),
+            amber_m if i == 0 else metal_m)
+        fan_disc_y(f"socket_hole_{i}", sx, py + 0.052, sz, 0.036, 0.014, black_m, verts=6)
+
     export_glb("generator")
 
 
 def water_collector():
+    """Recolhedor de água da chuva sobre palete real, indicador de nível e funil elevado."""
     reset_scene()
-    body = mat("body", "sign_blue", rough=0.85, metal=0.15)
-    metal = mat("metal", "metal", rough=0.7, metal=0.3)
-    dark = mat("dark", "metal_dark", rough=0.7, metal=0.3)
-    wood = mat("wood", "wood")
-    box("pallet", (0.85, 0.85, 0.08), (0, 0, 0.04), wood)
-    cyl("drum", 0.32, 0.95, (0, 0, 0.555), body, verts=12)
-    cyl("rib_a", 0.335, 0.05, (0, 0, 0.85), dark, verts=12)
-    cyl("rib_b", 0.335, 0.05, (0, 0, 0.4), dark, verts=12)
-    cone("funnel", 0.5, 0.14, 0.32, (0, 0, 1.19), metal, verts=12)
-    cyl("tap", 0.035, 0.2, (0, 0.4, 0.28), dark, verts=6, rot=(HALF_PI, 0, 0))
+    wood = mat("wood", "wood", rough=0.92)
+    wood_d = mat("wood_dark", "wood_dark", rough=0.94)
+    wood_l = mat("wood_light", "wood_light", rough=0.90)
+    wood_w = mat("wood_weathered", "wood_weathered", rough=0.95)
+    drum_m = mat("drum", "sign_blue", rough=0.72, metal=0.12)
+    drum_d = mat("drum_dark", "metal_dark", rough=0.68, metal=0.35)
+    metal_m = mat("metal", "metal", rough=0.55, metal=0.50)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.40, metal=0.72)
+    glass_m = mat("glass", "glass", rough=0.18, metal=0.05)
+    water_m = mat("water", "glass_lit", rough=0.22, metal=0.05)
+    red_m = mat("red", "red_cross", rough=0.65)
+    inner_m = mat("inner", "interior_dark", rough=0.98)
+
+    # --- Base em palete de madeira verdadeira (z = 0.000 .. 0.132, 0.86 x 0.86 m) ---
+    # 3 vigas longitudinais (stringers) assentes exatamente em z = 0.000
+    for sx in (-0.36, 0.0, 0.36):
+        box(f"pallet_stringer_{sx:.2f}", (0.085, 0.84, 0.098), (sx, 0.0, 0.049), wood_d)
+    # 2 tábuas inferiores transversais nos extremos (entre as vigas, z = 0.000 .. 0.024)
+    for sy in (-0.36, 0.36):
+        box(f"pallet_bot_slat_{sy:.2f}", (0.64, 0.095, 0.024), (0.0, sy, 0.012), wood_w)
+    # 6 ripas superiores espaçadas ao longo de X (z = 0.098 .. 0.130)
+    deck_ys = (-0.375, -0.225, -0.075, 0.075, 0.225, 0.375)
+    deck_mats = (wood, wood_l, wood_w, wood, wood_l, wood_w)
+    for i, (dy, dm) in enumerate(zip(deck_ys, deck_mats)):
+        box(f"pallet_deck_{i}", (0.86, 0.115, 0.032), (0.0, dy, 0.114), dm)
+
+    # --- Bidão azul-escuro com aros de reforço (z = 0.130 .. 1.015) ---
+    drum_r = 0.305
+    cyl("drum_body", drum_r, 0.865, (0.0, 0.0, 0.5625), drum_m, verts=10)
+    cyl("drum_rim_bot", drum_r + 0.016, 0.034, (0.0, 0.0, 0.147), drum_d, verts=10)
+    cyl("drum_rim_top", drum_r + 0.016, 0.036, (0.0, 0.0, 1.002), drum_d, verts=10)
+    for i, rz in enumerate((0.41, 0.72)):
+        cyl(f"drum_rib_{i}", drum_r + 0.018, 0.036, (0.0, 0.0, rz), drum_d, verts=10)
+
+    # --- Tubo vertical transparente / indicador de nível na lateral +X ---
+    gx = drum_r + 0.055
+    for i, gz in enumerate((0.24, 0.91)):
+        box(f"gauge_elbow_{i}", (0.080, 0.032, 0.032), (drum_r + 0.032, 0.0, gz), chrome_m)
+    # Coluna de água (65% cheio) + topo em vidro transparente
+    cyl("gauge_water", 0.018, 0.42, (gx, 0.0, 0.45), water_m, verts=6)
+    cyl("gauge_air", 0.018, 0.25, (gx, 0.0, 0.785), glass_m, verts=6)
+    # 2 abraçadeiras metálicas
+    for gz in (0.41, 0.72):
+        box(f"gauge_clamp_{gz:.2f}", (0.055, 0.034, 0.018), (drum_r + 0.032, 0.0, gz), metal_m)
+
+    # --- Torneira / válvula metálica em +Y com manípulo e tubo de escoamento ---
+    tz = 0.285
+    cyl("tap_flange", 0.048, 0.026, (0.0, drum_r + 0.005, tz), drum_d,
+        verts=6, rot=(HALF_PI, 0.0, 0.0))
+    cyl("tap_pipe", 0.022, 0.14, (0.0, drum_r + 0.075, tz), chrome_m,
+        verts=6, rot=(HALF_PI, 0.0, 0.0))
+    box("tap_valve_body", (0.052, 0.058, 0.056), (0.0, drum_r + 0.115, tz), metal_m)
+    # Bico de escoamento inclinado para baixo
+    cyl("tap_spout", 0.018, 0.085, (0.0, drum_r + 0.155, tz - 0.030), chrome_m,
+        verts=6, rot=(0.45, 0.0, 0.0))
+    # Haste + manípulo vermelho em T no topo da válvula
+    box("tap_stem", (0.018, 0.018, 0.046), (0.0, drum_r + 0.115, tz + 0.042), chrome_m)
+    box("tap_handle", (0.105, 0.022, 0.020), (0.0, drum_r + 0.115, tz + 0.068), red_m)
+
+    # --- 4 escoras de madeira/aço elevando o grande funil cónico ---
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p_bot = (sx * 0.37, sy * 0.37, 0.125)
+            p_top = (sx * 0.35, sy * 0.35, 1.33)
+            strut(f"support_post_{sx}_{sy}", p_bot, p_top, 0.048, 0.048, wood_d)
+            # Braçadeira metálica solidamente ancorada na parede do funil (sem folga!)
+            strut(f"funnel_bracket_{sx}_{sy}", (sx * 0.35, sy * 0.35, 1.32),
+                  (sx * 0.19, sy * 0.19, 1.25), 0.036, 0.028, drum_d)
+    # Travessas horizontais a meia-altura entre as 4 escoras
+    for sy in (-1, 1):
+        box(f"frame_tie_x_{sy}", (0.74, 0.036, 0.042), (0.0, sy * 0.358, 0.94), wood)
+    for sx in (-1, 1):
+        box(f"frame_tie_y_{sx}", (0.036, 0.70, 0.042), (sx * 0.358, 0.0, 0.94), wood)
+
+    # --- Grande funil metálico cónico oco (z = 1.01 .. 1.46, diâmetro ~0.96 m <= 1.05 m) ---
+    cyl("funnel_neck", 0.095, 0.08, (0.0, 0.0, 1.045), drum_d, verts=10)
+    hollow_cone("funnel_cone", 0.0, 0.0, 1.075, 1.435,
+                0.080, 0.100, 0.450, 0.478, metal_m, verts=10)
+    ring_z("funnel_rim", 0.0, 0.0, 1.430, 1.462, 0.448, 0.486, drum_d, verts=10)
+    # Rede / grelha de filtragem bem visível no centro do funil
+    cyl("screen_hole", 0.195, 0.016, (0.0, 0.0, 1.195), inner_m, verts=8)
+    for off in (-0.08, 0.0, 0.08):
+        box(f"screen_bar_x_{off:.2f}", (0.35, 0.014, 0.014), (0.0, off, 1.208), chrome_m)
+        box(f"screen_bar_y_{off:.2f}", (0.014, 0.35, 0.014), (off, 0.0, 1.208), chrome_m)
+
     export_glb("water_collector")
 
 
 def gpu_rig():
+    """Rig de mineração de cripto em bastidor aberto com 3 andares x 3 GPUs (+Y = ventoinhas)."""
     reset_scene()
-    frame = mat("frame", "metal_dark", rough=0.6, metal=0.4)
-    shelf = mat("shelf", "metal", rough=0.7, metal=0.3)
-    gpu = mat("gpu", "black_matte", rough=0.6)
-    fan = mat("fan", "concrete_dark", rough=0.6)
-    led = mat("led", "plant", rough=0.4)
-    for x in (-0.36, 0.36):
-        for y in (-0.28, 0.28):
-            box(f"post_{x}_{y}", (0.06, 0.06, 1.38), (x, y, 0.69), frame)
-    for z in (0.3, 0.75, 1.2):
-        box(f"shelf_{z}", (0.78, 0.62, 0.05), (0, 0, z), shelf)
-        gz = z + 0.025 + 0.09
-        box(f"gpu_{z}", (0.56, 0.28, 0.14), (0, 0.05, gz), gpu)
-        for x in (-0.14, 0.14):
-            cyl(f"fan_{z}_{x}", 0.095, 0.03, (x, 0.2, gz), fan,
-                verts=8, rot=(HALF_PI, 0, 0))
-        box(f"led_{z}", (0.4, 0.02, 0.03), (0, 0.2, gz + 0.085), led)
+    frame_m = mat("frame", "metal_dark", rough=0.62, metal=0.50)
+    metal_m = mat("metal", "metal", rough=0.55, metal=0.50)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.40, metal=0.72)
+    gpu_m = mat("gpu", "black_matte", rough=0.65, metal=0.15)
+    shroud_m = mat("shroud", "asphalt", rough=0.68, metal=0.20)
+    fan_m = mat("fan", "concrete_dark", rough=0.65, metal=0.15)
+    pcb_m = mat("pcb", "green_cross", rough=0.72)
+    led_g = mat("led_g", "green_cross", rough=0.30)
+    led_a = mat("led_a", "amber", rough=0.30)
+    red_m = mat("red", "red_cross", rough=0.55)
+    tire_m = mat("tire", "tire", rough=0.92)
+    cable_m = mat("cable", "black_matte", rough=0.88)
+
+    # --- Bastidor aberto em perfis metálicos (0.80 x 0.56 x 1.45 m) ---
+    # 4 postes de canto assentes exatamente em z = 0.000
+    px, py = 0.365, 0.245
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(f"post_{sx}_{sy}", (0.048, 0.048, 1.450), (sx * px, sy * py, 0.725), frame_m)
+
+    # Quadro superior encaixado estritamente entre os 4 postes (zero z-fighting!)
+    for sy in (-1, 1):
+        box(f"rail_top_x_{sy}", (px * 2.0 - 0.048, 0.036, 0.034), (0.0, sy * py, 1.433), frame_m)
+    for sx in (-1, 1):
+        box(f"rail_top_y_{sx}", (0.036, py * 2.0 - 0.048, 0.034), (sx * px, 0.0, 1.433), frame_m)
+        box(f"gusset_t_{sx}", (0.095, 0.014, 0.085),
+            (sx * (px - 0.035), py + 0.028, 1.390), metal_m)
+
+    # Travessas diagonais laterais (-X, +X) e traseira (-Y)
+    for sx in (-1, 1):
+        strut(f"diag_side_lo_{sx}", (sx * px, -py + 0.02, 0.07), (sx * px, py - 0.02, 0.70),
+              0.020, 0.020, metal_m)
+        strut(f"diag_side_hi_{sx}", (sx * px, py - 0.02, 0.70), (sx * px, -py + 0.02, 1.41),
+              0.020, 0.020, metal_m)
+    strut("diag_back_a", (-px + 0.02, -py, 0.07), (px - 0.02, -py, 1.41), 0.020, 0.020, metal_m)
+    strut("diag_back_b", (px - 0.02, -py, 0.07), (-px + 0.02, -py, 1.41), 0.020, 0.020, metal_m)
+
+    # --- Base (z = 0.055): tabuleiro + PSU + motherboard controladora ---
+    box("base_tray", (0.75, 0.50, 0.032), (0.0, 0.0, 0.068), metal_m)
+    # Fonte de alimentação (PSU) à esquerda
+    box("psu_body", (0.24, 0.34, 0.165), (-0.18, 0.0, 0.166), gpu_m)
+    box("psu_grille", (0.14, 0.014, 0.115), (-0.21, 0.174, 0.166), fan_m)
+    box("psu_switch", (0.028, 0.018, 0.040), (-0.095, 0.174, 0.186), red_m)
+    # Placa controladora (motherboard) à direita
+    box("mobo_pcb", (0.31, 0.34, 0.018), (0.15, 0.0, 0.093), pcb_m)
+    box("mobo_heatsink", (0.095, 0.095, 0.055), (0.12, 0.02, 0.129), chrome_m)
+    box("mobo_ram", (0.036, 0.15, 0.048), (0.24, 0.02, 0.126), gpu_m)
+
+    # --- 3 prateleiras com 3 GPUs verticais lado a lado (9 GPUs no total) ---
+    # Cada GPU tem face das 2 ventoinhas virada para +Y, dissipador e LED verde/âmbar!
+    gpu_xs = (-0.225, 0.0, 0.225)
+    for row_idx, sz in enumerate((0.34, 0.70, 1.06)):
+        # Prateleira metálica + barra riser PCB contínua
+        box(f"shelf_plate_{row_idx}", (0.75, 0.48, 0.028), (0.0, 0.0, sz), metal_m)
+        box(f"riser_strip_{row_idx}", (0.62, 0.14, 0.022), (0.0, -0.02, sz + 0.025), pcb_m)
+
+        for col_idx, gx in enumerate(gpu_xs):
+            gz = sz + 0.162
+            # Carenagem vertical da GPU (0.172 x 0.20 x 0.235)
+            box(f"gpu_shroud_{row_idx}_{col_idx}", (0.172, 0.20, 0.235),
+                (gx, 0.00, gz), shroud_m if (row_idx + col_idx) % 2 == 0 else gpu_m)
+            # Dissipador metálico aletado (visível nas laterais e topo da placa)
+            box(f"gpu_finblock_{row_idx}_{col_idx}", (0.182, 0.13, 0.215),
+                (gx, -0.035, gz), chrome_m)
+            # 2 ventoinhas duplas visíveis na face +Y (discos leves + calota 3D)
+            for fi, fz_off in enumerate((-0.056, 0.054)):
+                fan_disc_y(f"gpu_fan_{row_idx}_{col_idx}_{fi}",
+                           gx, 0.106, gz + fz_off, 0.048, 0.016, fan_m, verts=6)
+                hub_cap_y(f"gpu_hub_{row_idx}_{col_idx}_{fi}",
+                          gx, 0.114, gz + fz_off, 0.017, 0.014, gpu_m)
+            # LED de estado (maioria verde, 2 âmbar) — 8 tris cada
+            is_amber = (row_idx == 1 and col_idx == 2) or (row_idx == 2 and col_idx == 0)
+            led_chip_y(f"gpu_led_{row_idx}_{col_idx}",
+                       gx + 0.045, 0.104, gz + 0.106, 0.048, 0.014, 0.016,
+                       led_a if is_amber else led_g)
+
+    # --- Calhas / chicotes de cabos a subir pelas laterais e traseira ---
+    box("cable_trunk_l", (0.036, 0.052, 1.12), (-px + 0.040, -0.18, 0.72), cable_m)
+    box("cable_trunk_r", (0.028, 0.044, 1.05), ( px - 0.038, -0.18, 0.68), cable_m)
+    strut("psu_harness_l", (-0.22, -0.16, 0.22), (-px + 0.04, -0.18, 0.36), 0.026, 0.026, cable_m)
+    strut("psu_harness_a", (-0.14, -0.16, 0.22), (-0.08, -0.20, 0.36), 0.020, 0.020, led_a)
+    for row_idx, sz in enumerate((0.34, 0.70, 1.06)):
+        box(f"back_harness_{row_idx}", (0.68, 0.028, 0.024), (0.0, -0.19, sz + 0.20),
+            led_a if row_idx == 1 else cable_m)
+
     export_glb("gpu_rig")
 
 
 def workbench():
+    """Bancada de craft com prateleira cheia, torno, caixa de ferramentas, pegboard e candeeiro."""
     reset_scene()
-    wood = mat("wood", "wood")
-    wood_d = mat("wood_dark", "wood_dark")
-    wood_l = mat("wood_light", "wood_light")
-    metal = mat("metal", "metal", rough=0.6, metal=0.4)
-    dark = mat("dark", "metal_dark", rough=0.7, metal=0.3)
-    box("top", (2.0, 0.8, 0.09), (0, 0, 0.92), wood_l)
-    for x in (-0.92, 0.92):
-        for y in (-0.33, 0.33):
-            box(f"leg_{x}_{y}", (0.1, 0.1, 0.88), (x, y, 0.44), wood_d)
-    box("shelf", (1.78, 0.62, 0.05), (0, 0, 0.3), wood)
-    box("backboard", (1.9, 0.05, 0.6), (0, -0.38, 1.28), wood_d)
-    box("vise_body", (0.22, 0.3, 0.18), (-0.68, 0.12, 1.05), metal)
-    box("vise_jaw", (0.24, 0.1, 0.22), (-0.68, 0.3, 1.07), dark)
-    box("toolbox", (0.45, 0.25, 0.22), (0.55, -0.15, 1.08), dark)
+    wood = mat("wood", "wood", rough=0.88)
+    wood_d = mat("wood_dark", "wood_dark", rough=0.92)
+    wood_l = mat("wood_light", "wood_light", rough=0.86)
+    wood_w = mat("wood_weathered", "wood_weathered", rough=0.92)
+    metal_m = mat("metal", "metal", rough=0.58, metal=0.50)
+    dark_m = mat("metal_dark", "metal_dark", rough=0.65, metal=0.45)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.40, metal=0.72)
+    red_m = mat("red", "barn_red", rough=0.75, metal=0.20)
+    rust_m = mat("rust", "rust_dark", rough=0.88, metal=0.25)
+    moss_m = mat("moss", "moss", rough=0.85, metal=0.15)
+    blue_m = mat("blue", "sign_blue", rough=0.78, metal=0.15)
+    yellow_m = mat("yellow", "yellow_faded", rough=0.78, metal=0.12)
+    amber_m = mat("amber", "amber", rough=0.38)
+    glass_m = mat("glass", "glass_lit", rough=0.22)
+    white_m = mat("white", "white_off", rough=0.35)
+
+    # --- Estrutura robusta em madeira (2.00 x 0.80 x 1.62 m) ---
+    # 4 pernas com sapatas metálicas assentes exatamente em z = 0.000
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            lx, ly = sx * 0.89, sy * 0.31
+            box(f"foot_shoe_{sx}_{sy}", (0.104, 0.104, 0.045), (lx, ly, 0.0225), dark_m)
+            box(f"leg_{sx}_{sy}", (0.095, 0.095, 0.835), (lx, ly, 0.4625), wood_d)
+
+    # Saia superior sob o tampo (z = 0.81) + travessas inferiores (z = 0.25)
+    for sy in (-1, 1):
+        box(f"apron_x_{sy}", (1.69, 0.045, 0.095), (0.0, sy * 0.31, 0.825), wood_d)
+        box(f"rail_low_x_{sy}", (1.69, 0.055, 0.065), (0.0, sy * 0.31, 0.25), wood_d)
+    for sx in (-1, 1):
+        box(f"apron_y_{sx}", (0.045, 0.53, 0.095), (sx * 0.89, 0.0, 0.825), wood_d)
+        box(f"rail_low_y_{sx}", (0.055, 0.53, 0.065), (sx * 0.89, 0.0, 0.25), wood_d)
+        # Escora diagonal curta lateral
+        strut(f"side_brace_{sx}", (sx * 0.89, -0.28, 0.28), (sx * 0.89, 0.28, 0.78),
+              0.040, 0.045, wood_w)
+
+    # --- Prateleira inferior em ripas com caixa de munições/peças e latas ---
+    for i, sy in enumerate((-0.21, -0.07, 0.07, 0.21)):
+        box(f"shelf_plank_{i}", (1.76, 0.125, 0.032), (0.0, sy, 0.295),
+            wood if i % 2 == 0 else wood_w)
+    # Caixa de peças / munições à esquerda na prateleira
+    box("ammo_crate", (0.44, 0.26, 0.22), (-0.48, 0.02, 0.42), moss_m)
+    box("ammo_lid", (0.46, 0.28, 0.045), (-0.48, 0.02, 0.54), dark_m)
+    box("ammo_clasp", (0.065, 0.024, 0.065), (-0.48, 0.165, 0.51), chrome_m)
+    # Pequena caixa de madeira ao centro
+    box("parts_box", (0.28, 0.22, 0.15), (0.02, -0.02, 0.386), wood_l)
+    # 3 latas arrumadas à direita na prateleira
+    cyl("can_a", 0.068, 0.175, (0.44, 0.06, 0.398), rust_m, verts=6)
+    cyl("can_b", 0.064, 0.165, (0.59, 0.09, 0.393), blue_m, verts=6)
+    cyl("can_c", 0.072, 0.190, (0.53, -0.09, 0.406), yellow_m, verts=6)
+
+    # --- Tampo grosso em 4 tábuas de madeira (2.00 x 0.80 m, z = 0.875 .. 0.945) ---
+    top_ys = (-0.30, -0.10, 0.10, 0.30)
+    top_mats = (wood, wood_l, wood_w, wood_l)
+    for i, (ty, tm) in enumerate(zip(top_ys, top_mats)):
+        box(f"top_plank_{i}", (2.00, 0.192, 0.070), (0.0, ty, 0.910), tm)
+    # Friso metálico frontal de proteção do bordo
+    box("top_edge_strip", (2.00, 0.016, 0.058), (0.0, 0.402, 0.910), dark_m)
+
+    # --- Torno de bancada em ferro fundido na frente-esquerda ---
+    vx, vy, vz = -0.66, 0.22, 0.945
+    cyl("vise_base", 0.115, 0.024, (vx, vy - 0.03, vz + 0.012), dark_m, verts=8)
+    box("vise_body_fix", (0.14, 0.19, 0.135), (vx, vy - 0.05, vz + 0.090), blue_m)
+    box("vise_anvil", (0.11, 0.08, 0.026), (vx, vy - 0.11, vz + 0.165), chrome_m)
+    box("vise_slide", (0.075, 0.24, 0.068), (vx, vy + 0.06, vz + 0.075), dark_m)
+    box("vise_jaw_back", (0.18, 0.042, 0.105), (vx, vy + 0.035, vz + 0.140), blue_m)
+    box("vise_jaw_front", (0.18, 0.042, 0.105), (vx, vy + 0.135, vz + 0.140), blue_m)
+    # Mordentes em aço
+    box("vise_plate_b", (0.175, 0.014, 0.048), (vx, vy + 0.060, vz + 0.162), chrome_m)
+    box("vise_plate_f", (0.175, 0.014, 0.048), (vx, vy + 0.110, vz + 0.162), chrome_m)
+    # Fuso + manípulo transversal
+    cyl("vise_screw", 0.020, 0.075, (vx, vy + 0.178, vz + 0.090), chrome_m,
+        verts=6, rot=(HALF_PI, 0.0, 0.0))
+    rbox("vise_handle", (0.24, 0.018, 0.018), (vx, vy + 0.205, vz + 0.090),
+         chrome_m, rot=(0.0, 0.35, 0.0))
+
+    # --- Caixa de ferramentas metálica vermelha-escura/enferrujada na direita ---
+    tx, ty, tz = 0.60, -0.02, 0.945
+    box("toolbox_body", (0.50, 0.26, 0.20), (tx, ty, tz + 0.10), red_m)
+    box("toolbox_drawer", (0.44, 0.018, 0.068), (tx, ty + 0.134, tz + 0.065), rust_m)
+    box("toolbox_pull", (0.12, 0.022, 0.018), (tx, ty + 0.148, tz + 0.065), chrome_m)
+    taper_box("toolbox_lid", (0.51, 0.27), (0.43, 0.18), 0.062, (tx, ty, tz + 0.20), rust_m)
+    for ox in (-0.15, 0.15):
+        box(f"toolbox_latch_{ox:.2f}", (0.042, 0.022, 0.052),
+            (tx + ox, ty + 0.135, tz + 0.195), chrome_m)
+    # Pega superior da caixa de ferramentas
+    for ox in (-0.11, 0.11):
+        box(f"tb_handle_post_{ox:.2f}", (0.018, 0.018, 0.045),
+            (tx + ox, ty, tz + 0.282), dark_m)
+    box("tb_handle_bar", (0.24, 0.024, 0.022), (tx, ty, tz + 0.305), dark_m)
+
+    # --- Painel traseiro perfurado (pegboard) com prateleira e ferramentas ---
+    by = -0.355
+    for sx in (-0.94, 0.94):
+        # Termina exatamente sob a face inferior da travessa superior (zero z-fighting!)
+        box(f"peg_post_{sx:.2f}", (0.065, 0.065, 0.5725), (sx, by, 1.23125), wood_d)
+    box("peg_top_rail", (1.95, 0.065, 0.055), (0.0, by, 1.545), wood_d)
+    box("peg_board", (1.84, 0.032, 0.56), (0.0, by, 1.245), wood_w)
+    # Moldura interior subtil + pequena prateleira de frascos
+    box("peg_shelf", (0.46, 0.13, 0.026), (-0.58, by + 0.075, 1.32), wood)
+    for i, (jx, jm, jh) in enumerate(((-0.71, glass_m, 0.11), (-0.58, amber_m, 0.13), (-0.45, glass_m, 0.095))):
+        cyl(f"jar_{i}", 0.036, jh, (jx, by + 0.08, 1.333 + jh * 0.5), jm, verts=6)
+        box(f"jar_cap_{i}", (0.056, 0.056, 0.020), (jx, by + 0.08, 1.333 + jh + 0.01), dark_m)
+
+    # Ferramentas low-poly penduradas na face +Y do pegboard (y = by + 0.032)
+    fy = by + 0.032
+    # 1. Martelo (x = -0.14)
+    box("hammer_handle", (0.026, 0.022, 0.28), (-0.14, fy, 1.25), wood_l)
+    box("hammer_head", (0.115, 0.034, 0.044), (-0.13, fy + 0.004, 1.39), dark_m)
+    # 2. Chave inglesa (x = +0.08)
+    box("wrench_shaft", (0.026, 0.014, 0.24), (0.08, fy, 1.26), chrome_m)
+    box("wrench_head_a", (0.072, 0.016, 0.048), (0.08, fy, 1.39), chrome_m)
+    box("wrench_gap", (0.028, 0.020, 0.034), (0.08, fy, 1.402), dark_m)
+    # 3. Chave de fendas (x = +0.24)
+    box("driver_grip", (0.032, 0.026, 0.10), (0.24, fy, 1.36), red_m)
+    box("driver_shaft", (0.012, 0.012, 0.16), (0.24, fy, 1.23), chrome_m)
+    # 4. Serrote (x = +0.58)
+    saw_pts = [
+        (0.42, 1.36),
+        (0.76, 1.32),
+        (0.76, 1.26),
+        (0.42, 1.22),
+    ]
+    profile_y("saw_blade", saw_pts, 0.012, y_center=fy, mat_ref=metal_m)
+    box("saw_handle", (0.095, 0.026, 0.155), (0.39, fy + 0.004, 1.29), wood)
+
+    # --- Pequeno candeeiro de braço articulado preso no topo esquerdo-traseiro ---
+    box("lamp_clamp", (0.065, 0.085, 0.060), (-0.82, by, 1.565), dark_m)
+    strut("lamp_arm_lo", (-0.82, by, 1.58), (-0.70, by + 0.20, 1.62), 0.022, 0.022, metal_m)
+    cyl("lamp_joint", 0.022, 0.036, (-0.70, by + 0.20, 1.62), chrome_m,
+        verts=6, rot=(0.0, HALF_PI, 0.0))
+    strut("lamp_arm_hi", (-0.70, by + 0.20, 1.62), (-0.54, by + 0.42, 1.54), 0.020, 0.020, metal_m)
+    # Abajur cónico apontado para o tampo
+    cone("lamp_shade", 0.095, 0.032, 0.11, (-0.50, by + 0.46, 1.49), dark_m,
+         verts=8, rot=(-0.38, 0.25, 0.0))
+    cyl("lamp_bulb", 0.036, 0.022, (-0.49, by + 0.48, 1.45), white_m,
+        verts=6, rot=(-0.38, 0.25, 0.0))
+
     export_glb("workbench")
 
 
 def garden_plot():
+    """Canteiro elevado em tábuas, terra com 3 sulcos, plantas em roseta, estacas e ferramentas."""
     reset_scene()
-    wood = mat("wood", "wood")
-    soil = mat("soil", "soil", rough=0.98)
-    plant = mat("plant", "plant", rough=0.9)
-    stem = mat("stem", "moss", rough=0.9)
-    for y in (-0.54, 0.54):
-        box(f"frame_y_{y}", (2.0, 0.12, 0.3), (0, y, 0.15), wood)
-    for x in (-0.94, 0.94):
-        box(f"frame_x_{x}", (0.12, 0.96, 0.3), (x, 0, 0.15), wood)
-    box("soil", (1.76, 0.96, 0.24), (0, 0, 0.12), soil)
-    for ix, x in enumerate((-0.55, 0.0, 0.55)):
-        for iy, y in enumerate((-0.3, 0.0, 0.3)):
-            box(f"stem_{ix}_{iy}", (0.06, 0.06, 0.14), (x, y, 0.31), stem)
-            box(f"plant_{ix}_{iy}", (0.2, 0.2, 0.2), (x, y, 0.46), plant, rot_z=0.4 * (ix + iy))
+    wood = mat("wood", "wood", rough=0.92)
+    wood_d = mat("wood_dark", "wood_dark", rough=0.94)
+    wood_l = mat("wood_light", "wood_light", rough=0.90)
+    wood_w = mat("wood_weathered", "wood_weathered", rough=0.95)
+    dark_m = mat("metal_dark", "metal_dark", rough=0.70, metal=0.45)
+    metal_m = mat("metal", "metal", rough=0.58, metal=0.50)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.45, metal=0.68)
+    soil_m = mat("soil", "soil", rough=0.98)
+    soil_d = mat("soil_dark", "wood_dark", rough=0.98)
+    plant_a = mat("plant_a", "plant", rough=0.88)
+    plant_b = mat("plant_b", "moss", rough=0.90)
+    plant_c = mat("plant_c", "green_cross", rough=0.86)
+    fruit_m = mat("fruit", "red_cross", rough=0.65)
+    tarp_m = mat("tarp", "tarp", rough=0.92)
+
+    # --- Caixa elevada em tábuas horizontais + estacas de canto (1.98 x 1.18 m) ---
+    # 4 estacas de canto + 2 intermédias (assentes exatamente em z = 0.000)
+    for sx in (-0.94, 0.0, 0.94):
+        for sy in (-0.54, 0.54):
+            w_p = 0.095 if sx != 0.0 else 0.075
+            box(f"stake_{sx:.2f}_{sy:.2f}", (w_p, w_p, 0.355), (sx, sy, 0.1775), wood_d)
+
+    # 2 fiadas largas de tábuas horizontais em torno do canteiro (z = 0.000 .. 0.324)
+    for ri, (rz, rm) in enumerate(zip((0.080, 0.244), (wood_w, wood))):
+        for sy in (-0.54, 0.54):
+            box(f"board_x_{ri}_{sy:.2f}", (1.94, 0.045, 0.156), (0.0, sy, rz), rm)
+        for sx in (-0.94, 0.94):
+            box(f"board_y_{ri}_{sx:.2f}", (0.045, 1.08, 0.156), (sx, 0.0, rz), rm)
+
+    # Rebordo superior plano (cap rail) nos 4 lados (z = 0.325 .. 0.358)
+    for sy in (-0.54, 0.54):
+        box(f"cap_x_{sy:.2f}", (1.99, 0.115, 0.032), (0.0, sy, 0.342), wood_l)
+    for sx in (-0.94, 0.94):
+        box(f"cap_y_{sx:.2f}", (0.115, 0.97, 0.032), (sx, 0.0, 0.342), wood_w)
+
+    # --- Terra escura com 3 sulcos / camalhões em relevo ao longo de X ---
+    # Perfil YZ ondulado (3 cristas em y = -0.32, 0.0, +0.32; vales em +-0.16 e bordas)
+    soil_pts = [
+        (-0.50, 0.02),
+        ( 0.50, 0.02),
+        ( 0.50, 0.225),
+        ( 0.41, 0.292),
+        ( 0.25, 0.295),
+        ( 0.16, 0.225),
+        ( 0.08, 0.298),
+        (-0.08, 0.298),
+        (-0.16, 0.225),
+        (-0.25, 0.295),
+        (-0.41, 0.292),
+        (-0.50, 0.225),
+    ]
+    profile_x("soil_ridges", soil_pts, 1.84, x_center=0.0, mat_ref=soil_m)
+
+    # --- Plantas low-poly com rosetas/folhas anguladas em 3 fases de crescimento ---
+    def add_plant(prefix, x, y, z0, stage, seed):
+        m_lo = plant_b if seed % 2 == 0 else plant_a
+        m_hi = plant_c if seed % 3 == 0 else plant_a
+        if stage == 1:
+            n_lo, len_lo, w_lo = 3, 0.115, 0.060
+            for i in range(n_lo):
+                ang = seed * 0.9 + 2.0 * math.pi * i / n_lo
+                leaf_blade(f"{prefix}_l{i}", (x, y, z0 + 0.01), ang, 0.72, len_lo, w_lo, 0.35, m_hi)
+            return
+
+        # Caule central curto
+        stem_h = 0.08 if stage == 2 else 0.14
+        box(f"{prefix}_stem", (0.032, 0.032, stem_h), (x, y, z0 + stem_h * 0.5), plant_b)
+
+        # Camada inferior (4 folhas largas)
+        n_lo = 4
+        len_lo = 0.19 if stage == 2 else 0.24
+        w_lo = 0.095 if stage == 2 else 0.115
+        for i in range(n_lo):
+            ang = seed * 0.7 + 2.0 * math.pi * i / n_lo
+            leaf_blade(f"{prefix}_lo{i}", (x, y, z0 + 0.035), ang, 0.60, len_lo, w_lo, 0.45, m_lo)
+
+        # Camada superior (3 folhas mais erguidas e desfasadas)
+        n_hi = 3
+        len_hi = 0.14 if stage == 2 else 0.19
+        w_hi = 0.075 if stage == 2 else 0.092
+        for i in range(n_hi):
+            ang = seed * 0.7 + 0.52 + 2.0 * math.pi * i / n_hi
+            leaf_blade(f"{prefix}_hi{i}", (x, y, z0 + stem_h * 0.85), ang, 0.96, len_hi, w_hi, 0.38, m_hi)
+
+        if stage == 3:
+            for fi, (ox, oy, oz) in enumerate(((0.045, 0.035, 0.155), (-0.040, -0.025, 0.175))):
+                box(f"{prefix}_fr{fi}", (0.042, 0.042, 0.042), (x + ox, y + oy, z0 + oz), fruit_m, rot_z=0.5)
+
+    # 9 plantas distribuídas pelos 3 camalhões (3 fases de crescimento)
+    plant_layout = [
+        # Camalhão frontal (+Y = +0.33): rebentos jovens e médios
+        (-0.62,  0.33, 0.285, 1, 1),
+        (-0.08,  0.33, 0.285, 2, 2),
+        ( 0.52,  0.33, 0.285, 1, 3),
+        # Camalhão central (Y = 0.00): plantas médias e maduras
+        (-0.56,  0.00, 0.290, 2, 4),
+        ( 0.02,  0.00, 0.290, 3, 5),
+        ( 0.58,  0.00, 0.290, 2, 6),
+        # Camalhão traseiro (-Y = -0.33): plantas maduras com estacas de suporte
+        (-0.52, -0.33, 0.285, 3, 7),
+        ( 0.08, -0.33, 0.285, 3, 8),
+        ( 0.62, -0.33, 0.285, 2, 9),
+    ]
+    for idx, (px, py, pz, st, sd) in enumerate(plant_layout):
+        add_plant(f"plant_{idx}", px, py, pz, st, sd)
+
+    # --- 2 estacas finas de suporte com amarração nas plantas maduras ---
+    for i, (sx, sy) in enumerate(((-0.46, -0.36), (0.02, -0.05))):
+        box(f"support_rod_{i}", (0.024, 0.024, 0.42), (sx, sy, 0.44), wood_l)
+        box(f"tie_{i}", (0.068, 0.048, 0.016), (sx - 0.02, sy + 0.02, 0.44), tarp_m, rot_z=0.3)
+
+    # --- Pequeno regador metálico pousado no canto traseiro-esquerdo ---
+    wx, wy, wz = -0.78, -0.36, 0.295
+    cyl("can_body", 0.085, 0.17, (wx, wy, wz + 0.085), metal_m, verts=6)
+    strut("can_spout", (wx + 0.06, wy + 0.04, wz + 0.045),
+          (wx + 0.20, wy + 0.13, wz + 0.175), 0.022, 0.022, metal_m)
+    cone("can_rose", 0.016, 0.036, 0.035, (wx + 0.215, wy + 0.14, wz + 0.188),
+         chrome_m, verts=6, rot=(-0.7, 0.0, -0.6))
+    strut("can_handle_a", (wx - 0.07, wy - 0.03, wz + 0.14),
+          (wx - 0.13, wy - 0.06, wz + 0.10), 0.016, 0.016, dark_m)
+    strut("can_handle_b", (wx - 0.13, wy - 0.06, wz + 0.10),
+          (wx - 0.07, wy - 0.03, wz + 0.04), 0.016, 0.016, dark_m)
+
+    # --- Pequena pá de jardinagem (trowel) pousada no rebordo frontal-direito ---
+    tx, ty, tz = 0.66, 0.54, 0.365
+    box("trowel_grip", (0.12, 0.028, 0.026), (tx - 0.07, ty, tz + 0.008), wood_l, rot_z=0.22)
+    taper_box("trowel_blade", (0.12, 0.068), (0.08, 0.032), 0.014,
+              (tx + 0.055, ty + 0.025, tz), chrome_m, rot=(0.0, 0.0, 0.22))
+
     export_glb("garden_plot")
 
 
 def radio():
+    """Transceptor tático / rádio do mercado negro (+Y = painel frontal recuado)."""
     reset_scene()
-    dark = mat("dark", "black_matte", rough=0.7)
-    metal = mat("metal", "metal", rough=0.6, metal=0.4)
-    panel = mat("panel", "metal_dark", rough=0.6, metal=0.3)
-    white = mat("white", "white_off", rough=0.5)
-    box("body", (0.5, 0.28, 0.22), (0, 0, 0.11), dark)
-    box("front", (0.44, 0.04, 0.17), (0, 0.145, 0.115), panel)
-    cyl("dial", 0.05, 0.03, (-0.13, 0.17, 0.115), white, verts=8, rot=(HALF_PI, 0, 0))
-    box("speaker", (0.2, 0.02, 0.12), (0.08, 0.165, 0.115), metal)
-    box("handle", (0.3, 0.05, 0.04), (0, 0, 0.25), metal)
-    cyl("antenna", 0.014, 0.95, (0.2, -0.06, 0.68), metal, verts=6, rot=(0, 0.16, 0))
+    body_m = mat("body", "black_matte", rough=0.72, metal=0.25)
+    dark_m = mat("dark", "metal_dark", rough=0.62, metal=0.45)
+    metal_m = mat("metal", "metal", rough=0.52, metal=0.55)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.35, metal=0.78)
+    dial_m = mat("dial", "glass_lit", rough=0.25)
+    white_m = mat("white", "white_off", rough=0.45)
+    amber_m = mat("amber", "amber", rough=0.40)
+    red_m = mat("red", "red_cross", rough=0.55)
+    green_m = mat("green", "green_cross", rough=0.35)
+    tire_m = mat("tire", "tire", rough=0.92)
+
+    # --- 4 pés de borracha assentes exatamente em z = 0.000 ---
+    for sx in (-0.17, 0.17):
+        for sy in (-0.095, 0.095):
+            box(f"foot_{sx:.2f}_{sy:.2f}", (0.040, 0.040, 0.020), (sx, sy, 0.010), tire_m)
+
+    # --- Carcaça metálica robusta (0.42 x 0.24 x 0.215 m, z = 0.020 .. 0.235) ---
+    box("chassis", (0.42, 0.23, 0.215), (0.0, -0.010, 0.1275), body_m)
+    # Moldura frontal saliente (+Y) encaixada sem sobreposição coplanar
+    box("bezel_top", (0.430, 0.032, 0.024), (0.0, 0.112, 0.226), dark_m)
+    box("bezel_bot", (0.430, 0.032, 0.024), (0.0, 0.112, 0.029), dark_m)
+    for sx in (-0.203, 0.203):
+        box(f"bezel_side_{sx:.2f}", (0.024, 0.032, 0.173), (sx, 0.112, 0.1275), dark_m)
+    # Ranhuras de ventilação no topo
+    for vx in (-0.10, -0.04, 0.02):
+        box(f"top_vent_{vx:.2f}", (0.022, 0.10, 0.008), (vx, -0.04, 0.238), dark_m)
+
+    # --- Alças / barras laterais de proteção frontais (sem coplanaridade!) + pega superior ---
+    for sx in (-1, 1):
+        gx = sx * 0.198
+        box(f"guard_top_{sx}", (0.020, 0.020, 0.018), (gx, 0.138, 0.205), metal_m)
+        box(f"guard_bot_{sx}", (0.020, 0.020, 0.018), (gx, 0.138, 0.050), metal_m)
+        box(f"guard_bar_{sx}", (0.022, 0.020, 0.176), (gx, 0.158, 0.1275), metal_m)
+    # Pega superior de transporte (postes terminam sob handle_top, zero z-fighting)
+    for sx in (-0.12, 0.12):
+        box(f"handle_post_{sx:.2f}", (0.024, 0.026, 0.042), (sx, 0.0, 0.256), dark_m)
+    box("handle_top", (0.264, 0.028, 0.022), (0.0, 0.0, 0.288), metal_m)
+    box("handle_grip", (0.14, 0.036, 0.030), (0.0, 0.0, 0.288), tire_m)
+
+    # --- Painel frontal recuado (+Y em y = 0.108) ---
+    py = 0.108
+    box("front_plate", (0.382, 0.014, 0.176), (0.0, py, 0.1275), dark_m)
+
+    # Visor de frequência iluminado + escala + agulha (esquerda-cima)
+    box("dial_frame", (0.185, 0.016, 0.068), (-0.082, py + 0.010, 0.168), body_m)
+    box("dial_glass", (0.168, 0.010, 0.052), (-0.082, py + 0.016, 0.168), dial_m)
+    box("dial_scale", (0.152, 0.006, 0.012), (-0.082, py + 0.021, 0.168), white_m)
+    box("dial_needle", (0.008, 0.008, 0.044), (-0.055, py + 0.023, 0.168), amber_m)
+    cyl("signal_led", 0.009, 0.012, (-0.160, py + 0.014, 0.112),
+        green_m, verts=6, rot=(HALF_PI, 0.0, 0.0))
+
+    # Grelha de altifalante com ranhuras (direita)
+    box("spk_recess", (0.142, 0.012, 0.142), (0.105, py + 0.008, 0.127), body_m)
+    for sz in (0.080, 0.112, 0.144, 0.176):
+        box(f"spk_slat_{sz:.3f}", (0.132, 0.010, 0.013), (0.105, py + 0.015, sz), metal_m)
+
+    # 3 botões rotativos distintos + 2 interruptores basculantes (esquerda-baixo)
+    fan_disc_y("knob_tune", -0.020, py + 0.020, 0.084, 0.028, 0.024, chrome_m, verts=8)
+    fan_disc_y("knob_tune_cap", -0.020, py + 0.032, 0.084, 0.018, 0.008, body_m, verts=6)
+    for i, kx in enumerate((-0.148, -0.090)):
+        fan_disc_y(f"knob_{i}", kx, py + 0.018, 0.078, 0.018, 0.020, metal_m, verts=6)
+        box(f"knob_mark_{i}", (0.005, 0.006, 0.014), (kx, py + 0.029, 0.084), white_m)
+    for i, sx in enumerate((-0.125, -0.088)):
+        rbox(f"tog_lever_{i}", (0.009, 0.024, 0.009), (sx, py + 0.018, 0.116),
+             red_m if i == 0 else chrome_m, rot=(0.45 if i == 0 else -0.35, 0.0, 0.0))
+
+    # --- Microfone de mão (handset) preso na lateral -X + cabo curto ---
+    box("mic_clip", (0.018, 0.044, 0.055), (-0.218, 0.015, 0.135), metal_m)
+    box("mic_body", (0.038, 0.068, 0.115), (-0.242, 0.015, 0.135), body_m)
+    box("mic_grille", (0.010, 0.052, 0.058), (-0.262, 0.015, 0.152), metal_m)
+    box("mic_ptt", (0.014, 0.016, 0.042), (-0.242, 0.054, 0.135), red_m)
+    # Cabo do microfone até ao painel frontal
+    limb_chain(
+        "mic_cord",
+        [
+            ((-0.242, 0.015, 0.078), 0.010),
+            ((-0.235, 0.065, 0.042), 0.010),
+            ((-0.195, 0.115, 0.055), 0.009),
+            ((-0.170, 0.112, 0.078), 0.009),
+        ],
+        tire_m, verts=5, embed=0.01,
+    )
+
+    # --- Antena telescópica comprida com mola/bobina na base (altura ~1.14 m) ---
+    ax, ay = 0.155, -0.055
+    cyl("ant_mount", 0.024, 0.030, (ax, ay, 0.250), dark_m, verts=6)
+    for i in range(2):
+        cyl(f"ant_coil_{i}", 0.020, 0.014, (ax, ay, 0.275 + i * 0.020), chrome_m, verts=6)
+    limb_chain(
+        "antenna",
+        [
+            ((ax, ay, 0.305), 0.013),
+            ((ax + 0.022, ay - 0.010, 0.72), 0.009),
+            ((ax + 0.046, ay - 0.020, 1.13), 0.0055),
+        ],
+        chrome_m, verts=6, embed=0.02,
+    )
+    box("ant_tip", (0.018, 0.018, 0.018), (ax + 0.047, ay - 0.020, 1.138), body_m)
+
     export_glb("radio")
 
 
 def safe():
+    """Cofre blindado com moldura frontal, porta reentrante, dobradiças, mostrador e volante."""
     reset_scene()
-    dark = mat("dark", "metal_dark", rough=0.65, metal=0.4)
-    door_m = mat("door", "metal", rough=0.6, metal=0.4)
-    white = mat("white", "white_off", rough=0.5)
-    box("body", (0.7, 0.65, 0.75), (0, 0, 0.375), dark)
-    box("door", (0.62, 0.06, 0.67), (0, 0.335, 0.375), door_m)
-    cyl("dial", 0.09, 0.05, (0.12, 0.39, 0.45), white, verts=10, rot=(HALF_PI, 0, 0))
-    box("handle", (0.05, 0.07, 0.26), (-0.14, 0.39, 0.38), dark)
-    box("hinge_a", (0.05, 0.08, 0.12), (-0.31, 0.36, 0.6), dark)
-    box("hinge_b", (0.05, 0.08, 0.12), (-0.31, 0.36, 0.16), dark)
+    steel_d = mat("steel_dark", "metal_dark", rough=0.62, metal=0.52)
+    steel_m = mat("steel", "metal", rough=0.55, metal=0.55)
+    door_m = mat("door", "gutter", rough=0.58, metal=0.52)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.35, metal=0.78)
+    white_m = mat("white", "white_off", rough=0.45)
+    black_m = mat("black", "black_matte", rough=0.75)
+    brass_m = mat("brass", "amber", rough=0.42, metal=0.72)
+    tire_m = mat("tire", "tire", rough=0.90)
+
+    # --- 4 pés curtos robustos assentes exatamente em z = 0.000 ---
+    for sx in (-0.27, 0.27):
+        for sy in (-0.24, 0.24):
+            box(f"foot_pad_{sx:.2f}_{sy:.2f}", (0.11, 0.11, 0.018), (sx, sy, 0.009), tire_m)
+            box(f"foot_{sx:.2f}_{sy:.2f}", (0.10, 0.10, 0.034), (sx, sy, 0.035), steel_d)
+
+    # --- Corpo de aço espesso (0.70 x 0.64 m, z = 0.052 .. 0.835) ---
+    box("body", (0.70, 0.62, 0.775), (0.0, -0.02, 0.4395), steel_d)
+    # Coroamento/rebordo superior espesso
+    box("top_cap", (0.72, 0.65, 0.030), (0.0, -0.01, 0.835), steel_m)
+
+    # Moldura / beira frontal saliente (+Y, y = +0.29 .. +0.34) em torno da porta reentrante
+    box("frame_top", (0.71, 0.052, 0.068), (0.0, 0.314, 0.793), steel_m)
+    box("frame_bot", (0.71, 0.052, 0.068), (0.0, 0.314, 0.086), steel_m)
+    for sx in (-0.321, 0.321):
+        box(f"frame_side_{sx:.2f}", (0.068, 0.052, 0.640), (sx, 0.314, 0.4395), steel_m)
+
+    # --- Porta grossa ligeiramente reentrante (y = 0.295 .. 0.328) ---
+    box("door_panel", (0.565, 0.042, 0.630), (0.0, 0.306, 0.4395), door_m)
+    # Friso interior na porta
+    box("door_inset_line", (0.50, 0.008, 0.565), (0.0, 0.329, 0.4395), steel_d)
+    box("door_face", (0.47, 0.010, 0.535), (0.0, 0.332, 0.4395), door_m)
+
+    # --- 2 dobradiças cilíndricas pesadas à esquerda ---
+    for i, hz in enumerate((0.23, 0.64)):
+        cyl(f"hinge_pin_{i}", 0.028, 0.125, (-0.292, 0.342, hz), steel_d, verts=8)
+        cyl(f"hinge_cap_t_{i}", 0.032, 0.018, (-0.292, 0.342, hz + 0.068), chrome_m, verts=8)
+        cyl(f"hinge_cap_b_{i}", 0.032, 0.018, (-0.292, 0.342, hz - 0.068), chrome_m, verts=8)
+        box(f"hinge_strap_{i}", (0.065, 0.020, 0.052), (-0.260, 0.336, hz), steel_d)
+
+    # --- Plaquinha em latão no topo da porta ---
+    box("brass_plate", (0.18, 0.010, 0.046), (0.0, 0.340, 0.665), brass_m)
+    for rx in (-0.072, 0.072):
+        cyl(f"brass_rivet_{rx:.2f}", 0.007, 0.012, (rx, 0.344, 0.665), chrome_m,
+            verts=6, rot=(HALF_PI, 0.0, 0.0))
+
+    # --- Mostrador de combinação com aro branco/metálico ---
+    dx, dz = 0.00, 0.535
+    cyl("dial_ring", 0.078, 0.018, (dx, 0.344, dz), white_m, verts=12, rot=(HALF_PI, 0.0, 0.0))
+    cyl("dial_face", 0.060, 0.022, (dx, 0.348, dz), black_m, verts=10, rot=(HALF_PI, 0.0, 0.0))
+    cyl("dial_knob", 0.034, 0.032, (dx, 0.362, dz), chrome_m, verts=8, rot=(HALF_PI, 0.0, 0.0))
+    box("dial_index", (0.014, 0.014, 0.024), (dx, 0.348, dz + 0.074), brass_m)
+
+    # --- Pequena fechadura de chave ao lado do mostrador ---
+    cyl("key_bezel", 0.028, 0.016, (0.155, 0.343, 0.535), chrome_m,
+        verts=8, rot=(HALF_PI, 0.0, 0.0))
+    box("key_slot", (0.008, 0.010, 0.026), (0.155, 0.351, 0.535), black_m)
+
+    # --- Volante / manípulo robusto de 3 raios ---
+    hx, hy, hz = 0.00, 0.378, 0.315
+    cyl("wheel_stem", 0.026, 0.046, (hx, 0.355, hz), steel_d, verts=8, rot=(HALF_PI, 0.0, 0.0))
+    cyl("wheel_hub", 0.038, 0.028, (hx, hy, hz), chrome_m, verts=8, rot=(HALF_PI, 0.0, 0.0))
+    for i in range(3):
+        ang = math.pi * 0.5 + 2.0 * math.pi * i / 3.0
+        ex = hx + math.cos(ang) * 0.125
+        ez = hz + math.sin(ang) * 0.125
+        strut(f"wheel_spoke_{i}", (hx, hy, hz), (ex, hy + 0.008, ez), 0.020, 0.020, chrome_m)
+        cyl(f"wheel_tip_{i}", 0.019, 0.028, (ex, hy + 0.010, ez), black_m,
+            verts=6, rot=(HALF_PI, 0.0, 0.0))
+
     export_glb("safe")
 
 
 def chest():
+    """Baú / arca de equipamento em tábuas, tampa abaulada bem assente, cintas e cadeado."""
     reset_scene()
-    wood = mat("wood", "wood")
-    wood_d = mat("wood_dark", "wood_dark")
-    metal = mat("metal", "metal", rough=0.6, metal=0.4)
-    box("base", (0.95, 0.55, 0.42), (0, 0, 0.21), wood)
-    tbox("lid", (0.99, 0.59, 0.14), (0, 0.01, 0.5), wood_d, rot=(0.16, 0, 0))
-    for x in (-0.36, 0.36):
-        box(f"band_{x}", (0.07, 0.57, 0.44), (x, 0, 0.21), metal)
-    box("latch", (0.12, 0.05, 0.15), (0, 0.29, 0.43), metal)
+    wood = mat("wood", "wood", rough=0.88)
+    wood_d = mat("wood_dark", "wood_dark", rough=0.92)
+    wood_l = mat("wood_light", "wood_light", rough=0.86)
+    wood_w = mat("wood_weathered", "wood_weathered", rough=0.92)
+    iron = mat("iron", "metal_dark", rough=0.62, metal=0.52)
+    chrome = mat("chrome", "chrome_worn", rough=0.40, metal=0.72)
+    brass = mat("brass", "amber", rough=0.42, metal=0.72)
+    black = mat("black", "black_matte", rough=0.80)
+
+    # --- 2 patins inferiores de madeira assentes exatamente em z = 0.000 ---
+    for sx in (-0.34, 0.34):
+        box(f"skid_{sx:.2f}", (0.11, 0.54, 0.036), (sx, 0.0, 0.018), wood_d)
+
+    # --- Corpo do baú (0.90 x 0.52 m, z = 0.036 .. 0.420) ---
+    box("body_core", (0.88, 0.50, 0.384), (0.0, 0.0, 0.228), wood_d)
+    # 3 fiadas de tábuas visíveis nas 4 faces (relevo subtil sem frestas)
+    plank_mats = (wood_w, wood, wood_l)
+    for i, (pz, pm) in enumerate(zip((0.100, 0.228, 0.356), plank_mats)):
+        box(f"plank_y_{i}", (0.905, 0.522, 0.112), (0.0, 0.0, pz), pm)
+    # Rebordo de encaixe entre corpo e tampa
+    box("body_lip", (0.92, 0.54, 0.028), (0.0, 0.0, 0.418), wood_d)
+
+    # --- Tampa abaulada / chanfrada (z = 0.420 .. 0.615, bem assente na base!) ---
+    lid_pts = [
+        (-0.275, 0.420),
+        ( 0.275, 0.420),
+        ( 0.275, 0.490),
+        ( 0.205, 0.575),
+        ( 0.090, 0.615),
+        (-0.090, 0.615),
+        (-0.205, 0.575),
+        (-0.275, 0.490),
+    ]
+    profile_x("lid_body", lid_pts, 0.92, x_center=0.0, mat_ref=wood)
+    # Tábua central de cume ligeiramente distinta para leitura de aduelas
+    box("lid_crown_plank", (0.924, 0.175, 0.014), (0.0, 0.0, 0.614), wood_l)
+    # Molduras laterais da tampa nas pontas (-X e +X)
+    for sx in (-1, 1):
+        profile_x(f"lid_end_trim_{sx}", lid_pts, 0.044, x_center=sx * 0.452, mat_ref=wood_d)
+
+    # --- 2 Cintas de ferro rebitadas a envolver corpo e tampa ---
+    band_pts = [
+        (-0.272, 0.040),
+        (-0.272, 0.492),
+        (-0.205, 0.578),
+        (-0.090, 0.618),
+        ( 0.090, 0.618),
+        ( 0.205, 0.578),
+        ( 0.272, 0.492),
+        ( 0.272, 0.040),
+    ]
+    for bx in (-0.28, 0.28):
+        strip_profile_x(f"iron_band_{bx:.2f}", band_pts, 0.068, bx, 0.016, iron)
+        for ry, rz in ((0.290, 0.16), (0.290, 0.36), (0.0, 0.636), (-0.290, 0.36)):
+            box(f"rivet_{bx:.2f}_{ry:.2f}_{rz:.2f}", (0.018, 0.014, 0.014), (bx, ry, rz), chrome)
+        cyl(f"back_hinge_{bx:.2f}", 0.018, 0.080, (bx, -0.292, 0.422),
+            iron, verts=6, rot=(0.0, HALF_PI, 0.0))
+
+    # --- Cantoneiras metálicas nos 4 cantos inferiores e superiores ---
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(f"corner_bot_x_{sx}_{sy}", (0.105, 0.018, 0.085),
+                (sx * 0.415, sy * 0.268, 0.082), iron)
+            box(f"corner_bot_y_{sx}_{sy}", (0.018, 0.105, 0.085),
+                (sx * 0.458, sy * 0.225, 0.082), iron)
+            box(f"corner_mid_x_{sx}_{sy}", (0.100, 0.016, 0.064),
+                (sx * 0.422, sy * 0.281, 0.452), iron)
+            box(f"corner_mid_y_{sx}_{sy}", (0.016, 0.100, 0.064),
+                (sx * 0.474, sy * 0.233, 0.452), iron)
+
+    # --- Pegas laterais de ferro (-X e +X) ---
+    for sx in (-1, 1):
+        hx = sx * 0.462
+        box(f"handle_plate_{sx}", (0.018, 0.15, 0.075), (hx, 0.0, 0.255), iron)
+        for oy in (-0.052, 0.052):
+            strut(f"handle_side_{sx}_{oy:.2f}", (hx + sx * 0.012, oy, 0.265),
+                  (hx + sx * 0.028, oy, 0.195), 0.016, 0.016, chrome)
+        strut(f"handle_grip_{sx}", (hx + sx * 0.028, -0.052, 0.195),
+              (hx + sx * 0.028, 0.052, 0.195), 0.018, 0.018, chrome)
+
+    # --- Fecho frontal com cadeado em latão (+Y) ---
+    box("hasp_top", (0.105, 0.022, 0.085), (0.0, 0.285, 0.468), iron)
+    box("hasp_tongue", (0.068, 0.020, 0.105), (0.0, 0.288, 0.398), iron)
+    box("hasp_plate_bot", (0.095, 0.018, 0.085), (0.0, 0.272, 0.335), iron)
+    # Cadeado em latão pendurado na argola
+    box("padlock_shackle_l", (0.014, 0.014, 0.048), (-0.022, 0.298, 0.362), chrome)
+    box("padlock_shackle_r", (0.014, 0.014, 0.048), ( 0.022, 0.298, 0.362), chrome)
+    box("padlock_shackle_t", (0.058, 0.014, 0.014), ( 0.000, 0.298, 0.386), chrome)
+    box("padlock_body", (0.072, 0.032, 0.076), (0.0, 0.300, 0.308), brass)
+    box("padlock_keyhole", (0.012, 0.008, 0.024), (0.0, 0.317, 0.305), black)
+
     export_glb("chest")
 
 
 def loot_bag():
+    """Saco duffel tático em lona facetada/orgânica com bolsos, cintas, fecho e alça caída."""
     reset_scene()
-    bag = mat("bag", "tarp", rough=0.9)
-    strap = mat("strap", "black_matte", rough=0.9)
-    metal = mat("metal", "metal", rough=0.6, metal=0.4)
-    box("body", (0.85, 0.42, 0.36), (0, 0, 0.2), bag)
-    for x in (-0.44, 0.44):
-        cyl(f"end_{x}", 0.19, 0.14, (x, 0, 0.2), bag, verts=10, rot=(0, HALF_PI, 0))
-    for x in (-0.2, 0.2):
-        box(f"strap_{x}", (0.07, 0.44, 0.38), (x, 0, 0.2), strap)
-    box("handle", (0.32, 0.06, 0.05), (0, 0, 0.41), strap)
-    box("zip", (0.68, 0.05, 0.025), (0, 0, 0.385), metal)
+    tarp_m = mat("tarp", "tarp", rough=0.92)
+    tarp_d = mat("tarp_dark", "moss", rough=0.94)
+    strap_m = mat("strap", "black_matte", rough=0.88)
+    base_m = mat("base", "tire", rough=0.94)
+    metal_m = mat("metal", "metal", rough=0.52, metal=0.55)
+    chrome_m = mat("chrome", "chrome_worn", rough=0.38, metal=0.72)
+    pad_m = mat("pad", "asphalt", rough=0.90)
+
+    def duffel_ring(sy, sz, z_floor=0.0):
+        """Perfil octogonal orgânico achatado na base em z = z_floor."""
+        return [
+            (-0.135 * sy, z_floor),
+            ( 0.135 * sy, z_floor),
+            ( 0.180 * sy, z_floor + 0.085 * sz),
+            ( 0.172 * sy, z_floor + 0.235 * sz),
+            ( 0.108 * sy, z_floor + 0.335 * sz),
+            (-0.108 * sy, z_floor + 0.335 * sz),
+            (-0.172 * sy, z_floor + 0.235 * sz),
+            (-0.180 * sy, z_floor + 0.085 * sz),
+        ]
+
+    # --- Corpo duffel tático multi-secção (X = -0.45 .. +0.45, base exata em z = 0.000) ---
+    sections = [
+        (-0.44, duffel_ring(0.76, 0.80, 0.018)),
+        (-0.33, duffel_ring(0.95, 0.96, 0.000)),
+        (-0.14, duffel_ring(1.03, 1.04, 0.000)),
+        ( 0.02, duffel_ring(1.06, 1.06, 0.000)),
+        ( 0.18, duffel_ring(1.02, 1.02, 0.000)),
+        ( 0.34, duffel_ring(0.94, 0.94, 0.000)),
+        ( 0.44, duffel_ring(0.74, 0.78, 0.018)),
+    ]
+    loft_x("bag_body", sections, tarp_m, cap_ends=True)
+
+    # Fundo impermeável reforçado (assente exatamente em z = 0.000)
+    box("bottom_guard", (0.68, 0.275, 0.022), (0.0, 0.0, 0.011), base_m)
+
+    # --- Bolsos laterais nas extremidades (-X, +X) com abas ---
+    for sx in (-1, 1):
+        px = sx * 0.445
+        box(f"end_pocket_{sx}", (0.055, 0.21, 0.19), (px, 0.0, 0.165), tarp_d)
+        rbox(f"end_flap_{sx}", (0.062, 0.22, 0.052), (px + sx * 0.005, 0.0, 0.258),
+             tarp_m, rot=(0.0, sx * 0.20, 0.0))
+        box(f"end_buckle_{sx}", (0.016, 0.044, 0.026), (px + sx * 0.032, 0.0, 0.228), strap_m)
+
+    # --- 2 Bolsos frontais (+Y) com abas inclinadas ---
+    for i, ox in enumerate((-0.17, 0.17)):
+        box(f"front_pocket_{i}", (0.21, 0.040, 0.165), (ox, 0.180, 0.145), tarp_d)
+        rbox(f"front_flap_{i}", (0.22, 0.046, 0.054), (ox, 0.186, 0.225),
+             tarp_m, rot=(-0.22, 0.0, 0.0))
+        box(f"front_tab_{i}", (0.036, 0.016, 0.032), (ox, 0.206, 0.195), strap_m)
+
+    # --- Fecho-éclair metálico central no topo ---
+    box("zip_flap", (0.72, 0.064, 0.018), (0.0, 0.0, 0.354), strap_m)
+    box("zip_teeth", (0.68, 0.024, 0.014), (0.0, 0.0, 0.365), chrome_m)
+    for i, zx in enumerate((-0.05, 0.06)):
+        rbox(f"zip_pull_{i}", (0.036, 0.018, 0.014), (zx, 0.012 * (1 if i == 0 else -1), 0.376),
+             metal_m, rot=(0.25, 0.18 if i == 0 else -0.22, 0.0))
+
+    # --- 2 Cintas de compressão com fivelas a abraçar o corpo ---
+    for bx in (-0.21, 0.21):
+        ring_in = duffel_ring(1.03, 1.03, 0.002)
+        ring_out = duffel_ring(1.08, 1.06, 0.000)
+        n = len(ring_in)
+        hx = 0.026
+        v = []
+        for x_side in (bx - hx, bx + hx):
+            for y, z in ring_out:
+                v.append((x_side, y, z))
+            for y, z in ring_in:
+                v.append((x_side, y, z))
+        faces = []
+        for i in range(n):
+            j = (i + 1) % n
+            faces.append((i, j, 2 * n + j, 2 * n + i))
+            faces.append((n + j, n + i, 3 * n + i, 3 * n + j))
+            faces.append((i, n + i, n + j, j))
+            faces.append((2 * n + j, 3 * n + j, 3 * n + i, 2 * n + i))
+        make_mesh(f"comp_strap_{bx:.2f}", v, faces, mat_ref=strap_m)
+        box(f"buckle_front_{bx:.2f}", (0.068, 0.022, 0.044), (bx, 0.194, 0.21), metal_m)
+        box(f"buckle_top_{bx:.2f}", (0.068, 0.048, 0.020), (bx, -0.070, 0.362), metal_m)
+
+    # --- Pegas superiores reforçadas (2 alças em arco + punho central) ---
+    for sy in (-1, 1):
+        strut(f"handle_l_{sy}", (-0.17, sy * 0.11, 0.345), (-0.09, sy * 0.04, 0.422),
+              0.028, 0.014, strap_m)
+        strut(f"handle_r_{sy}", ( 0.17, sy * 0.11, 0.345), ( 0.09, sy * 0.04, 0.422),
+              0.028, 0.014, strap_m)
+        strut(f"handle_mid_{sy}", (-0.09, sy * 0.04, 0.422), (0.09, sy * 0.04, 0.422),
+              0.028, 0.014, strap_m)
+    box("handle_wrap", (0.145, 0.056, 0.036), (0.0, 0.0, 0.418), pad_m)
+
+    # --- Alça de ombro a cair junto à base (mantém Y total <= 0.44 m e minZ = 0.000) ---
+    for sx in (-1, 1):
+        box(f"dring_{sx}", (0.024, 0.034, 0.034), (sx * 0.415, -0.095, 0.255), chrome_m)
+    limb_chain(
+        "shoulder_strap",
+        [
+            ((-0.415, -0.100, 0.245), 0.012),
+            ((-0.39,  -0.160, 0.115), 0.012),
+            ((-0.24,  -0.200, 0.018), 0.012),
+            (( 0.00,  -0.202, 0.016), 0.013),
+            (( 0.24,  -0.198, 0.018), 0.012),
+            (( 0.39,  -0.155, 0.120), 0.012),
+            (( 0.415, -0.100, 0.245), 0.012),
+        ],
+        strap_m, verts=5, embed=0.01,
+    )
+    # Almofada de ombro pousada exatamente em z = 0.000
+    box("shoulder_pad", (0.21, 0.052, 0.026), (0.0, -0.198, 0.013), pad_m)
+
     export_glb("loot_bag")
 
 
