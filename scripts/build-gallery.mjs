@@ -20,9 +20,20 @@ await build({
       // O jogo resolve os URL com import.meta.glob no Vite.
       build.onResolve({ filter: /^\.\/assets$/ }, ({ resolveDir }) => {
         if (resolve(resolveDir, 'assets.ts') === path('../src/assets.ts')) {
-          return { path: './models.js', external: true };
+          return { path: 'modelos-estaticos', namespace: 'modelos-estaticos' };
         }
       });
+      build.onLoad({ filter: /.*/, namespace: 'modelos-estaticos' }, () => ({
+        contents: [
+          `export { loadModels, instantiate } from './models.js';`,
+          `export function getModel(models, name) {`,
+          `  const model = models.get(name);`,
+          `  if (!model) throw new Error(\`Modelo não carregado: \${name}\`);`,
+          `  return model;`,
+          `}`,
+        ].join('\n'),
+        loader: 'js',
+      }));
     },
   }],
 });

@@ -35,7 +35,7 @@ export function mount(panel) {
       </div>
       <div class="stack map-options">
         <label class="toggle"><input id="map-auto" type="checkbox"> Ciclo automático</label>
-        <label class="toggle"><input id="map-cutaway" type="checkbox"> Cutaway de telhados</label>
+        <label class="toggle"><input id="map-cutaway" type="checkbox"> Cutaway transparente</label>
       </div>
     </div>
     <p id="map-danger" class="map-danger"></p>
@@ -167,8 +167,45 @@ export function mount(panel) {
   }
 
   function updateRoofs() {
+    const enabled = cutaway.checked;
     activeMap?.group.traverse(object => {
-      if (object.name.startsWith('roof')) object.visible = !cutaway.checked;
+      if (object.name.startsWith('roof')) {
+        object.visible = !enabled;
+        return;
+      }
+      if (!object.isMesh) return;
+      let isExtWall = false;
+      for (let cur = object; cur; cur = cur.parent) {
+        if (cur.name.startsWith('wall_ext_')) { isExtWall = true; break; }
+      }
+      if (!isExtWall) return;
+      if (!object.userData.__cutawayMats) {
+        const mats = Array.isArray(object.material) ? object.material : [object.material];
+        const cloned = mats.map(m => {
+          const c = m.clone();
+          c.userData.__orig = {
+            transparent: m.transparent,
+            opacity: m.opacity,
+            depthWrite: m.depthWrite,
+          };
+          return c;
+        });
+        object.userData.__cutawayMats = cloned;
+        object.material = Array.isArray(object.material) ? cloned : cloned[0];
+      }
+      for (const mat of object.userData.__cutawayMats) {
+        if (enabled) {
+          mat.transparent = true;
+          mat.opacity = 0.24;
+          mat.depthWrite = false;
+        } else {
+          const orig = mat.userData.__orig;
+          mat.transparent = orig.transparent;
+          mat.opacity = orig.opacity;
+          mat.depthWrite = orig.depthWrite;
+        }
+        mat.needsUpdate = true;
+      }
     });
   }
 

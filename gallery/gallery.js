@@ -14,9 +14,18 @@ const CATEGORIES = {
     'bench', 'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio',
     'safe', 'chest', 'loot_bag', 'street_sign',
     'campfire', 'bed', 'drug_lab',
+    'fire_hydrant', 'mailbox', 'trash_bin', 'road_barrier', 'vending_machine', 'bus_stop',
+    'trash_pile', 'cardboard_boxes',
+  ],
+  interiores: [
+    'fridge', 'stove', 'kitchen_counter', 'dining_table', 'toilet', 'bathroom_sink', 'bathtub',
+    'sofa_worn', 'sofa_luxury', 'bookshelf', 'tv_stand', 'bed_poor', 'bed_luxury', 'dresser_poor',
+    'wardrobe_luxury', 'hospital_bed', 'medical_cabinet', 'office_desk', 'office_chair',
+    'filing_cabinet', 'tool_cabinet', 'metal_shelf', 'basement_boiler', 'washing_machine',
+    'cash_register_counter', 'store_fridge', 'store_shelf', 'gun_rack',
   ],
   personagens: ['survivor', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader', 'scavenger', 'boss'],
-  armas: ['pistol', 'rifle', 'shotgun', 'melee_axe', 'knife', 'barbed_bat'],
+  armas: ['pistol', 'rifle', 'shotgun', 'melee_axe', 'knife', 'barbed_bat', 'wooden_bat'],
   itens: [
     'medkit', 'bandage', 'ammo_box', 'backpack', 'food_can', 'water_bottle', 'book', 'key',
     'gpu', 'laptop', 'crypto_coin', 'drug_plant', 'drug_pack', 'flashlight', 'battery', 'tire',
@@ -24,12 +33,14 @@ const CATEGORIES = {
     'wood_planks', 'nails_box', 'duct_tape', 'cloth_rags', 'rope', 'wire_spool', 'circuit_board',
     'steel_pipe', 'gunpowder', 'alcohol_bottle', 'seeds_pack', 'cooked_meal', 'hammer', 'wrench',
     'lockpick_set', 'blueprint', 'armor_vest', 'weapon_scope', 'weapon_silencer', 'molotov',
+    'tshirt', 'tactical_jacket', 'jeans', 'police_pants', 'tactical_pouch', 'chest_rig',
+    'small_bag', 'large_backpack', 'barbed_wire',
   ],
 };
 
 const CAT_LABEL = {
-  edificios: 'Edifício', veiculos: 'Veículo', props: 'Prop', personagens: 'Personagem',
-  armas: 'Arma', itens: 'Item',
+  edificios: 'Edifício', veiculos: 'Veículo', props: 'Prop', interiores: 'Interior',
+  personagens: 'Personagem', armas: 'Arma', itens: 'Item',
 };
 
 const allModels = [];
@@ -46,6 +57,7 @@ const viewerName = document.getElementById('viewer-name');
 const viewerCat = document.getElementById('viewer-cat');
 const viewerInfo = document.getElementById('viewer-info');
 const viewerAnims = document.getElementById('viewer-anims');
+const viewerControls = document.getElementById('viewer-controls');
 
 // --- Renderer partilhado para miniaturas (um só contexto WebGL) ---
 const thumbSize = 256;
@@ -54,7 +66,7 @@ thumbRenderer.setSize(thumbSize, thumbSize);
 thumbRenderer.setPixelRatio(1);
 thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
 
-const WORLD_FRONT_NEG_Z = new Set(['edificios', 'veiculos', 'props']);
+const WORLD_FRONT_NEG_Z = new Set(['edificios', 'veiculos', 'props', 'interiores']);
 
 function thumbYawFor(cat) {
   // Edifícios, veículos e props têm frente em -Z no glTF; personagens, armas e itens em +Z.
@@ -247,6 +259,8 @@ function openViewer(entry) {
   orientStageLights(viewScene, Math.PI / 4);
   frameModel(viewCam, viewModel, false, viewerCanvas.width / viewerCanvas.height, Math.PI / 4);
 
+  setupViewerControls(entry, viewModel);
+
   viewerAnims.innerHTML = '';
   if (entry.animations.length) {
     viewMixer = new THREE.AnimationMixer(viewModel);
@@ -267,6 +281,263 @@ function openViewer(entry) {
     const btn = [...viewerAnims.querySelectorAll('button')].find(b => b.textContent === first.name);
     btn?.click();
   }
+}
+
+function applyBuildingCutaway(root, enabled) {
+  root.traverse(obj => {
+    if (obj.name.startsWith('roof')) {
+      obj.visible = !enabled;
+      return;
+    }
+    if (!obj.isMesh) return;
+    let isExtWall = false;
+    for (let cur = obj; cur; cur = cur.parent) {
+      if (cur.name.startsWith('wall_ext_')) { isExtWall = true; break; }
+    }
+    if (!isExtWall) return;
+    if (!obj.userData.__cutawayMats) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const cloned = mats.map(m => {
+        const c = m.clone();
+        c.userData.__orig = {
+          transparent: m.transparent,
+          opacity: m.opacity,
+          depthWrite: m.depthWrite,
+        };
+        return c;
+      });
+      obj.userData.__cutawayMats = cloned;
+      obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
+    }
+    for (const mat of obj.userData.__cutawayMats) {
+      if (enabled) {
+        mat.transparent = true;
+        mat.opacity = 0.24;
+        mat.depthWrite = false;
+      } else {
+        const orig = mat.userData.__orig;
+        mat.transparent = orig.transparent;
+        mat.opacity = orig.opacity;
+        mat.depthWrite = orig.depthWrite;
+      }
+      mat.needsUpdate = true;
+    }
+  });
+}
+
+function makeToggle(labelText, checked, onChange) {
+  const label = document.createElement('label');
+  label.className = 'ctrl-toggle';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = checked;
+  input.addEventListener('change', () => onChange(input.checked));
+  label.append(input, document.createTextNode(labelText));
+  return { label, input };
+}
+
+function makeStageButtons(levels, initial, onSelect) {
+  const group = document.createElement('div');
+  group.className = 'btn-group';
+  const buttons = [];
+  for (const lvl of levels) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = lvl.label;
+    btn.dataset.stage = String(lvl.value);
+    if (lvl.value === initial) btn.classList.add('active');
+    btn.addEventListener('click', () => {
+      for (const b of buttons) b.classList.toggle('active', b === btn);
+      onSelect(lvl.value);
+    });
+    buttons.push(btn);
+    group.appendChild(btn);
+  }
+  return { group, buttons };
+}
+
+function setNodePrefixVisible(root, check) {
+  root.traverse(obj => {
+    if (!obj.name) return;
+    const vis = check(obj.name);
+    if (vis !== undefined) obj.visible = vis;
+  });
+}
+
+function setupViewerControls(entry, model) {
+  viewerControls.innerHTML = '';
+
+  if (entry.cat === 'edificios') {
+    const label = document.createElement('span');
+    label.className = 'ctrl-label';
+    label.textContent = 'Visualização:';
+    const { label: toggle } = makeToggle('Cutaway transparente (telhado oculto + paredes a 24%)', false, on => {
+      applyBuildingCutaway(model, on);
+    });
+    viewerControls.append(label, toggle);
+    viewerControls.hidden = false;
+    return;
+  }
+
+  if (entry.name === 'gpu_rig') {
+    let gpuCount = 9;
+    let coolingOn = true;
+    const applyGpu = () => {
+      setNodePrefixVisible(model, name => {
+        const m = /^slot_gpu_0([1-9])$/.exec(name);
+        if (m) return Number(m[1]) <= gpuCount;
+        if (name === 'upgrade_cooling_fans') return coolingOn;
+        return undefined;
+      });
+    };
+
+    const lbl = document.createElement('span');
+    lbl.className = 'ctrl-label';
+    lbl.textContent = 'GPUs:';
+    const out = document.createElement('output');
+    out.textContent = `${gpuCount}/9`;
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '0';
+    slider.max = '9';
+    slider.value = String(gpuCount);
+    slider.setAttribute('aria-label', 'Número de GPUs instaladas');
+
+    const { group, buttons } = makeStageButtons(
+      Array.from({ length: 10 }, (_, i) => ({ value: i, label: String(i) })),
+      gpuCount,
+      val => {
+        gpuCount = val;
+        slider.value = String(val);
+        out.textContent = `${val}/9`;
+        applyGpu();
+      },
+    );
+
+    slider.addEventListener('input', () => {
+      gpuCount = Number(slider.value);
+      out.textContent = `${gpuCount}/9`;
+      for (const b of buttons) b.classList.toggle('active', Number(b.dataset.stage) === gpuCount);
+      applyGpu();
+    });
+
+    const { label: coolingToggle } = makeToggle('Arrefecimento', coolingOn, on => {
+      coolingOn = on;
+      applyGpu();
+    });
+
+    viewerControls.append(lbl, slider, out, group, coolingToggle);
+    viewerControls.hidden = false;
+    applyGpu();
+    return;
+  }
+
+  if (entry.name === 'drug_lab') {
+    const apply = lvl => {
+      setNodePrefixVisible(model, name => {
+        if (name.startsWith('stage_01')) return lvl >= 1;
+        if (name.startsWith('stage_02')) return lvl >= 2;
+        if (name.startsWith('stage_03')) return lvl >= 3;
+        if (name.startsWith('stage_04')) return lvl >= 4;
+        return undefined;
+      });
+    };
+    const lbl = document.createElement('span');
+    lbl.className = 'ctrl-label';
+    lbl.textContent = 'Estágio:';
+    const { group } = makeStageButtons([
+      { value: 0, label: 'Base' },
+      { value: 1, label: 'Nível 1' },
+      { value: 2, label: 'Nível 2' },
+      { value: 3, label: 'Nível 3' },
+      { value: 4, label: 'Nível 4' },
+    ], 4, apply);
+    viewerControls.append(lbl, group);
+    viewerControls.hidden = false;
+    apply(4);
+    return;
+  }
+
+  if (entry.name === 'garden_plot') {
+    const apply = lvl => {
+      setNodePrefixVisible(model, name => {
+        if (name.startsWith('stage_01')) return lvl >= 1;
+        if (name.startsWith('stage_02')) return lvl >= 2;
+        if (name.startsWith('stage_03')) return lvl >= 3;
+        return undefined;
+      });
+    };
+    const lbl = document.createElement('span');
+    lbl.className = 'ctrl-label';
+    lbl.textContent = 'Estágio:';
+    const { group } = makeStageButtons([
+      { value: 0, label: 'Base' },
+      { value: 1, label: 'Nível 1' },
+      { value: 2, label: 'Nível 2' },
+      { value: 3, label: 'Nível 3' },
+    ], 3, apply);
+    viewerControls.append(lbl, group);
+    viewerControls.hidden = false;
+    apply(3);
+    return;
+  }
+
+  if (entry.name === 'workbench') {
+    const apply = lvl => {
+      setNodePrefixVisible(model, name => {
+        if (name.startsWith('upgrade_01')) return lvl >= 1;
+        if (name.startsWith('upgrade_02')) return lvl >= 2;
+        if (name.startsWith('upgrade_03')) return lvl >= 3;
+        return undefined;
+      });
+    };
+    const lbl = document.createElement('span');
+    lbl.className = 'ctrl-label';
+    lbl.textContent = 'Estágio:';
+    const { group } = makeStageButtons([
+      { value: 0, label: 'Base' },
+      { value: 1, label: 'Nível 1' },
+      { value: 2, label: 'Nível 2' },
+      { value: 3, label: 'Nível 3' },
+    ], 3, apply);
+    viewerControls.append(lbl, group);
+    viewerControls.hidden = false;
+    apply(3);
+    return;
+  }
+
+  if (entry.name === 'water_collector') {
+    let waterLvl = 3;
+    let filterOn = true;
+    const apply = () => {
+      setNodePrefixVisible(model, name => {
+        if (name.startsWith('level_01')) return waterLvl >= 1;
+        if (name.startsWith('level_02')) return waterLvl >= 2;
+        if (name.startsWith('level_03')) return waterLvl >= 3;
+        if (name === 'upgrade_filter_carbon') return filterOn;
+        return undefined;
+      });
+    };
+    const lbl = document.createElement('span');
+    lbl.className = 'ctrl-label';
+    lbl.textContent = 'Água:';
+    const { group } = makeStageButtons([
+      { value: 0, label: 'Base' },
+      { value: 1, label: 'Nível 1' },
+      { value: 2, label: 'Nível 2' },
+      { value: 3, label: 'Nível 3' },
+    ], waterLvl, val => { waterLvl = val; apply(); });
+    const { label: filterToggle } = makeToggle('Filtro', filterOn, on => {
+      filterOn = on;
+      apply();
+    });
+    viewerControls.append(lbl, group, filterToggle);
+    viewerControls.hidden = false;
+    apply();
+    return;
+  }
+
+  viewerControls.hidden = true;
 }
 
 document.getElementById('viewer-close').addEventListener('click', () => viewer.classList.remove('open'));

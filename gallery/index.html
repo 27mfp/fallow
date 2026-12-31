@@ -38,6 +38,13 @@
   #viewer button { background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; border-radius: 4px; }
   #viewer button.active { border-color: var(--accent); color: var(--accent); }
   #viewer .info { font-size: 12px; color: var(--muted); }
+  #viewer-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+  #viewer-controls .ctrl-label { color: var(--muted); }
+  #viewer-controls output { color: var(--accent); font-weight: bold; min-width: 24px; display: inline-block; }
+  #viewer-controls .btn-group { display: flex; flex-wrap: wrap; gap: 4px; }
+  #viewer-controls input[type="range"] { width: 120px; accent-color: var(--accent); }
+  #viewer-controls label.ctrl-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
+  #viewer-controls label.ctrl-toggle input { accent-color: var(--accent); margin: 0; }
   #loading { padding: 40px 28px; color: var(--muted); font-size: 13px; }
 </style>
 <link rel="stylesheet" href="./showcase.css">
@@ -61,6 +68,7 @@
   <button data-cat="edificios">Edifícios</button>
   <button data-cat="veiculos">Veículos</button>
   <button data-cat="props">Props</button>
+  <button data-cat="interiores">Interiores</button>
   <button data-cat="personagens">Personagens</button>
   <button data-cat="armas">Armas</button>
   <button data-cat="itens">Itens</button>
@@ -84,6 +92,7 @@
       <span id="viewer-anims"></span>
       <button id="viewer-close">Fechar</button>
     </div>
+    <div id="viewer-controls" hidden></div>
     <div class="info" id="viewer-info"></div>
   </div>
 </div>
