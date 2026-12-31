@@ -1537,36 +1537,113 @@ def gpu_rig():
         box(f"back_harness_{row_idx}", (0.68, 0.028, 0.024), (0.0, -0.19, sz + 0.20),
             led_a if row_idx == 1 else cable_m)
 
+    copper = mat("cobre", "metal_rust", 0.42, 0.55)
+    for s in (-1, 1):
+        for z in (0.09, 1.4):
+            cyl("bolt", 0.014, 0.014, (s * px, 0.285 if z > 1 else 0.27, z), chrome_m, 6, (HALF_PI, 0, 0))
+        box("ram", (0.012, 0.16, 0.065), (0.24 + s * 0.029, 0.02, 0.133), pcb_m)
+        for i in range(2):
+            box("cpu_fin", (0.008, 0.096, 0.025), (0.12 + s * (0.012 + i * 0.021), 0.02, 0.165), metal_m)
+    for i in range(5):
+        box("grille", (0.142, 0.01, 0.009), (-0.21, 0.185, 0.126 + 0.02 * i), gpu_m)
+    box("switch", (0.29, 0.075, 0.065), (0.15, 0.145, 0.134), frame_m)
+    for i in range(3):
+        x = 0.055 + i * 0.09
+        box("rj45", (0.042, 0.022, 0.028), (x, 0.188, 0.137), chrome_m)
+        limb_chain(
+            "ethernet",
+            [((x, 0.2, 0.137), 0.007), ((x, 0.22, 0.21 + i * 0.015), 0.007), ((0.32, 0.15, 0.25), 0.007)],
+            pcb_m,
+            verts=3,
+        )
+    box("display", (0.21, 0.04, 0.074), (0, 0.27, 1.43), gpu_m)
+    for i, length in enumerate((0.11, 0.16, 0.07)):
+        box(
+            "meter",
+            (length, 0.006, 0.009),
+            (0.08 - length / 2, 0.292, 1.412 + i * 0.018),
+            led_a if i == 2 else led_g,
+        )
+    for i, m in enumerate((red_m, led_a, cable_m)):
+        x = -0.35 - i * 0.014
+        limb_chain(
+            "pcie",
+            [
+                ((-0.29, 0.06, 0.18), 0.009),
+                ((x, 0.08, 0.23), 0.009),
+                ((x, 0.08, 1.34), 0.009),
+                ((x, -0.19, 1.26), 0.009),
+            ],
+            m,
+            verts=3,
+        )
+    for z in shelves:
+        strut("branch", (-0.35, 0.08, z + 0.2), (-0.32, -0.19, z + 0.2), 0.019, 0.02, cable_m)
+
+    def rotor(x, y, z, r, side):
+        # A carenagem fecha a traseira das ventoinhas.
+        make_mesh(
+            "intake",
+            [(x + r * math.cos(i * math.pi / 4), y, z + r * math.sin(i * math.pi / 4)) for i in range(8)],
+            [tuple(range(8))],
+            gpu_m,
+        )
+        for i in range(6):
+            a = i * math.pi / 3
+            make_mesh(
+                "blade",
+                [
+                    (x + r * d * math.cos(a + b), y + side * 0.005, z + r * d * math.sin(a + b))
+                    for d, b in ((0.12, 0), (0.85, 0.18), (0.94, 0.78), (0.32, 0.54))
+                ],
+                [(0, 1, 2, 3)],
+                metal_m,
+            )
+        cyl("hub", r * 0.25, 0.014, (x, y + side * 0.005, z), chrome_m, 5, (HALF_PI, 0, 0))
+
     finish_module("base_rack")
-    for row_idx, sz in enumerate(shelves):
-        for col_idx, gx in enumerate(gpu_xs):
-            gz = sz + 0.175
-            # Carenagem vertical da GPU (0.172 x 0.20 x 0.235)
-            box(f"gpu_shroud_{row_idx}_{col_idx}", (0.172, 0.20, 0.235),
-                (gx, 0.00, gz), shroud_m if (row_idx + col_idx) % 2 == 0 else gpu_m)
-            # Dissipador metálico aletado (visível nas laterais e topo da placa)
-            box(f"gpu_finblock_{row_idx}_{col_idx}", (0.182, 0.13, 0.215),
-                (gx, -0.035, gz), chrome_m)
-            # 2 ventoinhas duplas visíveis na face +Y (discos leves + calota 3D)
-            for fi, fz_off in enumerate((-0.056, 0.054)):
-                fan_disc_y(f"gpu_fan_{row_idx}_{col_idx}_{fi}",
-                           gx, 0.106, gz + fz_off, 0.048, 0.016, fan_m, verts=6)
-                hub_cap_y(f"gpu_hub_{row_idx}_{col_idx}_{fi}",
-                          gx, 0.114, gz + fz_off, 0.017, 0.014, gpu_m)
-            # LED de estado (maioria verde, 2 âmbar) — 8 tris cada
-            is_amber = (row_idx == 1 and col_idx == 2) or (row_idx == 2 and col_idx == 0)
-            led_chip_y(f"gpu_led_{row_idx}_{col_idx}",
-                       gx + 0.045, 0.104, gz + 0.106, 0.048, 0.014, 0.016,
-                       led_a if is_amber else led_g)
-            finish_module(f"slot_gpu_{row_idx * 3 + col_idx + 1:02d}")
+    for row, sz in enumerate(shelves):
+        for col, x in enumerate(gpu_xs):
+            z = sz + 0.18
+            profile_y(
+                "shroud",
+                [
+                    (x + dx, z + dz)
+                    for dx, dz in (
+                        (-0.086, -0.097),
+                        (-0.064, -0.117),
+                        (0.086, -0.117),
+                        (0.086, 0.098),
+                        (0.065, 0.117),
+                        (-0.086, 0.117),
+                    )
+                ],
+                0.075,
+                0.067,
+                shroud_m,
+            )
+            box("backplate", (0.17, 0.015, 0.226), (x, -0.103, z), metal_m)
+            for i in range(4):
+                box("fin", (0.18, 0.134, 0.032), (x, -0.033, z - 0.084 + i * 0.056), chrome_m)
+            limb_chain(
+                "heatpipe",
+                [((x + 0.09, y, z + dz), 0.009) for y, dz in
+                 ((-0.04, -0.084), (0.035, -0.107), (0.035, 0.107), (-0.04, 0.084))],
+                copper, verts=4,
+            )
+            box("edge", (0.13, 0.018, 0.032), (x, 0, sz + 0.065), led_a)
+            box("8pin", (0.052, 0.105, 0.034), (x, -0.143, z + 0.02), gpu_m)
+            for dz in (-0.055, 0.055):
+                rotor(x, 0.109, z + dz, 0.052, 1)
+            led_chip_y("led", x - 0.065, 0.108, z, 0.013, 0.012, 0.052, led_a if row == col else led_g)
+            finish_module(f"slot_gpu_{row * 3 + col + 1:02d}")
 
     box("fan_rail", (0.70, 0.032, 0.19), (0, -0.214, 1.31), shroud_m)
-    for gx in gpu_xs:
-        cyl("fan", 0.088, 0.022, (gx, -0.241, 1.31), fan_m, rot=(HALF_PI, 0, 0))
-        for angle in (0, math.pi / 3, 2 * math.pi / 3):
-            rbox("blade", (0.154, 0.010, 0.024), (gx, -0.256, 1.31), metal_m, rot=(0, angle, 0))
-        cyl("hub", 0.026, 0.016, (gx, -0.26, 1.31), gpu_m, rot=(HALF_PI, 0, 0))
-        led_chip_y("status", gx, py + 0.02, 1.433, 0.065, 0.012, 0.016, led_g)
+    for x in gpu_xs:
+        rotor(x, -0.235, 1.31, 0.092, -1)
+        for a in (-0.7, 0.7):
+            rbox("guard", (0.21, 0.009, 0.009), (x, -0.25, 1.31), metal_m, rot=(0, a, 0))
+        strut("wire", (x, -0.235, 1.22), (x + 0.07, -0.19, 1.26), 0.012, 0.012, cable_m)
     finish_module("upgrade_cooling_fans")
     export_glb("gpu_rig")
 
@@ -2151,42 +2228,55 @@ def loot_bag():
             (-0.180 * sy, z_floor + 0.085 * sz),
         ]
 
-    # --- Corpo duffel tático multi-secção (X = -0.45 .. +0.45, base exata em z = 0.000) ---
-    sections = [
-        (-0.44, duffel_ring(0.76, 0.80, 0.018)),
-        (-0.33, duffel_ring(0.95, 0.96, 0.000)),
-        (-0.14, duffel_ring(1.03, 1.04, 0.000)),
-        ( 0.02, duffel_ring(1.06, 1.06, 0.000)),
-        ( 0.18, duffel_ring(1.02, 1.02, 0.000)),
-        ( 0.34, duffel_ring(0.94, 0.94, 0.000)),
-        ( 0.44, duffel_ring(0.74, 0.78, 0.018)),
-    ]
-    loft_x("bag_body", sections, tarp_m, cap_ends=True)
-
-    # Fundo impermeável reforçado (assente exatamente em z = 0.000)
-    box("bottom_guard", (0.68, 0.275, 0.022), (0.0, 0.0, 0.011), base_m)
-
-    # --- Bolsos laterais nas extremidades (-X, +X) com abas ---
-    for sx in (-1, 1):
-        px = sx * 0.445
-        box(f"end_pocket_{sx}", (0.055, 0.21, 0.19), (px, 0.0, 0.165), tarp_d)
-        rbox(f"end_flap_{sx}", (0.062, 0.22, 0.052), (px + sx * 0.005, 0.0, 0.258),
-             tarp_m, rot=(0.0, sx * 0.20, 0.0))
-        box(f"end_buckle_{sx}", (0.016, 0.044, 0.026), (px + sx * 0.032, 0.0, 0.228), strap_m)
-
-    # --- 2 Bolsos frontais (+Y) com abas inclinadas ---
-    for i, ox in enumerate((-0.17, 0.17)):
-        box(f"front_pocket_{i}", (0.21, 0.040, 0.165), (ox, 0.180, 0.145), tarp_d)
-        rbox(f"front_flap_{i}", (0.22, 0.046, 0.054), (ox, 0.186, 0.225),
-             tarp_m, rot=(-0.22, 0.0, 0.0))
-        box(f"front_tab_{i}", (0.036, 0.016, 0.032), (ox, 0.206, 0.195), strap_m)
-
-    # --- Fecho-éclair metálico central no topo ---
-    box("zip_flap", (0.72, 0.064, 0.018), (0.0, 0.0, 0.354), strap_m)
-    box("zip_teeth", (0.68, 0.024, 0.014), (0.0, 0.0, 0.365), chrome_m)
-    for i, zx in enumerate((-0.05, 0.06)):
-        rbox(f"zip_pull_{i}", (0.036, 0.018, 0.014), (zx, 0.012 * (1 if i == 0 else -1), 0.376),
-             metal_m, rot=(0.25, 0.18 if i == 0 else -0.22, 0.0))
+    # Tecido comprimido sob as cintas, com vincos entre as secções.
+    sections = []
+    for x, w, h in [
+        (-0.405, 0.78, 0.81),
+        (-0.32, 0.98, 0.95),
+        (-0.22, 0.96, 0.96),
+        (-0.16, 1.04, 1),
+        (-0.11, 1, 0.97),
+        (0.02, 1.06, 1.02),
+        (0.13, 1.01, 1),
+        (0.22, 0.96, 0.96),
+        (0.29, 1, 0.98),
+        (0.405, 0.79, 0.82),
+    ]:
+        ring = duffel_ring(w, h, 0.015)
+        ring.insert(3, (0.171 * w, 0.16 + x * 0.06))
+        ring.insert(8, (-0.166 * w, 0.18 - x * 0.09))
+        sections.append((x, ring))
+    loft_x("bag_body", sections, tarp_m)
+    box("bottom_guard", (0.76, 0.295, 0.052), (0, 0, 0.043), base_m)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            box("foot", (0.085, 0.062, 0.024), (s * 0.32, t * 0.11, 0.012), strap_m)
+        loft_x(
+            "pouch",
+            sorted(
+                [
+                    (s * x, duffel_ring(w, h, 0.055))
+                    for x, w, h in ((0.378, 0.73, 0.68), (0.447, 0.75, 0.64), (0.485, 0.58, 0.52))
+                ]
+            ),
+            tarp_d,
+        )
+        rbox("flap", (0.094, 0.221, 0.038), (s * 0.44, 0, 0.26), tarp_m, rot=(0, s * 0.38, 0))
+        box("tab", (0.014, 0.042, 0.084), (s * 0.483, 0, 0.202), strap_m)
+        box("stud", (0.012, 0.024, 0.021), (s * 0.491, 0, 0.186), metal_m)
+    profile_x("cargo", [(0.16, 0.061), (0.216, 0.076), (0.224, 0.205), (0.17, 0.248)], 0.34, 0, tarp_d)
+    rbox("lid", (0.35, 0.069, 0.024), (0, 0.199, 0.232), tarp_m, rot=(-0.48, 0, 0))
+    for z in (0.11, 0.159):
+        for i in range(5):
+            box("molle", (0.055, 0.014, 0.024), ((i - 2) * 0.064, 0.222, z), pad_m)
+    box("patch", (0.086, 0.01, 0.041), (0.092, 0.235, 0.198), mat("label", "wood_light"))
+    box("id", (0.059, 0.004, 0.009), (0.092, 0.242, 0.199), strap_m)
+    for s in (-1, 1):
+        strut("flap", (0, -0.019, 0.354), (s * 0.36, -0.019, 0.327), 0.024, 0.048, strap_m)
+        strut("zip", (0, 0.011, 0.359), (s * 0.36, 0.011, 0.332), 0.012, 0.014, chrome_m)
+        strut("zip_end", (s * 0.352, -0.008, 0.326), (s * 0.404, -0.008, 0.281), 0.018, 0.049, strap_m)
+        box("slider", (0.032, 0.026, 0.016), (s * 0.029, 0.011, 0.366), metal_m)
+        rbox("pull", (0.014, 0.052, 0.009), (s * 0.038, 0.036, 0.375), chrome_m, rot=(0, 0, -s * 0.35))
 
     # --- 2 Cintas de compressão com fivelas a abraçar o corpo ---
     for bx in (-0.21, 0.21):
@@ -2208,34 +2298,53 @@ def loot_bag():
             faces.append((i, n + i, n + j, j))
             faces.append((2 * n + j, 3 * n + j, 3 * n + i, 2 * n + i))
         make_mesh(f"comp_strap_{bx:.2f}", v, faces, mat_ref=strap_m)
-        box(f"buckle_front_{bx:.2f}", (0.068, 0.022, 0.044), (bx, 0.194, 0.21), metal_m)
-        box(f"buckle_top_{bx:.2f}", (0.068, 0.048, 0.020), (bx, -0.070, 0.362), metal_m)
+        box("socket", (0.068, 0.023, 0.032), (bx, 0.197, 0.193), metal_m)
+        box("tongue", (0.042, 0.018, 0.037), (bx, 0.198, 0.221), strap_m)
+        for side in (-1, 1):
+            box("clip", (0.011, 0.025, 0.027), (bx + side * 0.026, 0.197, 0.22), chrome_m)
+        box("release", (0.036, 0.007, 0.015), (bx, 0.211, 0.193), base_m)
 
     # --- Pegas superiores reforçadas (2 alças em arco + punho central) ---
     for sy in (-1, 1):
-        strut(f"handle_l_{sy}", (-0.17, sy * 0.11, 0.345), (-0.09, sy * 0.04, 0.422),
-              0.028, 0.014, strap_m)
-        strut(f"handle_r_{sy}", ( 0.17, sy * 0.11, 0.345), ( 0.09, sy * 0.04, 0.422),
-              0.028, 0.014, strap_m)
-        strut(f"handle_mid_{sy}", (-0.09, sy * 0.04, 0.422), (0.09, sy * 0.04, 0.422),
-              0.028, 0.014, strap_m)
-    box("handle_wrap", (0.145, 0.056, 0.036), (0.0, 0.0, 0.418), pad_m)
+        strut(f"handle_l_{sy}", (-0.17, sy * 0.11, 0.345), (-0.09, sy * 0.04, 0.422), 0.028, 0.014, strap_m)
+        strut(f"handle_r_{sy}", (0.17, sy * 0.11, 0.345), (0.09, sy * 0.04, 0.422), 0.028, 0.014, strap_m)
+        strut(
+            f"handle_mid_{sy}", (-0.09, sy * 0.04, 0.422), (0.09, sy * 0.04, 0.422), 0.028, 0.014, strap_m
+        )
+    box("handle_wrap", (0.145, 0.106, 0.046), (0.0, 0.0, 0.418), pad_m)
 
     # --- Alça de ombro a cair junto à base (mantém Y total <= 0.44 m e minZ = 0.000) ---
     for sx in (-1, 1):
-        box(f"dring_{sx}", (0.024, 0.034, 0.034), (sx * 0.415, -0.095, 0.255), chrome_m)
+        limb_chain(
+            "clip",
+            [
+                ((sx * x, -0.128, z), 0.007)
+                for x, z in (
+                    (0.39, 0.27),
+                    (0.41, 0.288),
+                    (0.444, 0.265),
+                    (0.433, 0.222),
+                    (0.409, 0.216),
+                    (0.39, 0.27),
+                )
+            ],
+            chrome_m,
+            verts=4,
+        )
     limb_chain(
         "shoulder_strap",
         [
-            ((-0.415, -0.100, 0.245), 0.012),
-            ((-0.39,  -0.160, 0.115), 0.012),
-            ((-0.24,  -0.200, 0.018), 0.012),
-            (( 0.00,  -0.202, 0.016), 0.013),
-            (( 0.24,  -0.198, 0.018), 0.012),
-            (( 0.39,  -0.155, 0.120), 0.012),
-            (( 0.415, -0.100, 0.245), 0.012),
+            ((-0.415, -0.128, 0.221), 0.012),
+            ((-0.39, -0.160, 0.115), 0.012),
+            ((-0.24, -0.200, 0.018), 0.012),
+            ((0.00, -0.202, 0.016), 0.013),
+            ((0.24, -0.198, 0.018), 0.012),
+            ((0.39, -0.155, 0.120), 0.012),
+            ((0.415, -0.128, 0.221), 0.012),
         ],
-        strap_m, verts=5, embed=0.01,
+        strap_m,
+        verts=5,
+        embed=0.01,
     )
     # Almofada de ombro pousada exatamente em z = 0.000
     box("shoulder_pad", (0.21, 0.052, 0.026), (0.0, -0.198, 0.013), pad_m)
