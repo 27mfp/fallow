@@ -102,7 +102,9 @@ async function inventory(browser) {
 
   await page.evaluate(() => {
     const game = window.__zm;
-    for (const id of ['food_can', 'ammo_box']) {
+    // O personagem começa em roupa interior e com o contentor seguro cheio.
+    // Veste a camisola para ganhar espaço para os itens da captura.
+    for (const id of ['tshirt', 'food_can', 'ammo_box']) {
       const pickup = game.pickups().find(p => p.stacks[0]?.id === id);
       if (!pickup) throw new Error(`Item ausente do mundo: ${id}`);
       game.setPos(pickup.x, pickup.z);

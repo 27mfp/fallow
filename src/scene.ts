@@ -65,8 +65,9 @@ export function resize() {
   const h = Math.max(240, innerHeight);
   renderer.setSize(w, h);
 
-  // Render em baixa resolução ampliado com NearestFilter: look pixelizado.
-  const scale = 0.4;
+  // Render em resolução interna moderada ampliado com NearestFilter: mantém o
+  // look pixelizado com silhuetas mais legíveis para loot e personagens.
+  const scale = 0.65;
   const rw = Math.max(260, Math.floor(w * scale));
   const rh = Math.max(160, Math.floor(h * scale));
   if (rt) rt.dispose();

@@ -8,7 +8,8 @@ Survival moderno estilo DayZ + extração estilo Tarkov/Zero Sievert + hideout i
 ## Câmara e visual
 - **Isométrica fixa estilo Project Zomboid**: yaw fixo (~45°), pitch ~30–35°, zoom limitado, sem rotação (ou rotação mínima opcional).
 - 3D low-poly pixelado (o PZ é 2D isométrico; mantemos 3D com câmara isométrica).
-- Telhados/paredes exteriores escondidos quando o jogador entra em edifícios (cutaway).
+- Cutaway: cada grupo de telhado/cobertura (incluindo beirais, alpendre, passagem do silo e as palas independentes do posto e da plataforma) é ocultado pela sua pegada orientada sempre que cobre o jogador; as paredes exteriores ficam translúcidas (0,18×) e o mobiliário só aparece no interior real do edifício. Coberturas independentes que não estão por cima continuam visíveis e o passeio descoberto ao lado do alpendre não esconde o telhado principal. Sob a pala da estação, o telhado e as paredes do edifício principal também abrem quando fica entre o jogador e a câmara, sem mostrar mobiliário fora do interior; no posto e no alpendre mantêm-se independentes.
+- Render interno pixelado a 0,65×, com loot no chão legível (silhueta mínima e sombra de contacto) sem alterar posições nem alcance.
 - Paleta moderna e sombria, dia/noite, chuva, névoa, texturas pixel 16×16.
 - Moodles no HUD (vida, fome, sede, energia, temperatura, peso).
 
@@ -91,7 +92,7 @@ A lista de POIs está decidida. A repartição por distrito, o loot e o risco s�
 - **Criação**: 8 backgrounds (ex-militar, mecânico, médico, agricultor, hacker, comerciante, criminoso, estudante) que dão níveis iniciais + +15% XP em 2–3 skills; **2 traits positivos + 1 negativo** (ex.: Mãos de ouro, Sangue-frio, Estômago de ferro, Mochileiro / Fome nervosa, Pernas curtas, Fraco, Azarado).
 
 ## Combate — tempo real twin-stick
-- **WASD** anda, **rato** aponta no plano do chão, **clique esquerdo** dispara/golpeia; **R** recarrega.
+- **WASD** anda, **rato** aponta no plano do chão, **clique esquerdo** dispara/golpeia; **R** recarrega. O movimento continua ativo com inventário, crafting ou contentor aberto; o clique para combater fica bloqueado nesses painéis.
 - Corpo a corpo em arco; armas de fogo com precisão que cai com distância e movimento.
 - Stamina, recarga, durabilidade/condição, mods simples (mira, silenciador, carregador).
 - Inimigos: zombies lentos/rápidos (som/visão), saqueadores (patrulha, persegue, atira, recua), chefe por dungeon.

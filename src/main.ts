@@ -49,6 +49,7 @@ interface DebugApi {
   setTime: (hour: number) => void;
   setWeather: (weather: Weather) => void;
   openTab: (tab: PanelTab) => boolean;
+  cutaway: () => ReturnType<World['cutawayState']>;
   setGender: (gender: Gender) => void;
   appearance: () => { gender: Gender; nodes: string[]; anim: string; armed: boolean };
 }
@@ -162,7 +163,6 @@ function updateHud(dt: number) {
 }
 
 function toggleInventory(tab?: PanelTab) {
-  keys.clear();
   const open = hud.toggle(tab);
   audio.playUiClick();
   updateHud(0);
@@ -223,7 +223,6 @@ function search(id: string) {
 }
 
 function openContainer(entry: Container) {
-  keys.clear();
   hud.openContainer(entry.id);
   search(entry.id);
 }
@@ -422,7 +421,6 @@ function useStation(kind: StationProp) {
     hud.toast('Descansaste. Energia e stamina recuperadas.');
     refresh();
   } else {
-    keys.clear();
     hud.open('crafting', STATION_TAB[kind]);
     updateHud(0);
   }
@@ -456,14 +454,25 @@ function attack() {
     (id, xp) => reward(gainSkillXp(skills, id, xp)))) refresh();
 }
 
+function isEditableTarget(target: EventTarget | null) {
+  return target instanceof HTMLElement && (target.isContentEditable ||
+    target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement);
+}
+
+addEventListener('focusin', e => {
+  if (isEditableTarget(e.target)) keys.clear();
+});
+
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (isEditableTarget(e.target)) return;
   const key = e.key.toLowerCase();
   // O Tab pertence ao inventário, mesmo com um botão focado ou o Shift da corrida premido.
   if (key === 'tab') e.preventDefault();
   if (!world) return;
   if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
-    if (!hud.isOpen && !(key === 'shift' && e.target instanceof HTMLButtonElement)) keys.add(key);
+    // WASD continua a mover o personagem com inventário, crafting ou contentor aberto.
+    if (!(key === 'shift' && e.target instanceof HTMLButtonElement)) keys.add(key);
     return;
   }
   if (e.repeat) return;
@@ -532,7 +541,7 @@ function simulate(dt: number) {
   if (!world) return;
   const player = world.player;
 
-  const input = hud.isOpen ? { x: 0, z: 0 } : moveInput();
+  const input = moveInput();
   const sprint = keys.has('shift') && inventory.vitals.stamina >= 8 && inventory.vitals.energy > 0;
   const speed = SPEED * inventory.speedMultiplier * (sprint ? 1.48 : 1);
   const ox = pos.x, oz = pos.z;
@@ -630,11 +639,11 @@ async function start() {
       setTime: hour => { atmosphere.setTimeOfDay(hour); updateAtmosphere(0); updateHud(0); },
       setWeather: weather => { atmosphere.setWeather(weather); updateAtmosphere(0); updateHud(0); },
       openTab: tab => {
-        keys.clear();
         const open = hud.open(tab);
         updateHud(0);
         return open;
       },
+      cutaway: () => world!.cutawayState(),
       setGender,
       appearance: () => ({
         gender, nodes: visibleOutfit(world!.player), anim: world!.player.anim?.current ?? '',

@@ -82,13 +82,15 @@ partilhada, revê cada modelo afetado antes de selecionar o que regenerar.
 ```sh
 npm run build
 node scripts/capture.mjs all
+node scripts/verify.mjs
 python3 blender/chars/validate_rig.py
 blender --background --python blender/chars/validate_rig.py
 git diff --cached --check
 ```
 
-- O script de capturas depende do Playwright instalado pelo `playwright-cli`
-  do sistema e do Chromium. Por omissão, grava em `/tmp/opencode/zm-frames`.
+- `capture.mjs` e `verify.mjs` dependem do Playwright instalado pelo
+  `playwright-cli` do sistema e do Chromium. Por omissão, as capturas gravam em
+  `/tmp/opencode/zm-frames`.
 - Lê o log e inspeciona os PNG. Exige `LAYOUT ISSUES: nenhum`, ausência de
   erros de consola e marcha e perseguição coerentes. O script imprime problemas
   de layout e erros de consola, pelo que o código de saída é insuficiente.

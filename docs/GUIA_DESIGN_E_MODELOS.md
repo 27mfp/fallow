@@ -167,8 +167,15 @@ telhado e HVAC. `rooftop_*` satisfaz a mesma regra. Mantém cada cobertura
 e acessório como objeto separado para o motor poder alternar a visibilidade.
 Prateleiras, balcões, divisórias e sinalética presa à fachada podem ficar
 visíveis, desde que o interior continue legível. Em `world.ts`,
-`updateCutaway()` muda a visibilidade dos nós `roof*` quando o jogador
-entra ou sai da caixa local do edifício, com margem de 0,25 m.
+`updateCutaway()` agrupa os nós `roof*` por cobertura e calcula a pegada
+orientada de cada grupo a partir do GLB. Cada cobertura oculta-se quando o
+jogador está por baixo dela (margem de 0,02 m), sem esconder as restantes.
+Alpendres, pórticos e palas exteriores com prefixo próprio devem ser
+registados em `EXTERNAL_ROOF_GROUPS` para manterem pegada independente;
+`opensBuilding` abre também o telhado principal quando a cobertura fica
+entre o jogador e a câmara. Dentro do edifício ou sob a pala da estação, as
+paredes exteriores passam a translúcidas (0,18×) e o mobiliário só aparece
+no interior real.
 
 - Cobertura plana: usa `flat_roof(..., loc=(x, y))` para posicionar a laje.
   `parapet_roof()` faz isso e acrescenta platibandas. O combinado

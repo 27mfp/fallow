@@ -69,9 +69,11 @@ const ACCESSORY_LOOT: typeof RURAL_LOOT = [
 /** Alcance da proximidade mostrada no inventário, em metros. */
 const NEARBY_RADIUS = 3;
 
-const RING = new THREE.RingGeometry(0.39, 0.44, 32);
-const DIM_RING = new THREE.MeshBasicMaterial({ color: 0xb7c46a, transparent: true, opacity: 0.62, depthWrite: false });
-const BRIGHT_RING = new THREE.MeshBasicMaterial({ color: 0xe7f396, transparent: true, opacity: 0.96, depthWrite: false });
+const RING = new THREE.RingGeometry(0.38, 0.44, 40);
+const DIM_RING = new THREE.MeshBasicMaterial({ color: 0xb7c46a, transparent: true, opacity: 0.5, depthWrite: false });
+const BRIGHT_RING = new THREE.MeshBasicMaterial({ color: 0xe7f396, transparent: true, opacity: 0.94, depthWrite: false });
+const SHADOW = new THREE.CircleGeometry(1, 24);
+const SHADOW_MATERIAL = new THREE.MeshBasicMaterial({ color: 0x10140f, transparent: true, opacity: 0.2, depthWrite: false });
 
 export class Pickups {
   private entries: Pickup[] = [];
@@ -135,8 +137,13 @@ export class Pickups {
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     const width = Math.hypot(size.x, size.z);
-    const scale = width < 0.32 ? 1.8 : width < 0.5 ? 1.45 : 1.15;
-    const radius = Math.max(0.44, width * scale / 2);
+    const baseScale = width < 0.32 ? 1.8 : width < 0.5 ? 1.45 : 1.15;
+    // O raio de recolha e a colocação mantêm o cálculo original para não
+    // alterar posições, colisões nem saves. Só a leitura visual é reforçada.
+    const radius = Math.max(0.44, width * baseScale / 2);
+    const span = Math.max(width, size.y * 0.85);
+    const visualScale = Math.min(3,
+      Math.max(baseScale, 0.5 / Math.max(span, 0.001), 0.11 / Math.max(size.y, 0.001)));
     const origin = { x: data.x, z: data.z };
     const embedded = !!(options.restore || options.seed) && collides(data.x, data.z, 0.1, this.colliders);
     const ground = options.restore && !embedded ? origin
@@ -146,13 +153,24 @@ export class Pickups {
     const group = new THREE.Group();
     group.position.set(ground.x, this.heightAt(ground.x, ground.z) + 0.009, ground.z);
     const pivot = new THREE.Group();
-    model.position.set(-center.x * scale, -box.min.y * scale + 0.019, -center.z * scale);
-    model.scale.setScalar(scale);
+    model.position.set(-center.x * visualScale, -box.min.y * visualScale + 0.019, -center.z * visualScale);
+    model.scale.setScalar(visualScale);
     pivot.add(model);
+    const shadow = new THREE.Mesh(SHADOW, SHADOW_MATERIAL);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.0005;
+    shadow.scale.set(
+      Math.max(0.18, Math.min(0.42, size.x * visualScale * 0.34)),
+      Math.max(0.18, Math.min(0.42, size.z * visualScale * 0.34)),
+      1,
+    );
+    shadow.renderOrder = 0;
     const ring = new THREE.Mesh(RING, DIM_RING);
     ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.001;
     ring.scale.setScalar(Math.max(1, radius / 0.44));
-    group.add(pivot, ring);
+    ring.renderOrder = 1;
+    group.add(shadow, pivot, ring);
     scene.add(group);
     this.entries.push({ ...data, ...ground, id: this.nextId++, group, model: pivot, ring });
     return true;

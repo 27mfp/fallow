@@ -39,6 +39,23 @@ interface BuildingSpec {
   furniture?: readonly string[];
 }
 
+// Coberturas independentes do edifício: alpendre e passagem para o silo não
+// podem alargar a pegada do telhado principal, tal como as palas do posto e
+// da plataforma. Os restantes nós roof*/rooftop* pertencem ao grupo principal.
+// A pala da estação abre também o edifício principal porque fica entre o
+// jogador e a câmara; o posto e o alpendre mantêm-se independentes.
+interface RoofGroupDef {
+  prefix: string;
+  opensBuilding?: boolean;
+}
+const EXTERNAL_ROOF_GROUPS: Partial<Record<keyof typeof BUILDING_SPECS, readonly RoofGroupDef[]>> = {
+  house_a: [{ prefix: 'roof_house_a_porch' }],
+  house_b: [{ prefix: 'roof_house_b_portico' }],
+  farm_barn: [{ prefix: 'roof_silo_connector_roof' }],
+  gas_station: [{ prefix: 'roof_gas_canopy' }],
+  train_station: [{ prefix: 'roof_station_canopy', opensBuilding: true }],
+};
+
 const BUILDING_SPECS = {
   house_a: { width: 5.8, depth: 7.4, thickness: 0.24, gap: 0.85,
     furniture: ['interior_bed', 'interior_bench_seat', 'interior_pantry_frame', 'interior_partition', 'interior_table'] },
@@ -93,12 +110,31 @@ const INTERIORS: Record<keyof typeof BUILDING_SPECS, readonly (readonly [Contain
   ],
 };
 
+interface RoofGroup {
+  nodes: THREE.Object3D[];
+  originalVisible: boolean[];
+  footprint: RectCollider;
+  label: string;
+  external: boolean;
+  opensBuilding: boolean;
+  hidden: boolean;
+}
+
 interface Building extends RectCollider {
-  roofs: THREE.Object3D[];
+  roofs: RoofGroup[];
   furniture: THREE.Object3D[];
   walls: { material: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[];
   floor: number;
   inside: boolean;
+  opened: boolean;
+}
+
+export interface CutawayState {
+  label: string;
+  inside: boolean;
+  roofs: { label: string; nodes: string[]; hidden: boolean }[];
+  walls: { opacity: number; transparent: boolean; depthWrite: boolean }[];
+  furniture: boolean[];
 }
 
 export interface Footprint {
@@ -128,6 +164,7 @@ export interface World {
   footprints: Footprint[];
   layoutIssues: string[];
   updateCutaway: (px: number, pz: number) => void;
+  cutawayState: () => CutawayState[];
 }
 
 // Os modelos têm a frente virada para -Z em glTF.
@@ -248,10 +285,10 @@ export async function buildWorld(
     add(-(width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'lado-esq');
     add((width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'lado-dir');
 
-    const roofs: THREE.Object3D[] = [];
+    const roofNodes: THREE.Object3D[] = [];
     const cloned = new Map<THREE.Material, Building['walls'][number]>();
     function visit(node: THREE.Object3D, exterior = false) {
-      if (node.name.startsWith('roof')) roofs.push(node);
+      if (node.name.startsWith('roof')) roofNodes.push(node);
       const isWall = exterior || node.name.startsWith('wall_ext_');
       if (isWall && node instanceof THREE.Mesh) {
         const prepare = (original: THREE.Material) => {
@@ -275,6 +312,35 @@ export async function buildWorld(
       for (const child of node.children) visit(child, isWall);
     }
     visit(group);
+
+    // Cada grupo de cobertura recebe uma pegada orientada calculada a partir
+    // dos nós roof*/rooftop* reais do GLB. O grupo principal cobre o edifício;
+    // a pala do posto/plataforma é um grupo à parte e só se esconde por baixo.
+    const externalGroups = EXTERNAL_ROOF_GROUPS[name] ?? [];
+    const grouped = new Map<string, { nodes: THREE.Object3D[]; def?: RoofGroupDef }>();
+    for (const node of roofNodes) {
+      const def = externalGroups.find(group => node.name.startsWith(group.prefix));
+      const key = def ? `exterior:${def.prefix}` : 'edificio';
+      const entry = grouped.get(key);
+      if (entry) entry.nodes.push(node);
+      else grouped.set(key, { nodes: [node], def });
+    }
+    const roofs: RoofGroup[] = [...grouped.values()].map(({ nodes, def }) => {
+      const box = new THREE.Box3();
+      for (const node of nodes) box.union(localBox(node));
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const names = nodes.map(node => node.name).sort();
+      return {
+        nodes,
+        originalVisible: nodes.map(node => node.visible),
+        footprint: transformBounds(x, z, ry, center.x, center.z, size.x / 2, size.z / 2, `${name}:${names[0]}`),
+        label: names[0],
+        external: !!def,
+        opensBuilding: def?.opensBuilding === true,
+        hidden: false,
+      };
+    });
 
     const floorNode = group.children.find(node => node.name.startsWith('floor_'));
     const floor = floorNode ? localBox(floorNode).max.y : 0;
@@ -304,7 +370,7 @@ export async function buildWorld(
     });
     buildings.push({
       ...transformBounds(x, z, ry, 0, centerZ, width / 2, depth / 2, name),
-      roofs, furniture: pieces, walls: [...cloned.values()], floor, inside: false,
+      roofs, furniture: pieces, walls: [...cloned.values()], floor, inside: false, opened: false,
     });
     footprints.push({ ...fromBox(bounds, x, z, ry, name), kind: 'building' });
     group.position.set(x, 0, z);
@@ -471,18 +537,46 @@ export async function buildWorld(
     updateCutaway(px: number, pz: number) {
       for (const b of buildings) {
         const inside = contains(b, px, pz, 0.04);
-        if (inside === b.inside) continue;
-        b.inside = inside;
-        for (const roof of b.roofs) roof.visible = !inside;
-        for (const piece of b.furniture) piece.visible = inside;
-        for (const wall of b.walls) {
-          wall.material.opacity = inside ? wall.opacity * 0.22 : wall.opacity;
-          wall.material.transparent = inside || wall.transparent;
-          wall.material.depthWrite = !inside && wall.depthWrite;
-          wall.material.needsUpdate = true;
+        if (inside !== b.inside) {
+          b.inside = inside;
+          for (const piece of b.furniture) piece.visible = inside;
+        }
+        const opened = inside || b.roofs.some(roof =>
+          roof.opensBuilding && contains(roof.footprint, px, pz, 0.02));
+        if (opened !== b.opened) {
+          b.opened = opened;
+          for (const wall of b.walls) {
+            wall.material.opacity = opened ? wall.opacity * 0.18 : wall.opacity;
+            wall.material.transparent = opened || wall.transparent;
+            wall.material.depthWrite = !opened && wall.depthWrite;
+            wall.material.needsUpdate = true;
+          }
+        }
+        for (const roof of b.roofs) {
+          // Cada cobertura esconde-se pela sua própria pegada, inclusive beirais
+          // e palas. Sob a pala da estação o telhado principal também abre; as
+          // coberturas independentes ficam visíveis quando não estão por cima.
+          const under = contains(roof.footprint, px, pz, 0.02);
+          const hidden = under || (opened && !roof.external);
+          if (hidden === roof.hidden) continue;
+          roof.hidden = hidden;
+          roof.nodes.forEach((node, index) => {
+            node.visible = hidden ? false : roof.originalVisible[index];
+          });
         }
       }
     },
+    cutawayState: () => buildings.map(b => ({
+      label: b.label,
+      inside: b.inside,
+      roofs: b.roofs.map(roof => ({
+        label: roof.label, nodes: roof.nodes.map(node => node.name), hidden: roof.hidden,
+      })),
+      walls: b.walls.map(wall => ({
+        opacity: wall.material.opacity, transparent: wall.material.transparent, depthWrite: wall.material.depthWrite,
+      })),
+      furniture: b.furniture.map(piece => piece.visible),
+    })),
   };
 }
 

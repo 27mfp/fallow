@@ -10,7 +10,7 @@ Motor: Three.js + Vite + TypeScript, câmara isométrica fixa estilo Project Zom
 
 - [x] Design registado
 - [x] Câmara isométrica fixa (ortográfica, yaw/pitch fixos, zoom limitado)
-- [ ] Cutaway de telhados ao entrar em edifícios
+- [x] Cutaway por cobertura e interior translúcido ao entrar em edifícios
 - [x] Modelos visuais no Blender (edifícios, POIs, personagens, veículos, armas, itens, props e Cargo)
 - [ ] Mundo: Zona Rural (hub) + Cidade (raid)
 
@@ -40,6 +40,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 node scripts/capture.mjs layout   # valida sobreposições e tira mapa top-down
 node scripts/capture.mjs walk     # frames do ciclo de marcha
 node scripts/capture.mjs chase    # perseguição/ataque de zombies
+node scripts/verify.mjs           # regressão de WASD, alcance e cutaway
 ```
 
 ## Coordenação (T3 Code)
