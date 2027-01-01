@@ -387,10 +387,13 @@ function buildComponentsSection() {
   const chipRow = el('div', 'filter-chips lab-static-chips');
   chipRow.setAttribute('role', 'group');
   chipRow.setAttribute('aria-label', 'Category filter sample');
-  for (const [label, pressed] of [['All', true], ['Weapon', false], ['Consumable', false], ['Material', false]] as const) {
-    const button = el('button', '', label);
+  for (const [name, label, pressed] of [['grid', 'All', true], ['blade', 'Weapon', false], ['food', 'Consumable', false], ['wrench', 'Material', false]] as const) {
+    const button = el('button');
     button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
     button.setAttribute('aria-pressed', String(pressed));
+    button.append(icon(name));
     chipRow.append(button);
   }
   const filteredRow = el('div', 'lab-tile-row');
