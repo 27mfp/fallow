@@ -33,6 +33,7 @@ Run the commands below at the repo root, inside the active worktree.
 | [scripts/capture.mjs](scripts/capture.mjs) | Playwright captures of rural layout, walk, chase, motion and inventory. |
 | [scripts/verify.mjs](scripts/verify.mjs) | Regression for WASD, movement, interaction, weapons, cutaway and occlusion. |
 | [scripts/anim-videos.mjs](scripts/anim-videos.mjs) | Animation videos, contact sheets and occlusion/hint captures. |
+| [lab/](lab/) and [src/lab/](src/lab/) | Static items and UI lab page, built with `npm run build:lab`. |
 
 ## Project rules
 

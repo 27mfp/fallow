@@ -67,7 +67,7 @@ The POI list is decided. The split by district, loot and risk are a first propos
 - Placement: never on built-in furniture or in the free metre behind the door, with room for the player in front. The map layout validation checks this.
 
 ## Keys, safes and locked rooms
-> State: every raid building has a **safe** (Green Key), a **special room** with a locked door (Purple Key) and an **inner vault** inside it (Legendary Key). Keys are generic and consumed on use; they drop from containers and map pickups with per-building percentages. Each shop/house has its own loot profile, and locked areas roll better tables. Lockpick sets are not used on these locks yet.
+> State: every raid building has a **safe** (Green Key), a **special room** with a locked door (Purple Key) and an **inner vault** inside it (Legendary Key). Locked purple and gold doors show a frosted veil and the room contents stay hidden until the door opens; the prompt only names the key when the player carries it. Keys are generic and consumed on use; they drop from containers and map pickups with per-building percentages. Each shop/house has its own loot profile, and locked areas roll better tables. Lockpick sets are not used on these locks yet.
 
 ## Raid and extraction
 > State: the first playable raid loop is in — travel by train from the hub station, extract on the train (every 12 minutes with a 90-second window) or by car (battery, tire and fuel can), with an on-screen raid timer. The tunnel, optional raid objectives and the full city districts are still in the roadmap.

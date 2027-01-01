@@ -13,6 +13,7 @@ Engine: Three.js + Vite + TypeScript, fixed isometric camera in the style of Pro
 - [x] Cutaway by cover, see-through interior and line-of-sight occlusion behind buildings
 - [x] Visual models in Blender (buildings, POIs, characters, vehicles, weapons, items, props and Cargo)
 - [x] Start menu, 3 local save slots, starting outfits, pause menu, extraction summary, autosave and Save & quit
+- [x] Icon-first HUD and inventory, hidden empty clothing slots, blurred locked doors and items/UI lab
 - [x] Safe rural hub: lootable interiors, crafting, skills, hideout upgrades, Black Market radio and trader stall, offline production
 - [x] Seeded 88×88 raid town (4 shops + 4 houses) with signs, sidewalks and props, loot profiles with drop percentages, loot and enemies reset per raid
 - [x] Keys (green, purple, legendary), locked safes, special rooms with locked doors and inner vaults
@@ -40,6 +41,16 @@ It needs an HTTP server at the project root:
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1
 # http://127.0.0.1:8765/gallery/
+```
+
+## Items and UI lab
+
+`lab/` is a static catalogue of every item, icon, vital state and UI component with the real game styles. It helps compare states and request changes.
+
+```sh
+npm run build:lab
+python3 -m http.server 8765 --bind 127.0.0.1
+# http://127.0.0.1:8765/lab/
 ```
 
 ## Frame-by-frame checks
