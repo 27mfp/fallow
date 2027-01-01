@@ -39,11 +39,14 @@ export const STATION_ACTIONS = {
   water_collector: 'Use water collector',
   bed: 'Rest on the bed',
   radio: 'Open Black Market',
+  train_depart: 'Travel to the raid',
+  train_extract: 'Take the train to the hub',
+  car_extract: 'Escape by car',
 } as const;
 
 export type StationProp = keyof typeof STATION_ACTIONS;
 export interface StationPoint { kind: StationProp; x: number; z: number }
-export const STATION_TAB: Record<Exclude<StationProp, 'bed' | 'radio'>, StationKind> = {
+export const STATION_TAB: Record<Exclude<StationProp, 'bed' | 'radio' | 'train_depart' | 'train_extract' | 'car_extract'>, StationKind> = {
   workbench: 'workbench', campfire: 'campfire', drug_lab: 'drug_lab', garden_plot: 'garden_plot',
   gpu_rig: 'workbench', water_collector: 'workbench',
 };

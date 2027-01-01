@@ -9,8 +9,9 @@ import {
 import type { Inventory } from '../inventory';
 import { updateCamera } from '../scene';
 import type { Hud } from '../ui/hud';
-import { RESPAWN, WORLD_LIMIT, type World } from '../world';
+import { RESPAWN, type World } from '../world';
 import type { ControlState, PointerState } from './input';
+import type { Zone } from '../world';
 import {
   CROUCH_NATURAL, CROUCH_SPEED, JOG_NATURAL, JOG_SPEED, JUMP_GRAVITY, JUMP_VELOCITY, LOCOMOTION, RUN_NATURAL,
   RUN_SPEED, SPRINT_MIN_HOLD, STAMINA_EXHAUSTED, STAMINA_RECOVERED, STEP_CONTACTS, WALK_NATURAL, WALK_SPEED,
@@ -64,6 +65,8 @@ export interface SimulationDeps {
   updateHud(dt: number): void;
   toggleInventory(): boolean | void;
   hoverPickupAt(x: number, y: number): void;
+  zone?: () => Zone;
+  onDeath?: () => void;
 }
 
 export function createSimulation(deps: SimulationDeps) {
@@ -117,7 +120,7 @@ export function createSimulation(deps: SimulationDeps) {
     const maxSpeed = (motion.crouched ? CROUCH_SPEED : sprint ? RUN_SPEED : jog ? JOG_SPEED : WALK_SPEED)
       * inventory.speedMultiplier;
     const ox = pos.x, oz = pos.z;
-    moveWithCollision(pos, input.x * maxSpeed * dt, input.z * maxSpeed * dt, PLAYER_RADIUS, world.colliders, WORLD_LIMIT);
+    moveWithCollision(pos, input.x * maxSpeed * dt, input.z * maxSpeed * dt, PLAYER_RADIUS, world.colliders, world.limit);
     const movedDist = Math.hypot(pos.x - ox, pos.z - oz);
     player.moving = movedDist > 1e-4;
     const actualSpeed = dt > 0 ? movedDist / dt : 0;
@@ -241,7 +244,7 @@ export function createSimulation(deps: SimulationDeps) {
     motion.graceTimer = Math.max(0, motion.graceTimer - dt);
     inventory.tick(dt, sprint && player.moving, !player.attackTimer);
     const danger = updateAtmosphere(dt);
-    updateMobs(dt, world.mobs, pos, world.colliders, WORLD_LIMIT, (damage, source) => {
+    updateMobs(dt, world.mobs, pos, world.colliders, world.limit, (damage, source) => {
       if (motion.graceTimer > 0 || !inventory.vitals.hp) return;
       inventory.changeVital('hp', -damage * (1 - inventory.armor));
       const dx = source.x - pos.x, dz = source.z - pos.z;
@@ -257,6 +260,11 @@ export function createSimulation(deps: SimulationDeps) {
     }, danger, variant => audio.playZombieGroan(variant), motion.crouched);
     for (const mob of world.mobs) mob.group.position.y = world.heightAt(mob.pos.x, mob.pos.z);
     if (inventory.vitals.hp <= 0) {
+      if (deps.zone?.() === 'raid') {
+        inventory.respawn();
+        deps.onDeath?.();
+        return;
+      }
       const { stacks, ammo } = inventory.respawn();
       if (stacks.length || ammo) world.pickups.spawn({ ...pos, stacks, ammo, bag: true }, { fallback: pos });
       Object.assign(pos, RESPAWN);

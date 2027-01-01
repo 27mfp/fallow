@@ -12,11 +12,11 @@ export interface SaveMeta {
 
 export interface SaveData {
   inventory: InventoryState;
-  pickups: unknown[];
+  pickups?: unknown[];
   skills: string;
   stations: unknown;
   accessories: ItemId[];
-  containers: unknown[];
+  containers?: unknown[];
   quests?: unknown;
   market?: unknown;
   production?: unknown;
@@ -24,6 +24,8 @@ export interface SaveData {
   seed?: number;
   zone?: SaveZone;
   raidNumber?: number;
+  unlockedDoors?: string[];
+  raidElapsed?: number;
 }
 
 export function loadSave(): Partial<SaveData> {

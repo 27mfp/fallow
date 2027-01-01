@@ -19,6 +19,7 @@ import type { QuestLog } from '../quests';
 import type { World } from '../world';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
+import type { RaidClock } from '../game/raidTimer';
 
 const VITALS: Record<keyof Vitals, [string, UiIcon]> = {
   hp: ['Health', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Hunger', 'food'], thirst: ['Thirst', 'drop'], energy: ['Energy', 'moon'],
@@ -77,6 +78,7 @@ export class Hud {
   private minimap = new Minimap(get<HTMLCanvasElement>('minimap-canvas'));
   private help: HelpPanel;
   private quests: QuestJournal;
+  private raidStatus = el('section', '', 'raid-status');
   private muted = false;
   private lastMuted: boolean | null = null;
 
@@ -121,6 +123,9 @@ export class Hud {
     get('sound-toggle').addEventListener('click', actions.mute);
     this.help = new HelpPanel({ toggleHelp: () => this.toggleHelp(), toggleMute: actions.mute, isMuted: () => this.muted });
     this.quests = new QuestJournal(questLog, this.root, () => this.toggleQuests());
+    this.raidStatus.id = 'raid-status';
+    this.raidStatus.hidden = true;
+    this.root.append(this.raidStatus);
     this.root.hidden = false;
   }
 
@@ -160,6 +165,17 @@ export class Hud {
     return true;
   }
   closeQuests() { this.quests.close(); }
+
+  updateRaid(zone: string, clock: RaidClock | null, raidNumber: number) {
+    if (zone !== 'raid' || !clock) {
+      this.raidStatus.hidden = true;
+      return;
+    }
+    this.raidStatus.hidden = false;
+    this.raidStatus.classList.toggle('open', clock.windowOpen);
+    const text = `Raid ${Math.max(1, raidNumber)} · ${clock.label()}`;
+    if (this.raidStatus.textContent !== text) this.raidStatus.textContent = text;
+  }
 
   setModels(models: Models) {
     this.models = models;

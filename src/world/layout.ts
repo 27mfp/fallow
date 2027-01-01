@@ -39,22 +39,25 @@ export function rectsOverlap(a: RectCollider, b: RectCollider) {
     reachesAxis(b, a, b.ry, b.halfW) && reachesAxis(b, a, b.ry + Math.PI / 2, b.halfD);
 }
 
-const ROAD_STRIPS: Array<{ label: string; aabb: Aabb }> = [
-  { label: 'east-west road', aabb: { minX: -32, maxX: 32, minZ: -3.5, maxZ: 3.5 } },
-  { label: 'north-south road', aabb: { minX: -3.5, maxX: 3.5, minZ: -32, maxZ: 32 } },
-  { label: 'railway line', aabb: { minX: -32, maxX: 32, minZ: 20.7, maxZ: 23.3 } },
-];
-
-export function validateLayout(footprints: Footprint[]): string[] {
+export function validateLayout(
+  footprints: Footprint[], opts: { half?: number; railZ?: number } = {},
+): string[] {
+  const half = opts.half ?? WORLD_HALF;
+  const railZ = opts.railZ ?? 22;
+  const strips: Array<{ label: string; aabb: Aabb }> = [
+    { label: 'east-west road', aabb: { minX: -half, maxX: half, minZ: -3.5, maxZ: 3.5 } },
+    { label: 'north-south road', aabb: { minX: -3.5, maxX: 3.5, minZ: -half, maxZ: half } },
+    { label: 'railway line', aabb: { minX: -half, maxX: half, minZ: railZ - 1.3, maxZ: railZ + 1.3 } },
+  ];
   const issues: string[] = [];
   const aabbs = footprints.map(f => ({ f, box: toAabb(f) }));
 
   for (const { f, box } of aabbs) {
-    if (box.minX < -WORLD_HALF || box.maxX > WORLD_HALF || box.minZ < -WORLD_HALF || box.maxZ > WORLD_HALF) {
+    if (box.minX < -half || box.maxX > half || box.minZ < -half || box.maxZ > half) {
       issues.push(`${f.label} outside the world bounds`);
     }
     if (f.kind === 'building') {
-      for (const strip of ROAD_STRIPS) {
+      for (const strip of strips) {
         if (overlaps(box, strip.aabb)) issues.push(`${f.label} overlaps ${strip.label}`);
       }
     }

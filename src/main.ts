@@ -28,11 +28,12 @@ import { createMotionState, createSimulation } from './game/simulation';
 import { hoverPickupAt as updateWorldTooltip } from './game/tooltip';
 import type { Vec2 } from './game/types';
 import type { PanelTab } from './ui/panel/types';
-import type { World } from './world';
+import type { World, Zone } from './world';
+import { RaidClock } from './game/raidTimer';
 import { showMenu } from './ui/menu';
 import { applyUiSettings, loadUiSettings } from './ui/settings';
 import {
-  clearSession, DEFAULT_SEED, loadSession, loadSlot, migrateLegacySave,
+  clearSession, createNewSave, DEFAULT_SEED, loadSession, loadSlot, migrateLegacySave,
   saveSession, saveSlot, slotExists, type SlotId,
 } from './save/slots';
 
@@ -59,6 +60,32 @@ if (debug) {
 async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
   activeSlot = slot;
   saved = initialSave;
+  const debugParams = debug ? new URLSearchParams(location.hash.slice('#debug'.length).replace(/^&/, '')) : null;
+  const currentZone: Zone = debug
+    ? (debugParams?.get('zone') === 'raid' ? 'raid' : debugParams?.get('zone') === 'hub' ? 'hub' : 'legacy')
+    : (saved.zone === 'raid' ? 'raid' : 'hub');
+  const seed = saved.seed ?? DEFAULT_SEED;
+  const currentRaidNumber = debug && debugParams?.has('raid')
+    ? Number(debugParams.get('raid')) || 1
+    : saved.raidNumber ?? 0;
+  const raidClock = currentZone === 'raid' ? new RaidClock() : null;
+  if (raidClock) raidClock.elapsed = Number(saved.raidElapsed) || 0;
+  let trainWindowOpen = false;
+  const debugSeed = debug && debugParams?.has('seed') ? Number(debugParams.get('seed')) || seed : seed;
+  if (debug) {
+    const debugState = sessionStorage.getItem('fallow_debug_state');
+    if (debugState) {
+      sessionStorage.removeItem('fallow_debug_state');
+      try {
+        saved = JSON.parse(debugState) as Partial<SaveData>;
+      } catch {
+        saved = {};
+      }
+    }
+    if ((currentZone === 'raid' || currentZone === 'hub') && !saved.inventory) {
+      saved = createNewSave(debugSeed);
+    }
+  }
   const lights = initRenderer(document.getElementById('stage')!);
   const atmosphere = new AtmosphereController(scene, debug ? { ...lights, timeOfDay: 11, weather: 'limpo' } : lights);
   if (debug) atmosphere.setPaused(true);
@@ -85,6 +112,8 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
   let paused = false;
   let equippedModel: string | null = null;
   let gender = loadGender();
+  let elapsedPlayMs = 0;
+  let transitioning = false;
 
   const shadowMaterial = new THREE.MeshBasicMaterial({
     color: 0x10140f, transparent: true, opacity: 0.28, depthWrite: false,
@@ -102,6 +131,9 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     getWorld: () => world, pos, inventory, crafting, skills, market, production,
     get hud() { return hud; },
     refresh, persist, updateHud, questEvent: recordQuestEvent,
+    departToRaid: () => transition('raid', currentRaidNumber + 1),
+    extractToHub: () => transition('hub', currentRaidNumber),
+    raidClock: raidClock ?? undefined,
   });
   hud = new Hud(inventory, crafting, market, {
     slot: actions.selectSlot, use: actions.useItem, reload: actions.reload, stow: actions.stow, assign: actions.assign,
@@ -129,6 +161,11 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     updateHud,
     toggleInventory,
     hoverPickupAt: hoverWorld,
+    zone: () => currentZone,
+    onDeath: () => {
+      sessionStorage.setItem('fallow_flash', 'You died in the raid. You lost everything you carried.');
+      transition('hub', currentRaidNumber);
+    },
   });
 
   bindInput({
@@ -154,26 +191,35 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     persist,
   });
 
+  function snapshotSave(zone: Zone, raidNumber: number): SaveData {
+    const now = Date.now();
+    const playTimeMs = (saved.meta?.playTimeMs ?? 0) + elapsedPlayMs;
+    return {
+      inventory: inventory.snapshot(),
+      pickups: world ? world.pickups.snapshot() : [],
+      skills: serializeSkills(skills), stations: stations.snapshot(),
+      accessories: world?.pickups.seededAccessories ?? [], containers: world ? world.containers.save() : [],
+      quests: quests.snapshot(), market: market.snapshot(), production: production.snapshot(),
+      seed: debugSeed,
+      zone: zone === 'raid' ? 'raid' : 'hub',
+      raidNumber,
+      unlockedDoors: world?.doors.filter(door => !door.locked).map(door => door.id) ?? [],
+      raidElapsed: raidClock?.elapsed ?? 0,
+      meta: {
+        createdAt: saved.meta?.createdAt ?? now,
+        updatedAt: now,
+        playTimeMs,
+      },
+    };
+  }
+
   function persist() {
+    if (transitioning) return;
     if (!world) {
       motion.saveTimer = 0;
       return;
     }
-    const now = Date.now();
-    const data: SaveData = {
-      inventory: inventory.snapshot(), pickups: world.pickups.snapshot(),
-      skills: serializeSkills(skills), stations: stations.snapshot(),
-      accessories: world.pickups.seededAccessories, containers: world.containers.save(),
-      quests: quests.snapshot(), market: market.snapshot(), production: production.snapshot(),
-      seed: saved.seed ?? DEFAULT_SEED,
-      zone: saved.zone ?? 'hub',
-      raidNumber: saved.raidNumber ?? 0,
-      meta: {
-        createdAt: saved.meta?.createdAt ?? now,
-        updatedAt: now,
-        ...(saved.meta?.playTimeMs !== undefined ? { playTimeMs: saved.meta.playTimeMs } : {}),
-      },
-    };
+    const data = snapshotSave(currentZone, currentRaidNumber);
     if (activeSlot) {
       const stored = saveSlot(activeSlot, data);
       if (stored?.meta) data.meta = stored.meta;
@@ -187,7 +233,42 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     saved.zone = data.zone;
     saved.raidNumber = data.raidNumber;
     saved.meta = data.meta;
+    elapsedPlayMs = 0;
     motion.saveTimer = 0;
+  }
+
+  function transition(nextZone: 'hub' | 'raid', nextRaidNumber: number) {
+    transitioning = true;
+    const data = snapshotSave(nextZone, nextRaidNumber);
+    if (nextZone === 'raid') {
+      // A new raid gets fresh loot, enemies, doors and clock; omit saved state so the builder rolls it.
+      delete data.containers;
+      delete data.pickups;
+      data.unlockedDoors = [];
+      data.raidElapsed = 0;
+    } else {
+      // The hub keeps its furniture contents; it has no ground pickups.
+      data.pickups = [];
+      data.unlockedDoors = [];
+      data.raidElapsed = 0;
+    }
+    if (debug) {
+      sessionStorage.setItem('fallow_debug_state', JSON.stringify(data));
+    }
+    if (activeSlot) saveSlot(activeSlot, data);
+    else if (!debug) {
+      saveGame(data);
+      saveSlot(1, data);
+      saveSession(1);
+    }
+    if (activeSlot) saveSession(activeSlot);
+    if (debug) {
+      // In debug mode, rebuild the page with the requested zone.
+      location.hash = `#debug&pause=1&zone=${nextZone}&seed=${debugSeed}&raid=${nextRaidNumber}`;
+      location.reload();
+      return;
+    }
+    location.reload();
   }
 
   function quitToMenu() {
@@ -225,6 +306,19 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     if (world) recordQuestEvent({ type: 'position', x: pos.x, z: pos.z });
     market.update(dt);
     production.update(dt);
+    if (raidClock) {
+      raidClock.update(dt);
+      if (raidClock.windowOpen !== trainWindowOpen) {
+        trainWindowOpen = raidClock.windowOpen;
+        if (trainWindowOpen) {
+          audio.playTrainHorn();
+          hud.toast('The extraction train has arrived.');
+        }
+      }
+      hud.updateRaid(currentZone, raidClock, currentRaidNumber);
+    } else {
+      hud.updateRaid(currentZone, null, currentRaidNumber);
+    }
     const nearest = world?.pickups.update(dt, pos) ?? null;
     const nearby = world?.nearbyStations(pos) ?? [];
     const target = interactionTarget(world, pos, nearest, nearby[0]);
@@ -235,7 +329,7 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     if (hud.isOpen && world) {
       hud.updatePanel(nearby, world.pickups.nearby(pos).map(entry => ({
         entry, reachable: world!.pickups.reachable(pos, entry),
-      })), world.containers.nearby(pos));
+      })), world.containers.nearby(pos).filter(container => !container.locked));
     }
   }
 
@@ -303,9 +397,18 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
       (id, xp) => actions.reward(gainSkillXp(skills, id, xp)))) refresh();
   }
 
-  world = await buildWorld(stations, saved.pickups, !saved.stations, saved.accessories, saved.containers);
+  world = await buildWorld(
+    stations, currentZone === 'raid' ? saved.pickups : saved.pickups,
+    !saved.stations, saved.accessories, saved.containers,
+    { zone: currentZone, seed: debugSeed, raidNumber: currentRaidNumber,
+      raidContainers: saved.containers, raidPickups: saved.pickups, unlockedDoors: saved.unlockedDoors ?? [] },
+  );
   hud.setModels(world.models);
   if (gender !== 'male') world.setPlayerGender(gender);
+  if (currentZone === 'raid' && world.raid) {
+    pos.x = world.raid.layout.arrival.x;
+    pos.z = world.raid.layout.arrival.z;
+  }
   atmosphere.registerLampPosts(world.lamps);
   if (inventory.migratedOverflow.length) actions.dropStacks(inventory.migratedOverflow);
   const offline = production.takeOfflineReport();
@@ -313,6 +416,11 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
   if (debug) {
     installDebug({
       pos, aim, cam, setZoom, getWorld: () => world, hud, inventory, stations, atmosphere, quests, market, production,
+      zone: () => currentZone,
+      raidInfo: () => raidClock
+        ? { seed: debugSeed, raidNumber: currentRaidNumber, trainWindow: raidClock.windowOpen, nextTrainIn: raidClock.nextWindowIn, windowLeft: raidClock.windowLeft }
+        : null,
+      raidAdvance: seconds => raidClock?.update(seconds),
       craft: actions.craft, pickupNearest: actions.pickupNearest, openNearestContainer: actions.openNearestContainer,
       toggleInventory, updateAtmosphere: simulation.updateAtmosphere, updateHud,
       simulate: simulation.simulate, attack, refresh, setGender, getGender: () => gender,
@@ -324,12 +432,18 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
   simulation.simulate(0);
   render();
   if (offline) showOfflineSummary(offline);
+  const flash = sessionStorage.getItem('fallow_flash');
+  if (flash) {
+    sessionStorage.removeItem('fallow_flash');
+    hud.toast(flash);
+  }
 
   function frame(now: number) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - clock.lastFrame) / 1000);
     clock.lastFrame = now;
     if (paused) return;
+    elapsedPlayMs += dt * 1000;
     simulation.simulate(dt);
     render();
   }

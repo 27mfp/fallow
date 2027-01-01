@@ -1,5 +1,5 @@
 import type { ItemId } from '../items';
-import { createInitialInventory } from '../inventory/rules';
+import { containersFor, createInitialInventory } from '../inventory/rules';
 import type { SaveData, SaveMeta, SaveZone } from '../inventory/save';
 import {
   FULL_VITALS, LEGACY_SAVE_KEY, SAVE_KEY, type Containers, type InventoryState,
@@ -109,12 +109,17 @@ function countItems(inventory: InventoryState | undefined) {
 export function createNewSave(seed: number): SaveData {
   const now = Date.now();
   const initial = createInitialInventory();
+  const clothing = { torso: 'tshirt' as const, legs: 'jeans' as const, backpack: 'backpack' as const };
+  const containers = containersFor(clothing);
+  containers.holster[0] = { id: 'knife', quantity: 1 };
+  containers.safe[0] = { id: 'bandage', quantity: 1 };
+  containers.safe[1] = { id: 'water_bottle', quantity: 1 };
   const inventory: InventoryState = {
     stacks: [],
-    containers: initial.containers as Containers,
-    clothing: initial.clothing ?? {},
-    hotbar: initial.hotbar ?? [],
-    equipped: initial.equipped ?? null,
+    containers: containers as Containers,
+    clothing,
+    hotbar: ['knife', 'bandage', 'water_bottle'],
+    equipped: 'knife',
     vitals: { ...FULL_VITALS },
     ammo: 0,
   };

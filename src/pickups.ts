@@ -90,7 +90,9 @@ export class Pickups {
     saved: unknown,
     seedStations = true,
     seededAccessories?: unknown,
+    options: { spawns?: PickupData[]; includeDefaults?: boolean } = {},
   ) {
+    const includeDefaults = options.includeDefaults !== false;
     if (Array.isArray(saved)) {
       for (const data of saved) {
         if (!data || !Number.isFinite(data.x) || !Number.isFinite(data.z) ||
@@ -99,14 +101,20 @@ export class Pickups {
         const ammo = Number.isSafeInteger(data.ammo) && data.ammo > 0 ? data.ammo : 0;
         if (stacks.length || ammo) this.spawn({ x: data.x, z: data.z, stacks, bag: data.bag === true || !stacks.length, ammo }, { restore: true });
       }
-    } else {
+    } else if (options.spawns) {
+      for (const spawn of options.spawns) {
+        if (spawn.stacks.length) this.spawn(spawn, { seed: true });
+      }
+    } else if (includeDefaults) {
       this.seed(RURAL_LOOT);
     }
-    if (!Array.isArray(saved) || seedStations) this.seed(STATION_LOOT);
+    if (includeDefaults && (!Array.isArray(saved) || seedStations)) this.seed(STATION_LOOT);
     this.seededAccessories = ACCESSORY_IDS.filter(id => Array.isArray(seededAccessories) && seededAccessories.includes(id));
-    const added = ACCESSORY_LOOT.filter(([id]) => models.has(ITEMS[id].model) && !this.seededAccessories.includes(id));
-    this.seed(added);
-    this.seededAccessories.push(...added.map(([id]) => id));
+    if (includeDefaults) {
+      const added = ACCESSORY_LOOT.filter(([id]) => models.has(ITEMS[id].model) && !this.seededAccessories.includes(id));
+      this.seed(added);
+      this.seededAccessories.push(...added.map(([id]) => id));
+    }
   }
 
   private seed(entries: typeof RURAL_LOOT) {

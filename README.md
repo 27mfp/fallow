@@ -12,11 +12,14 @@ Engine: Three.js + Vite + TypeScript, fixed isometric camera in the style of Pro
 - [x] Fixed isometric camera (orthographic, fixed yaw/pitch, limited zoom)
 - [x] Cutaway by cover, see-through interior and line-of-sight occlusion behind buildings
 - [x] Visual models in Blender (buildings, POIs, characters, vehicles, weapons, items, props and Cargo)
-- [x] Rural Zone: lootable interiors, containers, pickups, combat, vitals, death bag and safe container
-- [x] Inventory, crafting, skills, stations and hideout upgrades, help/settings, minimap and moodles
-- [x] Black Market by radio, objective journal and offline hideout production
-- [x] Weapon mods: scope and silencer
-- [ ] World: Rural Zone (hub) + City (raid)
+- [x] Start menu, 3 local save slots, autosave and Save & quit
+- [x] Safe rural hub: lootable interiors, crafting, skills, hideout upgrades, Black Market radio, offline production
+- [x] Seeded 88×88 raid town (4 shops + 4 houses), loot profiles with drop percentages, loot and enemies reset per raid
+- [x] Keys (green, purple, legendary), locked safes, special rooms with locked doors and inner vaults
+- [x] Train travel and timed extraction (12 min / 90 s window) plus car extraction (battery, tire, fuel)
+- [x] Combat, vitals, safe container, death in raid loses carried loot and returns to the hub
+- [x] Inventory, help/settings, minimap, moodles, objective journal and weapon mods (scope, silencer)
+- [ ] World: full city districts (T2/T3), contracts and the rest of the roadmap
 
 ## Development
 
