@@ -247,9 +247,9 @@ const GLYPHS = {
     r(C.sand, 8, 22, 32, 18, 1) +
     r(C.wood, 5, 17, 38, 6, 1) +
     r(C.woodHi, 5, 17, 38, 2) +
-    // Embossed nail emblem on box label (no medical cross confusion)
-    r(C.woodDark, 15, 26, 18, 10, 1) +
-    p(C.sandHi, 'M18 29h12v2H18ZM22 28h4v6l-2 2-2-2Z'),
+    // Embossed flat-headed nail emblem on box label (no medical cross confusion)
+    r(C.woodDark, 15, 26, 18, 11, 1) +
+    p(C.sandHi, 'M18 28h12v2.5H18ZM22.5 30.5h3v3.5l-1.5 2-1.5-2Z'),
 
   tape:
     // 3/4 silver duct tape roll with a peeled sticky tab sticking out to the right
@@ -439,7 +439,7 @@ const GLYPHS = {
     c(C.dark, 24, 24, 17.5) +
     c(C.steel, 24, 24, 11) +
     c(C.ink, 24, 24, 8.5) +
-    s(C.steelHi, 2.5, 'M24 15v18M15.5 21l17 6M18 31l12-14') +
+    s(C.steelHi, 2.5, 'M24 15v18M16.2 19.5l15.6 9M16.2 28.5l15.6-9') +
     c(C.steelHi, 24, 24, 4) +
     c(C.dark, 24, 24, 1.6),
 
@@ -474,14 +474,14 @@ const GLYPHS = {
     p(C.moss, 'M10 34c5-4 10-3 14 3-6 2-11 1-14-3ZM38 34c-5-4-10-3-14 3 6 2 11 1 14-3Z'),
 
   pack:
-    // Taped contraband brick parcel (distinct from bandage/book!)
-    p(C.steel, 'M6 16 14 10h26l2 22-8 6H8Z') +
-    p(C.white, 'M6 16h28v22H6Z') +
-    p(C.steelHi, 'M6 16l8-6h26l-6 6Z') +
-    p(C.olive, 'M17 16h7v22h-7Z') +
-    p(C.oliveHi, 'M17 16l8-6h7l-8 6Z') +
-    p(C.olive, 'M6 25h28v5H6Z') +
-    p(C.moss, 'M34 25l6-5v5l-6 5Z'),
+    // Taped contraband brick parcel with true isometric projection
+    p(C.steel, 'M5 16l7-6h29v22l-7 6H5Z') +
+    p(C.white, 'M5 16h29v22H5Z') +
+    p(C.steelHi, 'M5 16l7-6h29l-7 6Z') +
+    p(C.olive, 'M16 16h7v22h-7Z') +
+    p(C.oliveHi, 'M16 16l7-6h7l-7 6Z') +
+    p(C.olive, 'M5 25h29v5H5Z') +
+    p(C.moss, 'M34 25l7-6v5l-7 6Z'),
 
   book:
     // Thick hardcover field manual in 3/4 view with visible cream page block & bookmark
@@ -961,9 +961,9 @@ const GLYPHS = {
     c(C.sand, 22, 14, 6.5) +
     p(C.woodDark, 'M11 12c2-6 5-8 11-8s9 2 11 8Z') +
     r(C.wood, 9, 11, 26, 3.5, 1) +
-    c(C.ink, 36, 34, 8.5) +
-    c(C.amber, 36, 34, 7) +
-    s(C.ink, 2.4, 'M36 30v8M33 34h6'),
+    c(C.ink, 36, 34, 9) +
+    c(C.amber, 36, 34, 7.5) +
+    s(C.ink, 1.9, 'M38.2 31.6c-.4-.7-1.2-1-2.2-1-1.3 0-2.1.6-2.1 1.4 0 1.8 4.4 1 4.4 3.1 0 .9-.9 1.6-2.3 1.6-1 0-1.9-.4-2.3-1.1M36 29.2v9.6'),
 
   lootBag:
     // Plump cinched canvas loot sack tied at the neck with a rope knot
