@@ -1,10 +1,14 @@
 import * as THREE from 'three';
-import { getHandGrip } from '../handGrips';
+import { getHandGrip, type TwoHandCarrySpec } from '../handGrips';
 import {
   POLE_L, POLE_R, _e0, _v0, attackEnvelope, placeArmR, pumpFactor, solveArmIK, type HandPoseRig,
 } from './rig';
 
+const ONE_HAND_CARRY: TwoHandCarrySpec = { mode: 'one_hand' };
 const _corner = new THREE.Vector3();
+const _v1 = new THREE.Vector3();
+const _q0 = new THREE.Quaternion();
+const _q1 = new THREE.Quaternion();
 const _itemBoxCache = new WeakMap<THREE.Object3D, { sig: string; box: THREE.Box3 }>();
 
 function forEachCorner(box: THREE.Box3, visit: (x: number, y: number, z: number) => void) {
@@ -38,7 +42,7 @@ function itemBoxInGrip(grip: THREE.Object3D): THREE.Box3 | null {
 }
 
 /**
- * Aplica a postura de transporte/mira a duas mãos e o IK exato das mãos sobre a pose
+ * Aplica a postura de transporte/mira (uma ou duas mãos) e o IK exato das mãos sobre a pose
  * já calculada pelo `AnimationMixer`. Deve ser chamado imediatamente após `mixer.update(dt)`.
  */
 export function applyHandPose(
@@ -56,19 +60,15 @@ export function applyHandPose(
     return;
   }
   const spec = getHandGrip(itemName);
-  const carry = spec.carry;
-  if (!carry) {
-    rig.hasCarryState = false;
-    return;
-  }
-
+  const carry = spec.carry ?? ONE_HAND_CARRY;
   const frame = clipTime * 24;
   const s = rig.armScale;
 
-  // 1) Pistola: prende a mão esquerda exatamente ao punho/guarda-gatilho durante a mira/disparo.
+  // 1) Itens de uma mão (pistola, faca, ferramentas, consumíveis, malas, garrafas).
   if (carry.mode === 'one_hand') {
-    if (carry.leftHand && (clipName === 'AttackShoot' || clipName === 'PistolShoot')) {
-      const w = attackEnvelope(clipName, frame, clipDuration);
+    // Pistola: prende a mão esquerda exatamente ao punho/guarda-gatilho durante a mira/disparo.
+    if (carry.leftHand && (clipName === 'AttackShoot' || clipName === 'PistolShoot' || clipName === 'PistolIdle')) {
+      const w = clipName === 'PistolIdle' ? 1 : attackEnvelope(clipName, frame, clipDuration);
       if (w > 1e-4) {
         rig.root.updateWorldMatrix(true, true);
         const lhWorld = _v0.set(carry.leftHand[0], carry.leftHand[1], carry.leftHand[2]).applyMatrix4(grip.matrixWorld);
@@ -76,6 +76,58 @@ export function applyHandPose(
         solveArmIK(rig, 'L', lhChest, POLE_L, w);
         rig.root.updateWorldMatrix(true, true);
       }
+    }
+
+    // Eleva e adianta o braço direito em marcha/corrida/agachamento para o item não bater nas coxas e joelhos.
+    const crouched = clipName === 'CrouchIdle' || clipName === 'CrouchWalk';
+    const running = clipName === 'Run';
+    const jogging = clipName === 'Jog';
+    const walking = clipName === 'Walk';
+    const active = crouched || running || jogging || walking;
+    let tgtY = 0, tgtZ = 0;
+    if (active) {
+      const box = itemBoxInGrip(grip);
+      const drop = box ? Math.max(0, -box.min.y) : 0;
+      const hang = Math.max(0, drop - 0.10);
+      if (crouched) {
+        tgtY = 0.06 + hang * 0.55;
+        tgtZ = 0.05 + hang * 0.42;
+      } else if (running) {
+        tgtY = 0.03 + hang * 0.38;
+        tgtZ = 0.03 + hang * 0.32;
+      } else if (jogging) {
+        tgtY = 0.015 + hang * 0.22;
+        tgtZ = 0.015 + hang * 0.18;
+      } else {
+        tgtY = 0.01 + hang * 0.15;
+        tgtZ = 0.01 + hang * 0.12;
+      }
+      tgtY *= s;
+      tgtZ *= s;
+    }
+    if (dt > 0 && rig.hasCarryState) {
+      const a = 1 - Math.exp(-14 * dt);
+      rig.smoothShiftY += (tgtY - rig.smoothShiftY) * a;
+      rig.smoothShiftZ += (tgtZ - rig.smoothShiftZ) * a;
+    } else {
+      rig.smoothShiftY = tgtY;
+      rig.smoothShiftZ = tgtZ;
+      rig.hasCarryState = true;
+    }
+    if (active && (rig.smoothShiftY !== 0 || rig.smoothShiftZ !== 0)) {
+      rig.root.updateWorldMatrix(true, true);
+      // Deslocação no espaço do personagem (+Y cima, +Z frente), independente da inclinação do tronco.
+      const raw = rig.root.worldToLocal(_v1.setFromMatrixPosition(grip.matrixWorld));
+      raw.y += rig.smoothShiftY;
+      raw.z += rig.smoothShiftZ;
+      const target = rig.chest.worldToLocal(rig.root.localToWorld(raw));
+      // Preserva a orientação que o clip dá ao item no espaço do tronco.
+      const gripQ = _q0.setFromRotationMatrix(grip.matrixWorld);
+      const chestQ = _q1.setFromRotationMatrix(rig.chest.matrixWorld);
+      const qGripChest = chestQ.invert().multiply(gripQ);
+      solveArmIK(rig, 'R', target, POLE_R, 1);
+      placeArmR(rig, qGripChest, 1);
+      rig.root.updateWorldMatrix(true, true);
     }
     return;
   }
