@@ -22,6 +22,15 @@ const INITIAL: Record<ModularStation, number> = {
 };
 const EXTRAS = { base: 'base_rack', cooling: 'upgrade_cooling_fans', filter: 'upgrade_filter_carbon' } as const;
 
+function moduleNames(stages: readonly (readonly string[])[]): Set<string> {
+  return new Set([...stages.flat(), ...Object.values(EXTRAS)]);
+}
+
+/** Node names toggled by station upgrades; keep them separate when merging static meshes. */
+export const STATION_MODEL_PARTS: ReadonlySet<string> = new Set(
+  Object.values(MODULES).flatMap(stages => [...moduleNames(stages)]),
+);
+
 const STAGES: Record<ModularStation, readonly string[]> = {
   gpu_rig: [],
   drug_lab: ['stage_1_frame', 'stage_2_condenser', 'stage_3_reagents', 'stage_4_production'],
@@ -122,7 +131,7 @@ export class Stations {
     if (name === 'gpu_rig' && this.extras.base) visible.add(EXTRAS.base);
     if (name === 'gpu_rig' && this.extras.cooling) visible.add(EXTRAS.cooling);
     if (name === 'water_collector' && this.extras.filter) visible.add(EXTRAS.filter);
-    const modules = new Set([...MODULES[name].flat(), ...Object.values(EXTRAS)]);
+    const modules = moduleNames(MODULES[name]);
     model.traverse(node => {
       if (modules.has(node.name)) node.visible = visible.has(node.name);
     });

@@ -109,6 +109,9 @@ git diff --cached --check
 - Read the log and inspect the PNG files. Require `LAYOUT ISSUES: none`, no console
   errors and coherent walk and chase. The script prints layout problems
   and console errors, so the exit code is not enough.
+- On Linux, `verify`, `capture` and `anim-videos` use the local GPU when `/dev/dri`
+  exists. Set `BROWSER_GPU=0` to force software rendering or `BROWSER_GPU=1` to
+  force the GPU flags on Linux; CI keeps software rendering unless forced.
 - For city changes, also validate the real footprints with
   `validateCityLayout`. Confirm bounds, roads, rails and access to interaction points.
 - For character changes, validate re-import with Blender and inspect

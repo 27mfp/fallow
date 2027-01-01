@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { serveDirectory } from './static-server.mjs';
+import { chromiumOptions } from './browser.mjs';
 import { execFileSync } from 'node:child_process';
 
 // Use the local Playwright package first, then fall back to the global install on this machine.
@@ -48,7 +49,7 @@ const FPS = 24;
 const DT = 1 / FPS;
 const SIDE = Math.SQRT1_2;
 
-const browser = await chromium.launch({ executablePath: findChromium() });
+const browser = await chromium.launch(chromiumOptions(findChromium()));
 const page = await browser.newPage({ viewport: { width: 1200, height: 1200 } });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
