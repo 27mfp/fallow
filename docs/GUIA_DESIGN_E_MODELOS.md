@@ -176,9 +176,9 @@ Em [gen_buildings.py](../blender/world/gen_buildings.py), segue
 `BUILDERS`. Usa as primitivas de [lib.py](../blender/world/lib.py).
 Assenta o soco em `z = 0` e vira a fachada para `+Y` (`-Z` glTF).
 Centra o vão principal em `x = 0`. Em `src/world/builder.ts`,
-`placeBuilding()` cria os colisores das paredes e reserva a zona de entrada
-(`DOOR_CLEARANCE = 1` m) centrada no vão da frente local. Modela um vão visual
-compatível e testa a passagem no jogo. Portas laterais ou traseiras desenhadas no GLB exigem colisões
+`placeBuilding()` cria os colisores das paredes e reserva a zona de entrada à
+frente do vão local, com `DOOR_CLEARANCE = 1` m de profundidade e a largura do
+vão. Modela um vão visual compatível e testa a passagem no jogo. Portas laterais ou traseiras desenhadas no GLB exigem colisões
 próprias se estiverem destinadas a abrir passagem.
 
 **Regra do cutaway.** Todos os objetos de cobertura começam por `roof`,

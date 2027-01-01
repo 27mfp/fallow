@@ -79,10 +79,12 @@ export function applyHandPose(
     }
 
     // Eleva e adianta o braço direito em marcha/corrida/agachamento para o item não bater nas coxas e joelhos.
-    const crouched = clipName === 'CrouchIdle' || clipName === 'CrouchWalk';
-    const running = clipName === 'Run';
-    const jogging = clipName === 'Jog';
-    const walking = clipName === 'Walk';
+    // Usa o clip de locomoção quando uma camada superior (ex.: PistolIdle) está ativa.
+    const poseClip = locoClip ?? clipName;
+    const crouched = poseClip === 'CrouchIdle' || poseClip === 'CrouchWalk';
+    const running = poseClip === 'Run';
+    const jogging = poseClip === 'Jog';
+    const walking = poseClip === 'Walk';
     const active = crouched || running || jogging || walking;
     let tgtY = 0, tgtZ = 0;
     if (active) {
