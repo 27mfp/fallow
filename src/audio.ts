@@ -1,7 +1,7 @@
 type Ambience = { rainIntensity: number; isNight: boolean };
 
-// O Vite incorpora os URL literais no HTML. Na galeria, o esbuild mantém-nos
-// relativos ao módulo em /gallery/, pelo que apontam para os mesmos ficheiros.
+// Vite inlines the literal URLs into the HTML. In the gallery, esbuild keeps them
+// relative to the module in /gallery/, so they point to the same files.
 const sampleUrls = {
   footstep_grass: new URL('../assets/audio/footstep_grass.ogg', import.meta.url).href,
   footstep_asphalt: new URL('../assets/audio/footstep_asphalt.ogg', import.meta.url).href,
@@ -39,7 +39,7 @@ type AmbientSample = 'ambience_rain' | 'ambience_night';
 const unit = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 const variation = () => 0.94 + Math.random() * 0.12;
 
-/** Cadeia de mistura e gravações partilhadas durante a vida do contexto. */
+/** Mixing chain and recordings shared for the lifetime of the context. */
 class Mixer {
   readonly master: GainNode;
   readonly ready: Promise<void>;
@@ -57,7 +57,7 @@ class Mixer {
     this.bus.attack.value = 0.002;
     this.bus.release.value = 0.18;
 
-    // Arredonda também os picos que passam durante o ataque do compressor.
+    // Also rounds off peaks that pass through during the compressor attack.
     const limiter = ctx.createWaveShaper();
     limiter.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(i / 512 - 1));
     this.bus.connect(limiter).connect(this.master).connect(ctx.destination);
@@ -88,7 +88,7 @@ class Mixer {
         this.buffers.set(sample, buffer);
       }
     } catch {
-      // Um ficheiro indisponível não impede os outros efeitos de tocar.
+      // A missing file does not stop the other effects from playing.
     }
   }
 
@@ -127,14 +127,14 @@ class Mixer {
   }
 }
 
-/** Reproduz gravações. Os efeitos pedidos antes do desbloqueio são descartados. */
+/** Plays recordings. Effects requested before unlocking are discarded. */
 export class SoundEngine {
   private mixer?: Mixer;
   private volume = 0.8;
   private muted = false;
   private weather?: Ambience;
 
-  /** Chamar num gesto do utilizador. Pode repetir-se se o navegador suspender o áudio. */
+  /** Call on a user gesture. Can be repeated if the browser suspends audio. */
   async unlock(): Promise<void> {
     if (typeof AudioContext === 'undefined' || typeof fetch === 'undefined') return;
     let ctx = this.mixer?.ctx;
@@ -150,7 +150,7 @@ export class SoundEngine {
       if (ctx.state !== 'running') await ctx.resume();
       await ready;
     } catch {
-      // O navegador pode recusar a criação ou exigir outro gesto para retomar.
+      // The browser may refuse creation or require another gesture to resume.
       if (ctx && ctx !== this.mixer?.ctx) void ctx.close().catch(() => {});
     }
   }
@@ -165,7 +165,7 @@ export class SoundEngine {
     if (m) m.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, m.ctx.currentTime, 0.01);
   }
 
-  /** Volume entre 0 e 1, independente do silêncio temporário. */
+  /** Volume between 0 and 1, independent of temporary mute. */
   setMasterVolume(v: number) {
     this.volume = unit(v);
     this.updateVolume();
@@ -178,7 +178,7 @@ export class SoundEngine {
 
   isMuted() { return this.muted; }
 
-  /** Intensidade da chuva entre 0 e 1. Aceita atualizações antes de unlock(). */
+  /** Rain intensity between 0 and 1. Accepts updates before unlock(). */
   setAmbience({ rainIntensity, isNight }: Ambience) {
     const rain = unit(rainIntensity);
     if (this.weather?.rainIntensity === rain && this.weather.isNight === isNight) return;
@@ -224,10 +224,10 @@ export class SoundEngine {
 
   playError() { this.active?.play('ui_error', 0.36); }
 
-  /** Aviso de abertura da janela de embarque. */
+  /** Boarding window opening alert. */
   playTrainHorn() { this.active?.play('train_horn', 0.8); }
 
-  /** Liberta as fontes e o contexto. Um novo gesto pode reativar o motor. */
+  /** Releases sources and context. A new gesture can reactivate the engine. */
   dispose() {
     this.mixer?.dispose();
     this.mixer = undefined;

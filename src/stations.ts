@@ -31,14 +31,14 @@ const STAGES: Record<ModularStation, readonly string[]> = {
 };
 
 export const STATION_ACTIONS = {
-  workbench: 'Usar bancada',
-  campfire: 'Usar fogueira',
-  drug_lab: 'Usar laboratório',
-  garden_plot: 'Usar horta',
-  gpu_rig: 'Usar rig de GPUs',
-  water_collector: 'Usar recolhedor',
-  bed: 'Descansar na cama',
-  radio: 'Abrir Mercado Negro',
+  workbench: 'Use workbench',
+  campfire: 'Use campfire',
+  drug_lab: 'Use drug lab',
+  garden_plot: 'Use garden plot',
+  gpu_rig: 'Use GPU rig',
+  water_collector: 'Use water collector',
+  bed: 'Rest on the bed',
+  radio: 'Open Black Market',
 } as const;
 
 export type StationProp = keyof typeof STATION_ACTIONS;
@@ -81,24 +81,24 @@ export class Stations {
   }
 
   blockedReason({ station, stage }: UpgradeTarget): string | null {
-    if (!isModularStation(station)) return 'Estação indisponível.';
+    if (!isModularStation(station)) return 'Station unavailable.';
     const current = this.levels[station];
     if (station === 'gpu_rig') {
-      if (stage === 'base_frame') return this.extras.base ? 'A estrutura do rig já está montada.' : null;
-      if (!this.extras.base) return 'Monta primeiro a estrutura do rig.';
-      if (stage === 'slot_gpu_next') return current < MODULES.gpu_rig.length ? null : 'Os nove slots estão ocupados.';
+      if (stage === 'base_frame') return this.extras.base ? 'The rig frame is already built.' : null;
+      if (!this.extras.base) return 'Build the rig frame first.';
+      if (stage === 'slot_gpu_next') return current < MODULES.gpu_rig.length ? null : 'All nine slots are full.';
       if (stage === 'upgrade_cooling') {
-        if (this.extras.cooling) return 'O arrefecimento já está instalado.';
-        return current > 0 ? null : 'Instala primeiro uma GPU.';
+        if (this.extras.cooling) return 'Cooling is already installed.';
+        return current > 0 ? null : 'Install a GPU first.';
       }
     }
     if (station === 'water_collector' && stage === 'upgrade_filter') {
-      return this.extras.filter ? 'O filtro já está instalado.' : null;
+      return this.extras.filter ? 'The filter is already installed.' : null;
     }
     const next = STAGES[station].indexOf(stage) + 1;
-    if (!next) return 'Melhoria indisponível.';
-    if (next <= current) return 'Melhoria já instalada.';
-    return next === current + 1 ? null : 'Conclui primeiro a etapa anterior.';
+    if (!next) return 'Upgrade unavailable.';
+    if (next <= current) return 'Upgrade already installed.';
+    return next === current + 1 ? null : 'Complete the previous stage first.';
   }
 
   upgrade(target: UpgradeTarget) {

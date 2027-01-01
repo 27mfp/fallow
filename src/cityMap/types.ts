@@ -1,9 +1,9 @@
 import type { MobKind } from '../entities';
 import type { Footprint } from '../world';
 
-// 88 × 88 m à escala original. Só a fábrica (25,49 × 32,65 m) e o
-// hospital (21,25 × 18,14 m) precisam de mais de 1 200 m². Os quatro
-// quarteirões deixam espaço para os restantes POIs, passeios e estação.
+// 88 × 88 m at the original scale. Only the factory (25.49 × 32.65 m) and the
+// hospital (21.25 × 18.14 m) need more than 1,200 m². The four
+// blocks leave room for the remaining POIs, pavements and station.
 export const CITY_HALF = 44;
 export const CITY_LIMIT = CITY_HALF - 1;
 export const CITY_RAIL_Z = 39;
@@ -42,26 +42,26 @@ export const CITY_RAIL: Readonly<Aabb> = {
   minZ: CITY_RAIL_Z - RAIL_HALF_WIDTH, maxZ: CITY_RAIL_Z + RAIL_HALF_WIDTH,
 };
 
-// Troços contíguos. Os passeios terminam antes da caixa do cruzamento.
+// Contiguous sections. Pavements end before the intersection box.
 export const CITY_ROADS: readonly CityRoad[] = [
   {
-    name: 'Avenida Central (poente)', axis: 'x', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
+    name: 'Central Avenue (west)', axis: 'x', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
     minX: -CITY_HALF, maxX: -ROAD_HALF, minZ: -ROAD_HALF, maxZ: ROAD_HALF,
   },
   {
-    name: 'Avenida Central (nascente)', axis: 'x', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
+    name: 'Central Avenue (east)', axis: 'x', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
     minX: ROAD_HALF, maxX: CITY_HALF, minZ: -ROAD_HALF, maxZ: ROAD_HALF,
   },
   {
-    name: 'Rua da Fábrica', axis: 'z', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
+    name: 'Factory Street', axis: 'z', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
     minX: -ROAD_HALF, maxX: ROAD_HALF, minZ: -CITY_HALF, maxZ: -ROAD_HALF,
   },
   {
-    name: 'Rua da Estação', axis: 'z', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
+    name: 'Station Street', axis: 'z', lanes: 2, sidewalkWidth: SIDEWALK_WIDTH,
     minX: -ROAD_HALF, maxX: ROAD_HALF, minZ: ROAD_HALF, maxZ: 35,
   },
   {
-    name: 'Cruzamento Central', axis: 'intersection', lanes: 4, sidewalkWidth: 0,
+    name: 'Central Intersection', axis: 'intersection', lanes: 4, sidewalkWidth: 0,
     minX: -ROAD_HALF, maxX: ROAD_HALF, minZ: -ROAD_HALF, maxZ: ROAD_HALF,
   },
 ];
@@ -108,7 +108,7 @@ export type CityExtraction = CityPoint & (
 );
 
 export interface CityFootprint extends Footprint {
-  // Centro da caixa local relativamente à origem do GLB, antes de aplicar ry.
+  // Centre of the local box relative to the GLB origin, before applying ry.
   localCenterX?: number;
   localCenterZ?: number;
 }

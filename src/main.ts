@@ -34,7 +34,7 @@ const debug = location.hash.startsWith('#debug');
 const atmosphere = new AtmosphereController(scene, debug ? { ...lights, timeOfDay: 11, weather: 'limpo' } : lights);
 if (debug) atmosphere.setPaused(true);
 
-// Estado do jogador (movimento contínuo WASD relativo ao ecrã).
+// Player state (continuous WASD movement relative to the screen).
 const pos: Vec2 = { x: 2, z: 6 };
 const aim: Vec2 = { x: 0, z: -1 };
 const saved = loadSave();
@@ -190,11 +190,11 @@ function recordQuestEvent(event: QuestEvent) {
   for (const { quest } of completions) {
     const events = gainSkillXp(skills, quest.reward.skillId, quest.reward.xp);
     audio.playCraftSuccess();
-    hud.toast(`Objetivo concluído · ${quest.title} · +${quest.reward.xp} XP ${SKILL_NAMES[quest.reward.skillId]}`);
+    hud.toast(`Objective complete · ${quest.title} · +${quest.reward.xp} XP ${SKILL_NAMES[quest.reward.skillId]}`);
     for (const levelEvent of events) {
       if (levelEvent.type !== 'level-up') continue;
       audio.playSkillLevelUp();
-      hud.toast(`${SKILL_NAMES[levelEvent.skillId]} · Nível ${levelEvent.level}`);
+      hud.toast(`${SKILL_NAMES[levelEvent.skillId]} · Level ${levelEvent.level}`);
     }
   }
   if (world) persist();

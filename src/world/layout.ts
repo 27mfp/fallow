@@ -1,7 +1,7 @@
 import type { RectCollider } from '../collision';
 import { WORLD_HALF, type Footprint } from './types';
 
-// --- Verificação de layout: sobreposições e limites ---
+// --- Layout check: overlaps and bounds ---
 
 interface Aabb {
   minX: number;
@@ -26,7 +26,7 @@ function overlaps(a: Aabb, b: Aabb, pad = 0.02) {
   return a.minX < b.maxX - pad && a.maxX > b.minX + pad && a.minZ < b.maxZ - pad && a.maxZ > b.minZ + pad;
 }
 
-// Eixos separadores dos dois retângulos orientados.
+// Separating axes of the two oriented rectangles.
 export function rectsOverlap(a: RectCollider, b: RectCollider) {
   function reachesAxis(source: RectCollider, other: RectCollider, angle: number, half: number) {
     const dx = other.x - source.x, dz = other.z - source.z;
@@ -40,9 +40,9 @@ export function rectsOverlap(a: RectCollider, b: RectCollider) {
 }
 
 const ROAD_STRIPS: Array<{ label: string; aabb: Aabb }> = [
-  { label: 'estrada E-O', aabb: { minX: -32, maxX: 32, minZ: -3.5, maxZ: 3.5 } },
-  { label: 'estrada N-S', aabb: { minX: -3.5, maxX: 3.5, minZ: -32, maxZ: 32 } },
-  { label: 'linha férrea', aabb: { minX: -32, maxX: 32, minZ: 20.7, maxZ: 23.3 } },
+  { label: 'east-west road', aabb: { minX: -32, maxX: 32, minZ: -3.5, maxZ: 3.5 } },
+  { label: 'north-south road', aabb: { minX: -3.5, maxX: 3.5, minZ: -32, maxZ: 32 } },
+  { label: 'railway line', aabb: { minX: -32, maxX: 32, minZ: 20.7, maxZ: 23.3 } },
 ];
 
 export function validateLayout(footprints: Footprint[]): string[] {
@@ -51,11 +51,11 @@ export function validateLayout(footprints: Footprint[]): string[] {
 
   for (const { f, box } of aabbs) {
     if (box.minX < -WORLD_HALF || box.maxX > WORLD_HALF || box.minZ < -WORLD_HALF || box.maxZ > WORLD_HALF) {
-      issues.push(`${f.label} fora dos limites do mundo`);
+      issues.push(`${f.label} outside the world bounds`);
     }
     if (f.kind === 'building') {
       for (const strip of ROAD_STRIPS) {
-        if (overlaps(box, strip.aabb)) issues.push(`${f.label} sobrepõe-se à ${strip.label}`);
+        if (overlaps(box, strip.aabb)) issues.push(`${f.label} overlaps ${strip.label}`);
       }
     }
   }
@@ -64,7 +64,7 @@ export function validateLayout(footprints: Footprint[]): string[] {
     for (let j = i + 1; j < aabbs.length; j++) {
       const a = aabbs[i], b = aabbs[j];
       if (overlaps(a.box, b.box) && rectsOverlap(a.f, b.f)) {
-        issues.push(`${a.f.label} sobrepõe-se a ${b.f.label}`);
+        issues.push(`${a.f.label} overlaps ${b.f.label}`);
       }
     }
   }

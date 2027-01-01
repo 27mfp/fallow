@@ -1,4 +1,4 @@
-const number = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 });
+const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 export const formatNumber = (value: number) => number.format(value);
 export const kg = (weight: number) => `${number.format(weight)} kg`;
 
@@ -26,7 +26,7 @@ export function image(src: string) {
   const element = el('img', '', 'item-icon');
   element.src = src;
   element.alt = '';
-  element.draggable = false; // O arrasto pertence ao slot, não à imagem.
+  element.draggable = false; // Dragging belongs to the slot, not the image.
   return element;
 }
 
@@ -39,7 +39,7 @@ export function setPressed(element: Element, state: boolean) {
   if (element.getAttribute('aria-pressed') !== value) element.setAttribute('aria-pressed', value);
 }
 
-/** Substitui o conteúdo e mantém o foco e o deslocamento do controlo equivalente. */
+/** Replaces the contents and keeps focus and scroll on the matching control. */
 export function replaceContents(container: HTMLElement, children: (HTMLElement | DocumentFragment)[]) {
   const focused = document.activeElement;
   const action = focused instanceof HTMLElement && container.contains(focused) ? focused.dataset.action : undefined;

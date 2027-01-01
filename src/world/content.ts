@@ -7,7 +7,7 @@ import type { WorldBuilder } from './builder';
 import { RAIL_Z } from './types';
 
 export function placeBuildingsAndVehicles(builder: WorldBuilder) {
-  // Edifícios à volta do cruzamento (64×64, estrada em cruz, linha a z=22)
+  // Buildings around the crossroads (64×64, cross-shaped road, rail line at z=22)
   builder.placeBuilding('house_a', -12, -11, Math.PI);
   builder.placeBuilding('house_b', 14, -13, Math.PI);
   builder.placeBuilding('shop_small', 26.5, -13, Math.PI / 2);
@@ -16,7 +16,7 @@ export function placeBuildingsAndVehicles(builder: WorldBuilder) {
   builder.placeBuilding('farm_barn', -22.35, -22.6, Math.PI);
   builder.placeBuilding('train_station', 13, 15.2, 0);
 
-  // Veículos
+  // Vehicles
   builder.place('car_sedan', -10, 2.0, Math.PI / 2, { collider: 'full', kind: 'vehicle' });
   builder.place('car_pickup', 10, -2.0, -Math.PI / 2, { collider: 'full', kind: 'vehicle' });
   builder.place('car_van', -2.0, -14, Math.PI, { collider: 'full', kind: 'vehicle' });
@@ -25,7 +25,7 @@ export function placeBuildingsAndVehicles(builder: WorldBuilder) {
 }
 
 export function placeLamps(builder: WorldBuilder) {
-  // Postes de luz ao longo das estradas
+  // Lamp posts along the roads
   for (const [x, z] of [[-24, 4.3], [10, 4.3], [-10, -4.3], [10, -4.3], [4.3, -9], [-4.3, -9], [4.3, 7], [-4.3, 7], [-24.8, -14.85]]) {
     const post = builder.place('lamp_post', x, z, faceTo(x, z, 0, 0), { collider: 'shrink' });
     const diffuser = post.getObjectByName('diffuser');
@@ -39,7 +39,7 @@ export function placeLamps(builder: WorldBuilder) {
 }
 
 export function placeProps(builder: WorldBuilder) {
-  // Praça e rua
+  // Square and street
   builder.place('street_sign', 4.9, 4.9, Math.PI / 4, { collider: 'shrink' });
   builder.place('bench', -6.5, 4.9, faceTo(-6.5, 4.9, 0, 0), { collider: 'shrink' });
   builder.place('dumpster', 24, 12, 0.2, { collider: 'full' });
@@ -52,10 +52,10 @@ export function placeProps(builder: WorldBuilder) {
   builder.place('road_barrier', -1.4, 11.6, 0.3);
   builder.place('cardboard_boxes', -16.25, -22, -0.25, { collider: 'shrink' });
 
-  // Vedação a nascente
+  // Fence to the east
   for (let i = 0; i < 6; i++) builder.place('fence_segment', 16 + i * 2, 29, Math.PI / 2, { collider: 'full' });
 
-  // Quintal do hideout (a oeste, entre o celeiro e o abrigo)
+  // Hideout yard (to the west, between the barn and the shack)
   builder.place('generator', -31, -12.3, 0.2, { collider: 'shrink' });
   builder.place('water_collector', -28.8, -12.3, -0.1, { collider: 'shrink' });
   builder.place('gpu_rig', -22.1, -13.45, Math.PI / 2, { collider: 'shrink' });
@@ -69,7 +69,7 @@ export function placeProps(builder: WorldBuilder) {
   builder.place('bed', -30.2, -7.7, Math.PI / 2);
   builder.place('drug_lab', -27.1, -14.15, 0);
 
-  // Árvores mortas
+  // Dead trees
   const trees: Array<[number, number]> = [
     [-14, -29], [-10, -29], [27, -28], [-29, 27], [28, 28], [8, -28],
     [-8, 29], [30, 5.5], [-30, 5.5], [-5, -29], [30, -5.5], [10, 29],

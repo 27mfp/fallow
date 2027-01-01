@@ -70,11 +70,11 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
     const front = centerZ - (depth - thickness) / 2;
     const doorWall = (width - gap) / 2;
     const offset = (gap + doorWall) / 2;
-    add(-offset, front, doorWall / 2, thickness / 2, 'frente-esq');
-    add(offset, front, doorWall / 2, thickness / 2, 'frente-dir');
-    add(0, centerZ + (depth - thickness) / 2, width / 2, thickness / 2, 'traseira');
-    add(-(width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'lado-esq');
-    add((width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'lado-dir');
+    add(-offset, front, doorWall / 2, thickness / 2, 'front-left');
+    add(offset, front, doorWall / 2, thickness / 2, 'front-right');
+    add(0, centerZ + (depth - thickness) / 2, width / 2, thickness / 2, 'back');
+    add(-(width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'left-side');
+    add((width - thickness) / 2, centerZ, thickness / 2, depth / 2, 'right-side');
 
     const roofNodes: THREE.Object3D[] = [];
     const cloned = new Map<THREE.Material, Building['walls'][number]>();
@@ -98,15 +98,15 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
       if (name === 'gas_station' && /^(island_curb|pillar_base|bollard_p)_/.test(node.name)) addNode(node);
       if (name === 'train_station' && node.name === 'platform') {
         const platform = localBox(node);
-        platforms.push({ ...fromBox(platform, x, z, ry, 'plataforma'), floor: platform.max.y });
+        platforms.push({ ...fromBox(platform, x, z, ry, 'platform'), floor: platform.max.y });
       }
       for (const child of node.children) visit(child, isWall);
     }
     visit(group);
 
-    // Cada grupo de cobertura recebe uma pegada orientada calculada a partir
-    // dos nós roof*/rooftop* reais do GLB. O grupo principal cobre o edifício;
-    // a pala do posto/plataforma é um grupo à parte e só se esconde por baixo.
+    // Each roof group gets an oriented footprint calculated from
+    // the real roof*/rooftop* nodes in the GLB. The main group covers the building;
+    // the station/platform canopy is a separate group and only hides from underneath.
     const externalGroups = EXTERNAL_ROOF_GROUPS[name] ?? [];
     const grouped = new Map<string, { nodes: THREE.Object3D[]; def?: RoofGroupDef }>();
     for (const node of roofNodes) {
@@ -139,7 +139,7 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
     const floor = floorNode ? localBox(floorNode).max.y : 0;
     const pieces: THREE.Object3D[] = [];
     const doorway = transformBounds(
-      x, z, ry, 0, front + (thickness + DOOR_CLEARANCE) / 2, gap / 2, DOOR_CLEARANCE / 2, `${name}:entrada`,
+      x, z, ry, 0, front + (thickness + DOOR_CLEARANCE) / 2, gap / 2, DOOR_CLEARANCE / 2, `${name}:entrance`,
     );
     INTERIORS[name].forEach(([kind, wall, along], index) => {
       const piece = instantiate(getModel(models, kind));
@@ -151,12 +151,12 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
       const spot = transformBounds(x, z, ry, lx, lz, 0, 0, id);
       piece.position.set(spot.x, floor, spot.z);
       piece.rotation.y = ry + WALL_ROTATION[wall];
-      piece.visible = false; // Só se vê com o cutaway ativo.
+      piece.visible = false; // Only visible with the cutaway active.
       scene.add(piece);
       pieces.push(piece);
       const collider = fromBox(box, spot.x, spot.z, piece.rotation.y, id);
       for (const other of [...colliders.slice(firstCollider), doorway]) {
-        if (rectsOverlap(collider, other)) interiorIssues.push(`${id} sobrepõe-se a ${other.label}`);
+        if (rectsOverlap(collider, other)) interiorIssues.push(`${id} overlaps ${other.label}`);
       }
       colliders.push(collider);
       containers.add(id, kind, piece, -box.min.z);

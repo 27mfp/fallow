@@ -202,5 +202,5 @@ export function installDebug(deps: DebugDeps) {
   if (params.has('zoom')) deps.setZoom(Number(params.get('zoom')));
   if (params.get('pause') === '1') deps.setPaused(true);
   if (world().layoutIssues.length) console.warn('Layout:', world().layoutIssues);
-  else console.info('Layout: sem sobreposições');
+  else console.info('Layout: no overlaps');
 }

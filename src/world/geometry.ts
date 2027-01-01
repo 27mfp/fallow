@@ -8,7 +8,7 @@ import type { RectCollider } from '../collision';
       Math.abs(dx * sin + dz * cos) <= bounds.halfD + margin;
   }
 
-  /** Distância até à entrada do retângulo orientado ao longo de um raio horizontal. */
+  /** Distance to the entry of the oriented rectangle along a horizontal ray. */
   function rayRectDistance(bounds: RectCollider, ox: number, oz: number, dx: number, dz: number) {
     const cos = Math.cos(bounds.ry), sin = Math.sin(bounds.ry);
     const px = (ox - bounds.x) * cos - (oz - bounds.z) * sin;

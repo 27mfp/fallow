@@ -116,11 +116,11 @@ export function bindInput(deps: InputDeps) {
     }
     const onButton = e.target instanceof HTMLButtonElement;
     const spaceOnPanel = onButton && hud.isOpen;
-    // O Tab pertence ao inventário; Espaço salta durante o jogo e ativa botões com um painel aberto.
+    // Tab belongs to the inventory; Space jumps during play and activates buttons with a panel open.
     if (key === 'tab' || (key === ' ' && !spaceOnPanel)) e.preventDefault();
     if (!deps.ready()) return;
     if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
-      // WASD continua a mover o personagem com inventário, crafting ou contentor aberto.
+      // WASD still moves the character with the inventory, crafting or container open.
       if (key === 'shift' && !e.repeat && !keys.has('shift')) {
         control.shiftHeldTime = 0;
         control.shiftTracked = true;
@@ -159,7 +159,7 @@ export function bindInput(deps: InputDeps) {
     const key = e.key.toLowerCase();
     keys.delete(key);
     if (key === 'shift' && control.shiftTracked) {
-      // Toque rápido de Shift alterna o trote; segurar é sprint e não mexe no trote.
+      // A quick Shift tap toggles jogging; holding is sprint and does not change jogging.
       if (control.shiftHeldTime < SPRINT_MIN_HOLD) control.jogLatch = !control.jogLatch;
       control.shiftHeldTime = 0;
       control.shiftTracked = false;

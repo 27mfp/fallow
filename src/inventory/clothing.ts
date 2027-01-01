@@ -16,7 +16,7 @@ export interface ClothingPlan {
   overflow: Stack[];
 }
 
-/** Calcula a troca de peça e o que transborda, sem alterar o inventário. */
+/** Works out the clothing swap and what overflows, without changing the inventory. */
 export function planClothingChange(
   currentContainers: Containers,
   currentClothing: Clothing,
@@ -55,9 +55,9 @@ export function planClothingChange(
     weight += inserted * ITEMS[stack.id].weight;
     if (inserted < stack.quantity) overflow.push({ ...stack, quantity: stack.quantity - inserted });
   }
-  // Uma peça apanhada do chão não obriga a largar a carga que já transportas.
+  // A piece picked up from the ground does not force you to drop the load you already carry.
   if (item && weight > limit + 1e-8) return false;
-  // Ao retirar a mochila, a carga que permanece noutros bolsos também conta.
+  // When removing the backpack, the load remaining in other pockets also counts.
   for (const container of [...BODY].reverse()) {
     const cells = containers[container];
     for (let index = cells.length - 1; weight > limit + 1e-8 && index >= 0; index--) {
@@ -77,7 +77,7 @@ export interface ExchangePlan {
   clothing: Clothing;
 }
 
-/** Consome ingredientes e entrega o resultado de forma atómica. */
+/** Consumes ingredients and delivers the result atomically. */
 export function planExchange(
   currentContainers: Containers,
   currentClothing: Clothing,

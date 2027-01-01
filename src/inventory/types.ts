@@ -16,7 +16,7 @@ export const WEAPONS = Object.keys(WEAPON_SLOTS) as WeaponSlot[];
 export const STORAGE: ContainerId[] = [...BODY, 'safe'];
 export const CONTAINERS: ContainerId[] = [...STORAGE, ...WEAPONS];
 export const HOTBAR_SIZE = 6;
-/** Roupa atribuída aos saves anteriores ao vestuário. */
+/** Clothing assigned to saves from before clothing existed. */
 export const LEGACY_CLOTHING: Clothing = { torso: 'tshirt', legs: 'jeans' };
 export const FULL_VITALS: Vitals = { hp: 100, stamina: 100, hunger: 100, thirst: 100, energy: 100 };
 export const SAVE_KEY = 'zona_morta_save_v1';

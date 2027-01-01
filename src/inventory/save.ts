@@ -28,7 +28,7 @@ export function saveGame(data: SaveData) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
   } catch {
-    // O jogo continua se o armazenamento estiver indisponível.
+    // The game continues if storage is unavailable.
   }
 }
 
@@ -37,11 +37,11 @@ export function resetSave() {
   try {
     localStorage.removeItem(SAVE_KEY);
   } catch {
-    // O armazenamento pode estar indisponível.
+    // Storage may be unavailable.
   }
 }
 
-/** Preferência do jogador, guardada à parte do progresso. */
+/** Player preference, saved separately from progress. */
 export function loadGender(): Gender {
   if (location.hash.startsWith('#debug')) return 'male';
   try {
@@ -56,6 +56,6 @@ export function saveGender(gender: Gender) {
   try {
     localStorage.setItem(GENDER_KEY, gender);
   } catch {
-    // A escolha mantém-se até ao fim da sessão.
+    // The choice is kept until the end of the session.
   }
 }

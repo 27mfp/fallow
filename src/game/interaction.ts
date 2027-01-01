@@ -9,7 +9,7 @@ import type { Vec2 } from './types';
 export type Interaction =
   | { kind: 'pickup'; at: Pickup } | { kind: 'container'; at: Container } | { kind: 'station'; at: StationPoint };
 
-/** O alvo mais próximo. Um móvel vazio só conta quando não há mais nada ao alcance. */
+/** The nearest target. Empty furniture only counts when nothing else is in reach. */
 export function interactionTarget(
   world: World | null, pos: Vec2, pickup: Pickup | null, station: StationPoint | undefined,
 ): Interaction | null {
@@ -25,7 +25,7 @@ export function interactionTarget(
 
 export function promptFor(target: Interaction, pendingLabel?: string | null) {
   switch (target.kind) {
-    case 'pickup': return { label: `Apanhar ${pickupLabel(target.at)}`, icon: target.at.bag ? 'loot_bag' : target.at.stacks[0].id };
+    case 'pickup': return { label: `Pick up ${pickupLabel(target.at)}`, icon: target.at.bag ? 'loot_bag' : target.at.stacks[0].id };
     case 'container': return { label: containerPrompt(target.at), icon: target.at.kind };
     case 'station': {
       const label = STATION_ACTIONS[target.at.kind];

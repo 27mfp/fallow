@@ -64,13 +64,13 @@ export class Combat {
     const weapon = (equipped && ITEMS[equipped].weapon) || FISTS;
     const stamina = weapon.kind === 'ranged' ? 3 : equipped === 'melee_axe' ? 18 : 12;
     if (inventory.vitals.stamina < stamina) {
-      toast('Sem stamina para atacar.');
+      toast('No stamina to attack.');
       return false;
     }
     if (weapon.kind === 'ranged' && inventory.ammo < weapon.ammoCost) {
       this.cooldown = 0.2;
       audio.playDryFire();
-      toast('Sem balas · [R] Abrir caixa de munições.');
+      toast('No ammo · [R] Open ammo box.');
       return false;
     }
 
@@ -92,7 +92,7 @@ export class Combat {
         : attackClip === 'AttackShoot' ? 0.85
           : attackClip === 'PistolShoot' ? 0.62
             : attackClip === 'AttackStab' ? 0.65 : 0.78;
-    // Em movimento, aplica o ataque só na camada superior para o personagem não patinar.
+    // While moving, play the attack on the upper layer only so the character does not slide.
     startPlayerAttack(world.player, animDuration, attackClip, {
       upperOnly: world.player.moving,
       startTime: alreadyShouldered ? (attackClip === 'PistolShoot' ? 5 / 24 : 7 / 24) : undefined,
@@ -199,7 +199,7 @@ export class Combat {
       if (dead) {
         const drop = MOB_LOOT[mob.kind];
         if (drop) world.pickups.spawn({ ...mob.pos, stacks: [{ ...drop }] }, { fallback: pos });
-        toast(mob.kind === 'raider' ? 'Saqueador abatido.' : 'Infetado abatido.');
+        toast(mob.kind === 'raider' ? 'Raider killed.' : 'Infected killed.');
       }
     }
   }

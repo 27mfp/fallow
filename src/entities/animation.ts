@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// --- Animações (clips glTF: Idle, Walk, Run, Attack, AttackStab, AttackShoot, AttackShotgun, CrouchIdle, CrouchWalk, Jump, JumpLand) ---
+// --- Animations (glTF clips: Idle, Walk, Run, Attack, AttackStab, AttackShoot, AttackShotgun, CrouchIdle, CrouchWalk, Jump, JumpLand) ---
 
 const UPPER_BONES = new Set([
   'Spine', 'Chest', 'Head',
@@ -65,7 +65,7 @@ export function playAnim(
     return;
   }
   const fade = opts.fade ?? 0.14;
-  // Preserva fase das pernas ao alternar entre corpo inteiro e camada inferior do mesmo clip.
+  // Preserves leg phase when switching between the full body and lower layer of the same clip.
   const prevSame = set.current === name
     ? (set.usingLower ? set.lowerActions.get(name) : set.actions.get(name))
     : undefined;
@@ -90,7 +90,7 @@ export function playAnim(
   set.usingLower = wantLower;
 }
 
-/** Reproduz um clip de ataque apenas na camada superior (tronco + braços) para atacar em movimento sem patinar. */
+/** Plays an attack clip on the upper layer only (torso + arms) to attack while moving without sliding. */
 export function playUpperAnim(
   set: AnimSet | null,
   name: string,
@@ -112,7 +112,7 @@ export function playUpperAnim(
   set.upper = name;
 }
 
-/** Reproduz um clip em loop apenas na camada superior (ex.: postura de pistola em movimento). */
+/** Plays a looping clip on the upper layer only (e.g. pistol stance while moving). */
 export function playUpperLoop(
   set: AnimSet | null,
   name: string,
@@ -149,7 +149,7 @@ export function updateAnim(set: AnimSet | null, dt: number) {
   if (set) set.mixer.update(dt);
 }
 
-/** Fase normalizada [0, 1) do clip em curso, usada para disparar passos no contacto do pé. */
+/** Normalised phase [0, 1) of the current clip, used to trigger footsteps on foot contact. */
 export function animPhase(set: AnimSet | null, name: string): number | null {
   const action = (set?.usingLower ? set.lowerActions.get(name) : set?.actions.get(name)) ?? set?.actions.get(name);
   if (!action) return null;

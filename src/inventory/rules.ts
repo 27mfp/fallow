@@ -34,7 +34,7 @@ function isWeaponSlot(container: ContainerId): container is WeaponSlot {
   return Object.hasOwn(WEAPON_SLOTS, container);
 }
 
-/** O coldre só recebe armas curtas. Os ombros recebem qualquer arma. */
+/** The holster only takes sidearms. The shoulders take any weapon. */
 export function accepts(container: ContainerId, id: ItemId) {
   if (!isWeaponSlot(container)) return true;
   return container === 'holster' ? !!ITEMS[id].sidearm : !!ITEMS[id].weapon;
@@ -42,13 +42,13 @@ export function accepts(container: ContainerId, id: ItemId) {
 
 export function isQuickItem(id: ItemId) { return !!(ITEMS[id].weapon || ITEMS[id].consume); }
 
-/** As armas ocupam primeiro o seu slot e só depois os bolsos. */
+/** Weapons fill their own slot first and only then the pockets. */
 export function defaultOrder(id: ItemId): ContainerId[] {
   if (!ITEMS[id].weapon) return STORAGE;
   return ITEMS[id].sidearm ? ['holster', ...STORAGE, 'primary1', 'primary2'] : ['primary1', 'primary2', ...STORAGE];
 }
 
-/** Soma um efeito numérico das peças vestidas. */
+/** Sums a numeric effect from the worn pieces. */
 export function clothingBonus(clothing: Clothing, effect: 'damageReduction' | 'carryBonus' | 'speedBonus') {
   return Object.values(clothing).reduce((total, id) => total + (ITEMS[id][effect] ?? 0), 0);
 }
@@ -89,7 +89,7 @@ export function weightOf(containers: Containers, clothing: Clothing) {
     + Object.values(clothing).reduce((weight, id) => weight + ITEMS[id].weight, 0);
 }
 
-/** Novo jogo: roupa interior, faca nas mãos e provisões no contentor seguro. */
+/** New game: underwear, knife in hand and supplies in the safe container. */
 export function createInitialInventory(): Partial<InventoryState> {
   return {
     clothing: {},

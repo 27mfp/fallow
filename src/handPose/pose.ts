@@ -17,7 +17,7 @@ function forEachCorner(box: THREE.Box3, visit: (x: number, y: number, z: number)
   }
 }
 
-/** Caixa do item no espaço do `grip`, em cache enquanto a transformação local do item não mudar. */
+/** Item box in `grip` space, cached while the item's local transform does not change. */
 function itemBoxInGrip(grip: THREE.Object3D): THREE.Box3 | null {
   const item = grip.children[0];
   if (!item) return null;
@@ -42,8 +42,8 @@ function itemBoxInGrip(grip: THREE.Object3D): THREE.Box3 | null {
 }
 
 /**
- * Aplica a postura de transporte/mira (uma ou duas mãos) e o IK exato das mãos sobre a pose
- * já calculada pelo `AnimationMixer`. Deve ser chamado imediatamente após `mixer.update(dt)`.
+ * Applies the carry/aim pose (one or two hands) and exact hand IK on top of the pose
+ * already calculated by the `AnimationMixer`. Must be called right after `mixer.update(dt)`.
  */
 export function applyHandPose(
   rig: HandPoseRig | null,
@@ -64,9 +64,9 @@ export function applyHandPose(
   const frame = clipTime * 24;
   const s = rig.armScale;
 
-  // 1) Itens de uma mão (pistola, faca, ferramentas, consumíveis, malas, garrafas).
+  // 1) One-handed items (pistol, knife, tools, consumables, bags, bottles).
   if (carry.mode === 'one_hand') {
-    // Pistola: prende a mão esquerda exatamente ao punho/guarda-gatilho durante a mira/disparo.
+    // Pistol: pins the left hand exactly to the grip/trigger guard while aiming/firing.
     if (carry.leftHand && (clipName === 'AttackShoot' || clipName === 'PistolShoot' || clipName === 'PistolIdle')) {
       const w = clipName === 'PistolIdle' ? 1 : attackEnvelope(clipName, frame, clipDuration);
       if (w > 1e-4) {
@@ -78,8 +78,8 @@ export function applyHandPose(
       }
     }
 
-    // Eleva e adianta o braço direito em marcha/corrida/agachamento para o item não bater nas coxas e joelhos.
-    // Usa o clip de locomoção quando uma camada superior (ex.: PistolIdle) está ativa.
+    // Raises and moves the right arm forward while walking/running/crouching so the item does not hit the thighs and knees.
+    // Uses the locomotion clip when an upper layer (e.g. PistolIdle) is active.
     const poseClip = locoClip ?? clipName;
     const crouched = poseClip === 'CrouchIdle' || poseClip === 'CrouchWalk';
     const running = poseClip === 'Run';
@@ -118,12 +118,12 @@ export function applyHandPose(
     }
     if (active && (rig.smoothShiftY !== 0 || rig.smoothShiftZ !== 0)) {
       rig.root.updateWorldMatrix(true, true);
-      // Deslocação no espaço do personagem (+Y cima, +Z frente), independente da inclinação do tronco.
+      // Offset in character space (+Y up, +Z forward), independent of torso tilt.
       const raw = rig.root.worldToLocal(_v1.setFromMatrixPosition(grip.matrixWorld));
       raw.y += rig.smoothShiftY;
       raw.z += rig.smoothShiftZ;
       const target = rig.chest.worldToLocal(rig.root.localToWorld(raw));
-      // Preserva a orientação que o clip dá ao item no espaço do tronco.
+      // Preserves the orientation the clip gives the item in torso space.
       const gripQ = _q0.setFromRotationMatrix(grip.matrixWorld);
       const chestQ = _q1.setFromRotationMatrix(rig.chest.matrixWorld);
       const qGripChest = chestQ.invert().multiply(gripQ);
@@ -134,7 +134,7 @@ export function applyHandPose(
     return;
   }
 
-  // 2) Armas longas (rifle / caçadeira), melee pesado (machado / tacos) e carga pesada a duas mãos.
+  // 2) Long weapons (rifle / shotgun), heavy melee (axe / bats) and heavy two-handed cargo.
   const isGunAttack = carry.mode === 'two_hand_gun' && (clipName === 'AttackShoot' || clipName === 'AttackShotgun');
   const isMeleeAttack = carry.mode === 'two_hand_melee' && clipName === 'Attack';
   const carryWeight = (isGunAttack || isMeleeAttack) ? 1 - attackEnvelope(clipName, frame, clipDuration) : 1;
@@ -145,7 +145,7 @@ export function applyHandPose(
     const crouched = poseClip === 'CrouchIdle' || poseClip === 'CrouchWalk';
     const running = poseClip === 'Run';
     const walking = poseClip === 'Walk' || poseClip === 'Jog';
-    // Em agachamento (~34°), corrida (~18°) e jog/marcha (~10°), compensamos o pitch e folga sobre os joelhos suavemente.
+    // In crouch (~34°), run (~18°) and jog/walk (~10°), we smoothly compensate pitch and knee clearance.
     const tgtY = (crouched ? 0.080 : running ? 0.036 : walking ? 0.016 : 0) * s;
     const tgtZ = (crouched ? 0.075 : running ? 0.036 : walking ? 0.014 : 0) * s;
     const tgtPitch = crouched ? -34 : running ? -18 : walking ? -10 : 0;
@@ -162,7 +162,7 @@ export function applyHandPose(
       rig.hasCarryState = true;
     }
 
-    // Inércia subtil ligada ao passo em Walk/Run/CrouchWalk para a arma não parecer soldada ao peito.
+    // Subtle step-linked inertia in Walk/Run/CrouchWalk so the weapon does not look welded to the chest.
     const phase = clipDuration > 0 ? (clipTime / clipDuration) * Math.PI * 2 : 0;
     const inertiaAmp = running ? 0.012 : walking ? 0.009 : poseClip === 'CrouchWalk' ? 0.005 : 0;
     const bobY = inertiaAmp > 0 ? Math.sin(phase * 2 - 0.5) * inertiaAmp * s : 0;
@@ -181,8 +181,8 @@ export function applyHandPose(
       cr[2] * s + rig.smoothShiftZ,
     );
 
-    // Folga automática para carga a duas mãos: empurra o item para a frente o suficiente para a face de trás
-    // não entrar no tronco (e, em agachamento, nos joelhos que avançam). Armas mantêm as pegas afinadas.
+    // Automatic clearance for two-handed cargo: pushes the item forward enough so the back face
+    // does not enter the torso (and, when crouching, the knees that move forward). Weapons keep their tuned grips.
     const box = carry.mode === 'two_hand_carry' ? itemBoxInGrip(grip) : null;
     if (box) {
       let minZ = Infinity;
@@ -190,11 +190,11 @@ export function applyHandPose(
         const zRot = _corner.set(x, y, z).applyQuaternion(qCarryChest).z;
         if (zRot < minZ) minZ = zRot;
       });
-      // Em agachamento os joelhos avançam, por isso o item tem de ficar bem mais à frente do tronco.
+      // When crouching the knees move forward, so the item has to sit much further in front of the torso.
       const torsoFront = (crouched ? 0.29 : 0.150) * s + 0.014;
       const needZ = torsoFront - minZ;
       if (targetR.z < needZ) targetR.z = needZ;
-      // Limita ao alcance real do braço direito para a mão não descolar do item.
+      // Limits to the right arm's real reach so the hand does not detach from the item.
       const sh = rig.upperR.position;
       const dx = targetR.x - sh.x, dy = targetR.y - sh.y, dz = targetR.z - sh.z;
       const maxReach = rig.laR + rig.lbR - 0.006;
@@ -210,11 +210,11 @@ export function applyHandPose(
   }
 
   if (carry.leftHand) {
-    // Em golpes corpo a corpo (`Sword_Attack` de uma mão), liberta o braço esquerdo durante o arco
-    // para o contrapeso natural da UAL, voltando a agarrar o cabo suavemente no início e no fim.
+    // In melee swings (one-handed `Sword_Attack`), releases the left arm during the arc
+    // for UAL's natural counterbalance, then gently grips the handle again at the start and end.
     const leftWeight = isMeleeAttack ? carryWeight : 1.0;
     if (leftWeight > 1e-4) {
-      // Atualiza matrizes após posicionar o braço direito / Arm.R para obter a posição exata do ponto esquerdo.
+      // Updates matrices after positioning the right arm / Arm.R to get the exact left-hand point position.
       rig.root.updateWorldMatrix(true, true);
       const lh = carry.leftHand;
       const pump = pumpFactor(clipName, frame);
