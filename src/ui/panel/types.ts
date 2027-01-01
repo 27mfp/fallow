@@ -1,7 +1,7 @@
 import type { Container } from '../../containers';
 import type { Gender } from '../../entities';
 import type { ContainerId, SlotRef } from '../../inventory';
-import type { BodySlot, ItemId, WeaponSlot } from '../../items';
+import type { BodySlot, ItemCategory, ItemId, WeaponSlot } from '../../items';
 import type { Pickup } from '../../pickups';
 import type { StationKind } from '../../recipes';
 import type { StationPoint, StationProp } from '../../stations';
@@ -71,8 +71,11 @@ export const ATTRIBUTE_NAMES = { FOR: 'Strength', AGI: 'Agility', VIT: 'Vitality
 export const CATEGORY_NAMES = {
   weapon: 'Weapon', consumable: 'Consumable', material: 'Material', loot: 'Loot', clothing: 'Clothing',
 } as const;
+export const CATEGORY_ICONS: Record<ItemCategory | 'all', UiIcon> = {
+  all: 'grid', weapon: 'blade', consumable: 'food', material: 'wrench', loot: 'coin', clothing: 'torso',
+};
 export const PANELS: Record<PanelTab, string> = { inventory: 'equipment-panel', crafting: 'recipe-panel', skills: 'skill-panel' };
-export const TAB_ICONS: Record<PanelTab, UiIcon> = { inventory: 'hand', crafting: 'craft', skills: 'star' };
+export const TAB_ICONS: Record<PanelTab, UiIcon> = { inventory: 'backpack', crafting: 'craft', skills: 'star' };
 export const GENDERS: readonly Gender[] = ['male', 'female'];
 export const TABS = Object.keys(PANELS) as PanelTab[];
 

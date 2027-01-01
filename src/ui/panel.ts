@@ -17,7 +17,7 @@ import { renderSkills } from './panel/skills';
 import { SlotBuilder } from './panel/slots';
 import { PanelState } from './panel/state';
 import {
-  CATEGORY_NAMES, GENDERS, PANELS, TABS, TAB_ICONS, type GroundEntry, type PanelActions, type PanelTab,
+  CATEGORY_ICONS, CATEGORY_NAMES, GENDERS, PANELS, TABS, TAB_ICONS, type GroundEntry, type PanelActions, type PanelTab,
 } from './panel/types';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
@@ -61,9 +61,15 @@ export class InventoryPanel {
     for (const gender of GENDERS) get(`gender-${gender}`).addEventListener('click', () => this.actions.gender(gender));
     get('inventory-close').append(icon('close'));
     this.buildFilters();
-    get('sort-pockets').prepend(icon('grid'));
-    get('sort-pockets').addEventListener('click', () => actions.sort());
+    const sort = get('sort-pockets');
+    sort.replaceChildren(icon('sort'));
+    sort.setAttribute('aria-label', 'Sort pockets');
+    sort.title = 'Sort pockets · merge stacks';
+    sort.addEventListener('click', () => actions.sort());
     const search = get<HTMLInputElement>('item-search');
+    const searchBox = search.closest('.search-box');
+    if (searchBox) searchBox.prepend(icon('search'));
+    else search.before(icon('search'));
     search.addEventListener('input', () => {
       this.state.query = search.value;
       this.applyFilter();
@@ -79,10 +85,14 @@ export class InventoryPanel {
     ];
     const host = get('item-filters');
     host.replaceChildren(...options.map(option => {
-      const control = button(option.label, () => {
+      const control = button('', () => {
         this.state.category = option.id;
         this.applyFilter();
       }, `filter-${option.id}`);
+      const label = option.id === 'all' ? 'All items' : `Filter: ${option.label}`;
+      control.append(icon(CATEGORY_ICONS[option.id]));
+      control.setAttribute('aria-label', label);
+      control.title = option.label;
       setPressed(control, option.id === this.state.category);
       return control;
     }));

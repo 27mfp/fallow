@@ -14,15 +14,29 @@ export function renderBody(ctx: PanelRenderContext) {
   meter.max = inventory.maxWeight;
   meter.value = weight;
   meter.classList.toggle('low', weight > inventory.maxWeight * 0.85);
-  replaceContents(get('body-sections'), SECTIONS.map(slots => renderSection(ctx, slots)));
+  const worn = SECTIONS
+    .map(slots => slots.filter(slot => inventory.equippedClothing(slot)))
+    .filter(slots => slots.length);
+  const sections = worn.length ? worn.map(slots => renderSection(ctx, slots)) : [emptyGear()];
+  const body = get('body-sections');
+  // Dropping clothing on the body panel still equips hidden slots.
+  ctx.slots.mark(body, {
+    targets: SECTIONS.flat().map(slot => ({ kind: 'body', slot }) satisfies ItemTarget),
+  });
+  replaceContents(body, sections);
   replaceContents(get('safe-section'), [renderSafe(ctx)]);
+}
+
+function emptyGear() {
+  const empty = el('div', '', 'gear-empty');
+  empty.append(icon('torso'), el('span', 'No clothing worn'));
+  return empty;
 }
 
 function renderSection(ctx: PanelRenderContext, slots: BodySlot[]) {
   const { inventory, slots: builder } = ctx;
   const containers = slots.filter(slot => inventory.cells(slot).length);
   const section = el('section', '', 'body-section');
-  section.classList.toggle('vacant', slots.every(slot => !inventory.equippedClothing(slot)));
   section.setAttribute('aria-label', slots.map(slot => BODY_SLOTS[slot]).join(' and '));
   builder.mark(section, {
     targets: [

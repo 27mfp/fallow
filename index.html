@@ -128,8 +128,10 @@
         <meter id="panel-weight" min="0" aria-label="Carried weight"></meter>
       </header>
       <div class="inventory-tools">
-        <input id="item-search" type="search" placeholder="Filter items…" aria-label="Filter items" autocomplete="off" spellcheck="false">
-        <button id="sort-pockets" type="button" aria-label="Sort pockets" title="Merge stacks and sort pockets">Sort</button>
+        <div class="search-box">
+          <input id="item-search" type="search" placeholder="Search" aria-label="Search items" autocomplete="off" spellcheck="false">
+        </div>
+        <button id="sort-pockets" type="button" aria-label="Sort pockets" title="Merge stacks and sort pockets"></button>
       </div>
       <div id="item-filters" class="filter-chips" role="group" aria-label="Filter by category"></div>
       <div id="body-sections" class="scroll-area"></div>
@@ -146,9 +148,9 @@
     </div>
     <aside id="gear-panel" class="side-panel" aria-label="Equipment, crafting and skills">
       <header class="panel-tabs">
-        <button id="show-inventory" type="button" aria-controls="equipment-panel">Gear &amp; Hands</button>
-        <button id="show-crafting" type="button" aria-controls="recipe-panel">Crafting</button>
-        <button id="show-skills" type="button" aria-controls="skill-panel">Skills</button>
+        <button id="show-inventory" type="button" aria-controls="equipment-panel" title="Gear and hands">Gear</button>
+        <button id="show-crafting" type="button" aria-controls="recipe-panel" title="Crafting">Craft</button>
+        <button id="show-skills" type="button" aria-controls="skill-panel" title="Skills">Skills</button>
         <button id="inventory-close" type="button" aria-label="Close inventory" title="Close · Tab or Esc"></button>
       </header>
       <div id="equipment-panel" class="scroll-area"></div>

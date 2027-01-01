@@ -66,9 +66,21 @@ const UI = {
   map: '<path d="M3.4 6.4 9 4.4l6 2 5.6-2v13.2l-5.6 2-6-2-5.6 2ZM9 4.4v13.2M15 6.4v13.2"/>',
   skull: '<path d="M12 3.2c-4.4 0-7.4 3-7.4 7.2 0 2.5 1.1 4.2 2.8 5.3v3.1h9.2v-3.1c1.7-1.1 2.8-2.8 2.8-5.3 0-4.2-3-7.2-7.4-7.2ZM9.2 11.6a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2ZM14.8 11.6a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2ZM12 12.4v2.2M9 18.8v2M15 18.8v2"/>',
   handshake: '<path d="M2.4 12.6 7 8l4 3 1-1 1 1 4-3 4.6 4.6M7 8v6l3 3M17 8v6l-3 3M9.4 18l1.6 1.6M12 18l1.6 1.6M14.6 18l1.6 1.6M10 12.6l2 2"/>',
+  search: '<circle cx="10.6" cy="10.6" r="6.2"/><path d="m15.4 15.4 5.2 5.2"/>',
+  sort: '<path d="M7 5v14M3.6 15.6 7 19l3.4-3.4M17 19V5M13.6 8.4 17 5l3.4 3.4"/>',
+  filter: '<path d="M3.6 5.4h16.8l-6.4 7.4v6.6l-4 2v-8.6Z"/>',
+  cart: '<path d="M3.4 5h2.4l2.2 10.2h10.6l2-7.2H7"/><circle cx="9.6" cy="18.6" r="1.4"/><circle cx="17.4" cy="18.6" r="1.4"/>',
+  sell: '<path d="M4 7h7.6l7.6 7.6-4.6 4.6L7 11.6ZM7.2 9.2h.2"/><path d="M17 4.2h3.4v3.4M20.4 4.2 14.8 9.8"/>',
+  tag: '<path d="M3.6 3.6h7.2l9.6 9.6-7.2 7.2L3.6 10.8ZM7.4 7.4h.2"/>',
+  check: '<path d="m4.8 12.6 4.6 4.6L19.4 6.6"/>',
+  box: '<path d="M3.8 8.2 12 4.2l8.2 4v9.6L12 20l-8.2-3.8ZM3.8 8.2 12 12l8.2-3.8M12 12v8"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/><path d="M12 2.4v3.2M12 18.4v3.2M2.4 12h3.2M18.4 12h3.2"/>',
 } as const;
 
 export type UiIcon = keyof typeof UI;
+
+/** Every glyph name, for icon labs and validation. */
+export const UI_ICON_NAMES = Object.keys(UI) as UiIcon[];
 
 export function icon(name: UiIcon, className = '') {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

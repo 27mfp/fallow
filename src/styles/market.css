@@ -39,12 +39,29 @@
 #market-status {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 5px;
   margin: 0;
-  color: var(--amber);
   font-family: var(--font-mono);
   font-size: 11px;
 }
+.market-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.market-chip .icon { width: 13px; height: 13px; }
+.market-chip strong { font-weight: 700; }
+.market-balance { color: var(--amber); border-color: rgba(221, 169, 76, 0.38); background: rgba(221, 169, 76, 0.1); }
+.market-reputation { color: #cfe090; border-color: rgba(169, 187, 104, 0.38); background: rgba(169, 187, 104, 0.1); }
 #hud #market-close { flex: none; width: 34px; margin-left: auto; padding: 0; }
 .market-tabs {
   display: flex;
@@ -62,6 +79,7 @@
   border-color: transparent;
   box-shadow: none;
 }
+#hud .market-tabs button .icon { width: 15px; height: 15px; }
 #hud .market-tabs button:hover { color: var(--text); background: var(--slot); }
 #hud .market-tabs button[aria-pressed="true"] {
   color: #e3efb5;
@@ -91,14 +109,19 @@
   border: 1px solid var(--border);
   border-radius: 2px;
 }
-.market-row.sold-out, .market-row.unsellable { opacity: 0.6; }
+.market-row.sold-out, .market-row.unsellable { opacity: 0.62; }
 .market-row .item-icon { width: 44px; height: 44px; }
-.market-info { display: grid; gap: 2px; min-width: 0; }
+.market-info { display: grid; gap: 4px; min-width: 0; }
 .market-info strong { font-size: 14px; font-weight: 600; line-height: 1.2; }
-.market-info small { color: var(--muted); font-family: var(--font-mono); font-size: 10px; }
-.market-info .market-price { color: var(--amber); }
+.market-meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.market-chip.market-price { color: var(--amber); border-color: rgba(221, 169, 76, 0.34); background: rgba(221, 169, 76, 0.08); }
+.market-chip.market-price.none { color: var(--muted); border-color: var(--border); background: rgba(0, 0, 0, 0.2); }
+.market-chip.market-stock { color: var(--text); }
+.market-chip.market-stock.empty { color: #f0a48e; border-color: rgba(211, 105, 74, 0.42); background: rgba(211, 105, 74, 0.1); }
+.market-chip.market-count { color: var(--muted); }
 .market-actions { display: flex; gap: 6px; }
-#hud .market-actions button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+#hud .market-actions button { min-height: 30px; padding: 4px 8px; font-size: 12px; gap: 4px; }
+.market-actions button .icon { width: 14px; height: 14px; }
 
 @media (max-width: 700px) {
   .market-header h2 { font-size: 16px; }
