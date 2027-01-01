@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scene } from '../scene';
+import { scene, render } from '../scene';
 import { instantiate, getModel, type Models } from '../assets';
 import { Containers, type ContainerKind } from '../containers';
 import { STATION_ACTIONS, type Stations, type StationPoint, type StationProp } from '../stations';
@@ -11,6 +11,65 @@ import {
 } from './data';
 import { rectsOverlap } from './layout';
 import type { Building, BuildingSpec, Footprint, LockedDoor, RoofGroup, RoofGroupDef } from './types';
+
+const INTERIOR_WALL = new THREE.MeshLambertMaterial({ color: 0x675e50 });
+const INTERIOR_SKIRTING = new THREE.MeshLambertMaterial({ color: 0x3b3026 });
+const INTERIOR_TRIM = new THREE.MeshLambertMaterial({ color: 0x4c4135 });
+
+const containerPulses = new WeakMap<Containers, Map<string, () => void>>();
+
+function prefersReducedMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Plays the unlock pulse for a container if it has one (the locked safes). */
+export function pulseContainer(containers: Containers, id: string) {
+  containerPulses.get(containers)?.get(id)?.();
+}
+
+function signTexture(text: string, accent: number, board = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = board ? 1024 : 768;
+  canvas.height = board ? 144 : 104;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas is not available for the sign');
+  const accentCss = `#${accent.toString(16).padStart(6, '0')}`;
+  const width = canvas.width;
+  const height = canvas.height;
+  if (board) {
+    ctx.fillStyle = '#d9d1bc';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = accentCss;
+    ctx.fillRect(0, height - 26, width, 26);
+    ctx.fillRect(0, 0, 20, height);
+    ctx.strokeStyle = '#2b2721';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, width - 8, height - 8);
+    ctx.fillStyle = '#2b2721';
+  } else {
+    ctx.fillStyle = '#25211c';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = accentCss;
+    ctx.fillRect(0, 0, width, 12);
+    ctx.fillRect(0, height - 12, width, 12);
+    ctx.fillRect(0, 0, 12, height);
+    ctx.fillRect(width - 12, 0, 12, height);
+    ctx.fillStyle = '#f3ead4';
+  }
+  const baseSize = board ? 84 : 72;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold ${baseSize}px Arial, sans-serif`;
+  const measured = ctx.measureText(text).width;
+  const maxWidth = width - 110;
+  if (measured > maxWidth) ctx.font = `bold ${Math.floor(baseSize * maxWidth / measured)}px Arial, sans-serif`;
+  ctx.fillText(text, width / 2, board ? height * 0.43 : height / 2 + 1);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  return texture;
+}
 
 export function createWorldBuilder(
   models: Models, stations: Stations, savedContainers?: unknown,
@@ -184,34 +243,112 @@ export function createWorldBuilder(
       const cos = Math.cos(ry), sin = Math.sin(ry);
       return { x: x + lx * cos + lz * sin, z: z - lx * sin + lz * cos };
     };
-    const roomMaterial = new THREE.MeshLambertMaterial({ color: 0x4d473c });
     const addWall = (lx: number, lz: number, halfW: number, halfD: number, label: string) => {
       const spot = localToWorld(lx, lz);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 2.5, halfD * 2), roomMaterial);
-      wall.position.set(spot.x, floor + 1.25, spot.z);
-      wall.rotation.y = ry;
-      wall.visible = false;
-      scene.add(wall);
-      building.furniture.push(wall);
+      const assembly = new THREE.Group();
+      assembly.position.set(spot.x, floor, spot.z);
+      assembly.rotation.y = ry;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 2.5, halfD * 2), INTERIOR_WALL);
+      wall.position.y = 1.25;
+      assembly.add(wall);
+      const skirting = new THREE.Mesh(
+        new THREE.BoxGeometry(halfW * 2 + 0.04, 0.18, halfD * 2 + 0.04), INTERIOR_SKIRTING,
+      );
+      skirting.position.y = 0.09;
+      assembly.add(skirting);
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(halfW * 2 + 0.04, 0.12, halfD * 2 + 0.04), INTERIOR_TRIM,
+      );
+      trim.position.y = 2.44;
+      assembly.add(trim);
+      assembly.visible = false;
+      scene.add(assembly);
+      building.furniture.push(assembly);
       colliders.push(transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${label}`));
     };
     const addDoor = (lx: number, lz: number, halfW: number, halfD: number, tier: KeyTier, label: string, id?: string) => {
       const spot = localToWorld(lx, lz);
       const color = tier === 'green' ? 0x5f8f4e : tier === 'purple' ? 0x7a5aa6 : 0xd4a24c;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(halfW * 2, 2.35, halfD * 2),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.7 }),
-      );
-      mesh.position.set(spot.x, floor + 1.175, spot.z);
-      mesh.rotation.y = ry;
-      mesh.visible = false;
-      scene.add(mesh);
-      building.furniture.push(mesh);
+      const pivot = new THREE.Group();
+      pivot.position.set(spot.x, floor, spot.z);
+      pivot.rotation.y = ry;
+      pivot.visible = false;
+      scene.add(pivot);
+      building.furniture.push(pivot);
+
+      // Wooden frame around the opening; it stays in place after the door opens.
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x3a3026, roughness: 0.85 });
+      const frameDepth = halfD * 2 + 0.04;
+      const jambGeo = new THREE.BoxGeometry(0.1, 2.5, frameDepth);
+      for (const side of [-1, 1]) {
+        const jamb = new THREE.Mesh(jambGeo, frameMat);
+        jamb.position.set(side * (halfW + 0.05), 1.25, 0);
+        pivot.add(jamb);
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.2, 0.12, frameDepth), frameMat);
+      lintel.position.set(0, 2.44, 0);
+      pivot.add(lintel);
+      const accent = new THREE.MeshStandardMaterial({
+        color, emissive: color, emissiveIntensity: 0.55, roughness: 0.6,
+      });
+      const accentStrip = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.04, 0.04, frameDepth + 0.02), accent);
+      accentStrip.position.set(0, 2.36, 0);
+      pivot.add(accentStrip);
+      const threshold = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.03, frameDepth + 0.06), INTERIOR_SKIRTING);
+      threshold.position.set(0, 0.015, 0);
+      pivot.add(threshold);
+
+      // Hinged leaf: swings into the room when unlocked.
+      const hinge = new THREE.Group();
+      hinge.position.x = -halfW;
+      pivot.add(hinge);
+      const leafMat = new THREE.MeshStandardMaterial({
+        color, emissive: color, emissiveIntensity: 0.32, roughness: 0.65,
+      });
+      const panelMat = new THREE.MeshStandardMaterial({
+        color, emissive: color, emissiveIntensity: 0.16, roughness: 0.78,
+      });
+      const handleMat = new THREE.MeshStandardMaterial({ color: 0xd8c18a, roughness: 0.35, metalness: 0.7 });
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 0.02, 2.32, 0.09), leafMat);
+      leaf.position.set(halfW, 1.18, 0);
+      hinge.add(leaf);
+      for (const face of [-1, 1]) {
+        for (const [py, ph] of [[0.72, 0.68], [1.64, 0.88]] as const) {
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 0.3, ph, 0.02), panelMat);
+          panel.position.set(halfW, py, face * 0.055);
+          hinge.add(panel);
+        }
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.05), handleMat);
+        handle.position.set(halfW * 2 - 0.17, 1.06, face * 0.07);
+        hinge.add(handle);
+      }
+
+      const openAngle = Math.PI * 0.52;
+      let opened = false;
+      const open = (animated = true) => {
+        if (opened) return;
+        opened = true;
+        if (!animated || prefersReducedMotion()) {
+          hinge.rotation.y = openAngle;
+          return;
+        }
+        const start = performance.now();
+        const duration = 360;
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          hinge.rotation.y = eased * openAngle;
+          render();
+          if (t < 1) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      };
+
       const doorId = id ?? `${name}:${label}`;
       const collider = transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${doorId}`);
       colliders.push(collider);
       const door: LockedDoor = {
-        id: doorId, label, tier, locked: true, x: spot.x, z: spot.z, ry, mesh, collider, building,
+        id: doorId, label, tier, locked: true, x: spot.x, z: spot.z, ry, mesh: pivot, collider, building, open,
       };
       doors.push(door);
       return door;
@@ -231,9 +368,104 @@ export function createWorldBuilder(
       building.furniture.push(piece);
       colliders.push(fromBox(box, spot.x, spot.z, piece.rotation.y, id));
       containers.add(id, kind, piece, -box.min.z, { lock: containerOpts.lock, loot: containerOpts.loot });
+      if (containerOpts.lock) {
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x9be37a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+        });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.5, 24), ringMat);
+        ring.position.set(0, (box.min.y + box.max.y) / 2, box.min.z - 0.04);
+        ring.visible = false;
+        piece.add(ring);
+        const glow: { material: THREE.MeshStandardMaterial; base: number }[] = [];
+        piece.traverse(node => {
+          if (!(node instanceof THREE.Mesh) || node === ring) return;
+          const tint = (mat: THREE.Material) => {
+            if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+            const clone = mat.clone();
+            glow.push({ material: clone, base: clone.emissiveIntensity });
+            clone.emissive.setHex(0x8be06a);
+            clone.emissiveIntensity = 0;
+            return clone;
+          };
+          node.material = Array.isArray(node.material) ? node.material.map(tint) : tint(node.material);
+        });
+        let pulses = containerPulses.get(containers);
+        if (!pulses) {
+          pulses = new Map();
+          containerPulses.set(containers, pulses);
+        }
+        let pulsing = false;
+        pulses.set(id, () => {
+          if (pulsing) return;
+          pulsing = true;
+          const reduce = prefersReducedMotion();
+          const duration = reduce ? 200 : 620;
+          const start = performance.now();
+          ring.visible = true;
+          const tick = (now: number) => {
+            const t = Math.min(1, (now - start) / duration);
+            const fade = Math.sin(Math.PI * t);
+            ringMat.opacity = fade * 0.85;
+            ring.scale.setScalar(0.85 + t * 0.65);
+            for (const entry of glow) entry.material.emissiveIntensity = entry.base + fade * 1.4;
+            render();
+            if (t < 1) {
+              requestAnimationFrame(tick);
+            } else {
+              ring.visible = false;
+              ringMat.opacity = 0;
+              for (const entry of glow) entry.material.emissiveIntensity = entry.base;
+              pulsing = false;
+            }
+          };
+          requestAnimationFrame(tick);
+        });
+      }
       return id;
     };
-    return { building, floor, width, depth, thickness, centerZ, front, localToWorld, addWall, addDoor, addContainer };
+    const addSign = (text: string, accent: number, y: number, z: number, width: number, height: number) => {
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(width + 0.14, height + 0.12, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0x2c2620, roughness: 0.85 }),
+      );
+      board.position.set(0, y, z - 0.03);
+      group.add(board);
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        new THREE.MeshBasicMaterial({ map: signTexture(text, accent) }),
+      );
+      face.position.set(0, y, z - 0.07);
+      face.rotation.y = Math.PI;
+      group.add(face);
+    };
+    const paintBoard = (nodeName: string, text: string, accent: number) => {
+      const board = group.getObjectByName(nodeName);
+      if (!board) return;
+      // The board is a roof node, so its face hides together with the roof in the cutaway.
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.12, 0.68),
+        new THREE.MeshBasicMaterial({ map: signTexture(text, accent, true) }),
+      );
+      face.position.set(0, 0, -0.175);
+      face.rotation.y = Math.PI;
+      board.add(face);
+    };
+    const tintPart = (nodeName: string, accent: number) => {
+      group.traverse(node => {
+        if (node.name !== nodeName || !(node instanceof THREE.Mesh)) return;
+        const tint = (mat: THREE.Material) => {
+          if (!(mat instanceof THREE.MeshStandardMaterial) && !(mat instanceof THREE.MeshLambertMaterial)) return mat;
+          const clone = mat.clone();
+          clone.color.setHex(accent);
+          return clone;
+        };
+        node.material = Array.isArray(node.material) ? node.material.map(tint) : tint(node.material);
+      });
+    };
+    return {
+      building, floor, width, depth, thickness, centerZ, front, localToWorld,
+      addWall, addDoor, addContainer, addSign, paintBoard, tintPart, group,
+    };
   }
 
   function place(
@@ -270,9 +502,35 @@ export function createWorldBuilder(
     stationPoints.push({ kind, x, z });
   }
 
+  /** Checks a prop footprint against bounds and every placed footprint before committing it. */
+  function canPlace(
+    name: string, x: number, z: number, ry = 0,
+    opts: { scale?: number; bounds?: number; margin?: number } = {},
+  ) {
+    const g = instantiate(getModel(models, name));
+    const footprint = fromBox(localBox(g), x, z, ry, name, opts.scale ?? 1);
+    const margin = opts.margin ?? 0.08;
+    const candidate = {
+      ...footprint,
+      halfW: footprint.halfW + margin,
+      halfD: footprint.halfD + margin,
+    };
+    const limit = opts.bounds ?? Infinity;
+    if (Number.isFinite(limit)) {
+      const cos = Math.cos(ry), sin = Math.sin(ry);
+      for (const [lx, lz] of [[-footprint.halfW, -footprint.halfD], [footprint.halfW, -footprint.halfD],
+        [-footprint.halfW, footprint.halfD], [footprint.halfW, footprint.halfD]] as const) {
+        const wx = footprint.x + lx * cos + lz * sin;
+        const wz = footprint.z - lx * sin + lz * cos;
+        if (Math.abs(wx) > limit || Math.abs(wz) > limit) return false;
+      }
+    }
+    return !footprints.some(other => rectsOverlap(candidate, other));
+  }
+
   return {
     models, colliders, footprints, containers, interiorIssues, buildings, platforms, stationPoints, lamps, lampMaterials,
-    doors, placeBuilding, place, addStationPoint,
+    doors, placeBuilding, place, addStationPoint, canPlace,
   };
 }
 

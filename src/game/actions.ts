@@ -15,6 +15,7 @@ import { SKILL_NAMES, gainSkillXp, type SkillXpEvent, type SkillsState } from '.
 import { canTransfer, type ItemSource, type ItemTarget } from '../transfer';
 import type { Hud } from '../ui/hud';
 import type { World } from '../world';
+import { pulseContainer } from '../world/builder';
 import { interactionTarget } from './interaction';
 import type { Vec2 } from './types';
 
@@ -116,7 +117,7 @@ export function createActions(deps: ActionDeps) {
     if (entry.locked) {
       if (!entry.lock || !unlockWithKey(entry.lock, entry.label)) return;
       const world = deps.getWorld();
-      world?.containers.unlock(entry.id);
+      if (world?.containers.unlock(entry.id)) pulseContainer(world.containers, entry.id);
       deps.refresh();
     }
     deps.hud.openContainer(entry.id);
@@ -130,8 +131,12 @@ export function createActions(deps: ActionDeps) {
     door.locked = false;
     const index = world.colliders.indexOf(door.collider);
     if (index >= 0) world.colliders.splice(index, 1);
-    door.mesh.removeFromParent();
-    door.building.furniture = door.building.furniture.filter(piece => piece !== door.mesh);
+    if (door.open) {
+      door.open(true);
+    } else {
+      door.mesh.removeFromParent();
+      door.building.furniture = door.building.furniture.filter(piece => piece !== door.mesh);
+    }
     deps.refresh();
     return true;
   }

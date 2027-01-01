@@ -63,6 +63,8 @@ export interface LockedDoor {
   mesh: THREE.Object3D;
   collider: RectCollider;
   building: Building;
+  /** Opens the door leaf; the frame stays in place. */
+  open?: (animated?: boolean) => void;
 }
 
 export interface RaidInfo {

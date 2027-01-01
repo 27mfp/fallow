@@ -7,7 +7,7 @@ import { faceTo } from '../world/data';
 import { placeLamps } from '../world/content';
 import type { ContainerKind } from '../containers';
 import {
-  generateRaidLayout, type RaidLayout,
+  ROLE_ACCENTS, ROLE_SIGN_TEXT, generateRaidLayout, type RaidLayout,
 } from './layout';
 import { rollContainerLoot, rollPickupLoot, type BuildingRole } from './loot';
 
@@ -61,6 +61,18 @@ export function placeRaidTown(
     placed.addWall(vx1, (vz0 + vz1) / 2, wallT, vaultD / 2, 'vault-wall-side');
 
     const role = placement.role;
+    const accent = ROLE_ACCENTS[role];
+    const signText = ROLE_SIGN_TEXT[role];
+    if (placement.model === 'shop_small') {
+      placed.addSign(signText, accent, 3.31, -D / 2 - 0.005, 2.4, 0.34);
+      placed.paintBoard('roof_shop_small_sign_board', signText, accent);
+      placed.tintPart('roof_shop_small_sign_band', accent);
+      placed.tintPart('wall_ext_awning_body', accent);
+      placed.tintPart('wall_ext_awning_valance', accent);
+    } else {
+      placed.addSign(signText, accent, 3.35, -D / 2 - 0.005, 2.8, 0.46);
+      placed.tintPart('wall_ext_door_leaf', accent);
+    }
     const [mainA, mainB] = mainContainers(role);
     placed.addContainer(mainA, xR - 0.35, -1.2, Math.PI / 2, {
       id: `${placement.id}:main-0`, loot: rollContainerLoot(role, 'main', seed, raidNumber, `${placement.id}:main-0`),
@@ -99,6 +111,15 @@ export function placeRaidTown(
     }
     builder.lamps.push({ x, z });
   }
+  for (const prop of layout.props) {
+    const scale = prop.scale;
+    if (!builder.canPlace(prop.kind, prop.x, prop.z, prop.ry, { scale, bounds: 43, margin: 0.12 })) continue;
+    if (prop.kind === 'car_wreck') {
+      builder.place(prop.kind, prop.x, prop.z, prop.ry, { collider: 'full', kind: 'vehicle', scale });
+    } else {
+      builder.place(prop.kind, prop.x, prop.z, prop.ry, { collider: 'shrink', scale });
+    }
+  }
   builder.addStationPoint('train_extract', layout.trainExtract.x, layout.trainExtract.z);
   builder.addStationPoint('car_extract', layout.carExtract.x, layout.carExtract.z);
 
@@ -107,8 +128,12 @@ export function placeRaidTown(
     door.locked = false;
     const index = builder.colliders.indexOf(door.collider);
     if (index >= 0) builder.colliders.splice(index, 1);
-    door.mesh.removeFromParent();
-    door.building.furniture = door.building.furniture.filter(piece => piece !== door.mesh);
+    if (door.open) {
+      door.open(false);
+    } else {
+      door.mesh.removeFromParent();
+      door.building.furniture = door.building.furniture.filter(piece => piece !== door.mesh);
+    }
   }
 }
 
