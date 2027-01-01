@@ -19,7 +19,45 @@ import type { QuestLog } from '../quests';
 import type { World } from '../world';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
-import type { RaidClock } from '../game/raidTimer';
+import { formatCountdown, formatElapsed, type RaidClock } from '../game/raidTimer';
+
+const CAR_PARTS: readonly ItemId[] = ['battery', 'tire', 'fuel_can'];
+const TRAIN_GLYPH = '<path d="M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM4.5 10.5h15M8 7.5h2.5M13.5 7.5H16M8 13.5h2M14 13.5h2M7.5 16.5v2.5M16.5 16.5v2.5M5.5 20h13"/>';
+const CAR_GLYPH = '<path d="M4 15.5v-3.2l2.2-4.3h11.6L20 12.3v3.2M4 15.5a2 2 0 1 0 4 0M16 15.5a2 2 0 1 0 4 0M8 15.5h8M6.2 12.3h11.6M8 8v4.3M16 8v4.3"/>';
+const PAUSE_GLYPH = '<path d="M8 5v14M16 5v14"/>';
+
+export interface ExtractionSummary {
+  method: 'train' | 'car';
+  raidNumber: number;
+  elapsedSeconds: number;
+  itemsCarried: number;
+}
+
+export const EXTRACTION_SUMMARY_KEY = 'fallow_extraction_v1';
+
+/** Validates a stored extraction summary without trusting session storage. */
+export function parseExtractionSummary(value: unknown): ExtractionSummary | null {
+  if (typeof value !== 'object' || value === null) return null;
+  if (!('method' in value) || (value.method !== 'train' && value.method !== 'car')) return null;
+  if (!('raidNumber' in value) || typeof value.raidNumber !== 'number' || !Number.isFinite(value.raidNumber)) return null;
+  if (!('elapsedSeconds' in value) || typeof value.elapsedSeconds !== 'number' || !Number.isFinite(value.elapsedSeconds)) return null;
+  if (!('itemsCarried' in value) || typeof value.itemsCarried !== 'number' || !Number.isFinite(value.itemsCarried)) return null;
+  return {
+    method: value.method,
+    raidNumber: value.raidNumber,
+    elapsedSeconds: value.elapsedSeconds,
+    itemsCarried: value.itemsCarried,
+  };
+}
+
+function glyph(markup: string) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'icon');
+  svg.innerHTML = markup;
+  return svg;
+}
 
 const VITALS: Record<keyof Vitals, [string, UiIcon]> = {
   hp: ['Health', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Hunger', 'food'], thirst: ['Thirst', 'drop'], energy: ['Energy', 'moon'],
@@ -56,6 +94,7 @@ export interface HudActions extends PanelActions {
   toggle: (tab?: PanelTab) => void;
   flashlight: () => void;
   mute: () => void;
+  pause: () => void;
   marketBuy: (id: ItemId, qty: number) => void;
   marketSell: (id: ItemId, qty: number) => void;
 }
@@ -79,6 +118,16 @@ export class Hud {
   private help: HelpPanel;
   private quests: QuestJournal;
   private raidStatus = el('section', '', 'raid-status');
+  private raidKicker = el('span', '', 'raid-kicker');
+  private raidState = el('strong', '', 'raid-state');
+  private raidFill = el('span', '', 'raid-fill');
+  private raidCar = el('span', '', 'raid-car');
+  private raidCarText = el('span', '', 'raid-car-text');
+  private raidLive = el('span', '', 'visually-hidden');
+  private raidPercent = -1;
+  private lastWindowOpen: boolean | null = null;
+  private carKey = '';
+  private extractionSummary = get('extraction-summary');
   private muted = false;
   private lastMuted: boolean | null = null;
 
@@ -121,11 +170,25 @@ export class Hud {
     get('inventory-close').addEventListener('click', () => actions.toggle());
     get('flashlight-toggle').addEventListener('click', actions.flashlight);
     get('sound-toggle').addEventListener('click', actions.mute);
+    const pauseButton = get('pause-toggle');
+    pauseButton.prepend(glyph(PAUSE_GLYPH));
+    pauseButton.addEventListener('click', actions.pause);
     this.help = new HelpPanel({ toggleHelp: () => this.toggleHelp(), toggleMute: actions.mute, isMuted: () => this.muted });
     this.quests = new QuestJournal(questLog, this.root, () => this.toggleQuests());
-    this.raidStatus.id = 'raid-status';
-    this.raidStatus.hidden = true;
+    this.buildRaidStatus();
     this.root.append(this.raidStatus);
+    const continueButton = get<HTMLButtonElement>('extraction-continue');
+    continueButton.addEventListener('click', () => this.closeExtractionSummary());
+    this.extractionSummary.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeExtractionSummary();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        continueButton.focus();
+      }
+    });
     this.root.hidden = false;
   }
 
@@ -133,7 +196,48 @@ export class Hud {
   get isHelpOpen() { return this.help.isOpen; }
   get isQuestsOpen() { return this.quests.isOpen; }
   get isMarketOpen() { return this.marketPanel.isOpen; }
-  get isModalOpen() { return this.panel.isOpen || this.help.isOpen || this.quests.isOpen || this.marketPanel.isOpen; }
+  get isExtractionOpen() { return !this.extractionSummary.hidden; }
+  get isModalOpen() {
+    return this.panel.isOpen || this.help.isOpen || this.quests.isOpen || this.marketPanel.isOpen || this.isExtractionOpen;
+  }
+
+  private buildRaidStatus() {
+    this.raidStatus.id = 'raid-status';
+    this.raidStatus.setAttribute('aria-label', 'Raid status');
+    this.raidStatus.hidden = true;
+    const icon = el('span', '', 'raid-icon');
+    icon.append(glyph(TRAIN_GLYPH));
+    const copy = el('div', '', 'raid-copy');
+    copy.append(this.raidKicker, this.raidState);
+    const head = el('div', '', 'raid-head');
+    head.append(icon, copy);
+    const progress = el('div', '', 'raid-progress');
+    progress.setAttribute('aria-hidden', 'true');
+    progress.append(this.raidFill);
+    this.raidCar.append(glyph(CAR_GLYPH), this.raidCarText);
+    const foot = el('div', '', 'raid-foot');
+    foot.append(this.raidCar);
+    this.raidLive.setAttribute('role', 'status');
+    this.raidLive.setAttribute('aria-live', 'polite');
+    this.raidStatus.append(head, progress, foot, this.raidLive);
+  }
+
+  showExtractionSummary(summary: ExtractionSummary) {
+    setText(get('summary-method'), summary.method === 'train' ? 'Train' : 'Car');
+    setText(get('summary-raid'), String(Math.max(1, Math.round(summary.raidNumber))));
+    setText(get('summary-time'), formatElapsed(summary.elapsedSeconds));
+    setText(get('summary-items'), String(Math.max(0, Math.round(summary.itemsCarried))));
+    this.extractionSummary.hidden = false;
+    get<HTMLButtonElement>('extraction-continue').focus({ preventScroll: true });
+  }
+
+  closeExtractionSummary() {
+    if (this.extractionSummary.hidden) return;
+    this.extractionSummary.hidden = true;
+    if (document.activeElement instanceof HTMLElement && this.extractionSummary.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
 
   openMarket() {
     if (this.panel.isOpen) {
@@ -172,9 +276,38 @@ export class Hud {
       return;
     }
     this.raidStatus.hidden = false;
-    this.raidStatus.classList.toggle('open', clock.windowOpen);
-    const text = `Raid ${Math.max(1, raidNumber)} · ${clock.label()}`;
-    if (this.raidStatus.textContent !== text) this.raidStatus.textContent = text;
+    const open = clock.windowOpen;
+    this.raidStatus.classList.toggle('open', open);
+    setText(this.raidKicker, `Raid ${Math.max(1, raidNumber)}`);
+    setText(this.raidState, open
+      ? `Train here · leaves in ${formatCountdown(clock.windowLeft)}`
+      : `Next train in ${formatCountdown(clock.nextWindowIn)}`);
+    const percent = Math.round(clock.progress * 1000) / 10;
+    if (percent !== this.raidPercent) {
+      this.raidPercent = percent;
+      this.raidFill.style.width = `${percent}%`;
+    }
+    if (open !== this.lastWindowOpen) {
+      const first = this.lastWindowOpen === null;
+      this.lastWindowOpen = open;
+      if (!first || open) {
+        setText(this.raidLive, open
+          ? 'The extraction train has arrived.'
+          : 'The extraction train has left. Wait for the next one.');
+      }
+    }
+    const missing = CAR_PARTS.filter(id => this.inventory.countItem(id) < 1);
+    const key = missing.join(',');
+    if (key !== this.carKey) {
+      this.carKey = key;
+      this.raidCar.classList.toggle('ready', missing.length === 0);
+      setText(this.raidCarText, missing.length === 0
+        ? 'Car ready'
+        : `Car · ${missing.length} ${missing.length === 1 ? 'part' : 'parts'} missing`);
+      this.raidCar.title = missing.length === 0
+        ? 'The extraction car is ready to drive.'
+        : `Missing: ${missing.map(id => ITEMS[id].name).join(', ')}`;
+    }
   }
 
   setModels(models: Models) {
