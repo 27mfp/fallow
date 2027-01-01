@@ -17,10 +17,27 @@
   .inventory-open .status-card { z-index: 3; }
 }
 @media (max-width: 700px) {
-  .action-area { bottom: calc(var(--edge) + 118px); }
+  .action-area { bottom: calc(var(--edge) + 150px); }
   .status-card { width: calc(100% - var(--edge) * 2); }
   .inventory-open .status-card { width: max-content; max-width: calc(100% - var(--edge) * 2); }
   #vitals { grid-template-columns: 1fr 1fr; gap: 5px 14px; }
+  #hud:not(.inventory-open) #toasts {
+    top: calc(var(--edge) + 50px);
+    bottom: auto;
+    max-width: min(320px, calc(100% - 152px - var(--edge) * 2));
+  }
+}
+@media (max-width: 520px) {
+  .action-area { bottom: calc(var(--edge) + 165px); }
+  .field-tools { flex-direction: column-reverse; align-items: flex-end; }
+  #hud:not(.inventory-open) #toasts { top: calc(var(--edge) + 100px); }
+}
+@media (max-width: 860px), (pointer: coarse) {
+  #hud button:not(.tile) { min-height: 40px; }
+  #hud #help-close, #hud .panel-tabs #inventory-close { width: 40px; }
+  #hud .icon-button { width: 40px; min-width: 40px; }
+  #item-search { min-height: 40px; }
+  #hud .container header > button:last-child:not(.gear-text) { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vital.low .icon { animation: none; }
