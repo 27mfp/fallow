@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { availableParallelism } from 'node:os';
 
 // Use the local Playwright package first, then fall back to the global install on this machine.
 function loadPlaywright() {
@@ -1607,26 +1608,52 @@ async function menuCheck(browser) {
   await page.close();
 }
 
+const sections = [
+  ['movement', movement],
+  ['motionCheck', motionCheck],
+  ['interactionCheck', interactionCheck],
+  ['controlsCheck', controlsCheck],
+  ['inventoryCheck', inventoryCheck],
+  ['containersCheck', containersCheck],
+  ['craftingSkillsCheck', craftingSkillsCheck],
+  ['combatCheck', combatCheck],
+  ['vitalsDeathCheck', vitalsDeathCheck],
+  ['saveLoadCheck', saveLoadCheck],
+  ['uiCheck', uiCheck],
+  ['marketQuestsCheck', marketQuestsCheck],
+  ['featuresCheck', featuresCheck],
+  ['gameplayFlowCheck', gameplayFlowCheck],
+  ['lockedRoomsCheck', lockedRoomsCheck],
+  ['layoutSeedsCheck', layoutSeedsCheck],
+  ['menuCheck', menuCheck],
+  ['cutawayCheck', cutawayCheck],
+];
+const requestedWorkers = Number(process.env.VERIFY_WORKERS);
+const workers = Number.isFinite(requestedWorkers) && requestedWorkers > 0
+  ? Math.floor(requestedWorkers)
+  : Math.min(4, availableParallelism());
+const timings = process.env.VERIFY_TIMINGS === '1';
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
-  await movement(browser);
-  await motionCheck(browser);
-  await interactionCheck(browser);
-  await controlsCheck(browser);
-  await inventoryCheck(browser);
-  await containersCheck(browser);
-  await craftingSkillsCheck(browser);
-  await combatCheck(browser);
-  await vitalsDeathCheck(browser);
-  await saveLoadCheck(browser);
-  await uiCheck(browser);
-  await marketQuestsCheck(browser);
-  await featuresCheck(browser);
-  await gameplayFlowCheck(browser);
-  await lockedRoomsCheck(browser);
-  await layoutSeedsCheck(browser);
-  await menuCheck(browser);
-  await cutawayCheck(browser);
+  let next = 0;
+  const failures = [];
+  const startedAt = Date.now();
+  await Promise.all(Array.from({ length: Math.min(workers, sections.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= sections.length) return;
+      const [name, run] = sections[index];
+      const started = Date.now();
+      try {
+        await run(browser);
+        if (timings) console.log(`# ${name} ${((Date.now() - started) / 1000).toFixed(1)}s`);
+      } catch (error) {
+        failures.push({ name, error });
+      }
+    }
+  }));
+  if (timings) console.log(`# total ${((Date.now() - startedAt) / 1000).toFixed(1)}s (${workers} workers)`);
+  if (failures.length) throw failures[0].error;
   console.log('VERIFICATION OK');
 } finally {
   await browser.close();

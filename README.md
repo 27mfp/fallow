@@ -25,9 +25,9 @@ Engine: Three.js + Vite + TypeScript, fixed isometric camera in the style of Pro
 ## Development
 
 ```sh
-npm install
-npm run dev
-npm run build
+bun install
+bun run dev
+bun run build
 ```
 
 ## Model gallery
@@ -48,7 +48,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 `lab/` is a static catalogue of every item, icon, vital state and UI component with the real game styles. It helps compare states and request changes.
 
 ```sh
-npm run build:lab
+bun run build:lab
 python3 -m http.server 8765 --bind 127.0.0.1
 # http://127.0.0.1:8765/lab/
 ```

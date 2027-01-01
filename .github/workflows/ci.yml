@@ -12,32 +12,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
+          bun-version: 1.5.0
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
 
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps chromium
 
       - name: Build
-        run: npm run build
+        run: bun run build
 
       - name: Validate rig data
         run: python3 blender/chars/validate_rig.py
 
       - name: Check gallery bundle is up to date
-        run: node scripts/build-gallery.mjs && git diff --exit-code -- gallery/showcase-bundle.js
+        run: bun run build:gallery && git diff --exit-code -- gallery/showcase-bundle.js
 
       - name: Verify gameplay checks
-        run: node scripts/verify.mjs
+        run: bun run verify
+        env:
+          VERIFY_WORKERS: 4
 
       - name: Capture screenshots
-        run: node scripts/capture.mjs all
+        run: bun run capture
 
       - name: Upload screenshots
         if: always()
