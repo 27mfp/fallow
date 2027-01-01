@@ -1456,6 +1456,134 @@ async function gameplayFlowCheck(browser) {
   await page.close();
 }
 
+async function lockedRoomsCheck(browser) {
+  const { page, errors } = await open(browser, '&zone=raid&seed=123');
+  await step(page, 1, 0);
+  const doors = await page.evaluate(() => window.__zm.doors());
+  const purple = doors.find(door => door.id === 'door-special-shop_1');
+  assert(!!purple, 'locked rooms: seeded raid has the special room door');
+  const placement = purple.id.replace(/^door-special-/, '');
+  const gold = doors.find(door => door.id === `door-vault-${placement}`);
+  assert(!!gold, 'locked rooms: special room has a matching inner vault door');
+  const ids = {
+    purple: purple.id, gold: gold.id,
+    special: `${placement}:special`, vault: `${placement}:vault`, safe: `${placement}:safe`,
+  };
+  const move = (door, offset) => page.evaluate(([x, z]) => {
+    window.__zm.setPos(x, z);
+    window.__zm.step(0, 1);
+  }, [door.x, door.z + offset]);
+  const room = () => page.evaluate(ids => {
+    const state = window.__zm.cutaway();
+    const building = state.find(entry => entry.furnitureNames.includes(ids.purple));
+    const visible = name => {
+      if (!building) return null;
+      const index = building.furnitureNames.indexOf(name);
+      return index >= 0 ? building.furniture[index] : null;
+    };
+    return {
+      inside: building?.inside ?? false,
+      purple: visible(ids.purple), gold: visible(ids.gold),
+      special: visible(ids.special), vault: visible(ids.vault), safe: visible(ids.safe),
+    };
+  }, ids);
+  const promptText = async () => {
+    const prompt = page.locator('#interaction');
+    if (await prompt.isHidden()) return '';
+    return (await prompt.innerText()).replace(/\s+/g, ' ').trim();
+  };
+  const promptIcon = () => page.locator('#interaction img').getAttribute('src');
+
+  await move(purple, 1.1);
+  await step(page, 1);
+  let state = await room();
+  assert(state.inside && state.purple && state.safe,
+    'locked rooms: cutaway shows the purple door and the green safe inside the building');
+  assert(!state.gold && !state.special && !state.vault,
+    'locked rooms: legendary door, special container and vault stay hidden behind the locked purple door');
+  let text = await promptText();
+  assert(text.endsWith('Locked door') && !/purple|special|vault/i.test(text),
+    'locked rooms: prompt without the key is generic and hides the room and key');
+  assert(!(await promptIcon())?.includes('rarity-'),
+    'locked rooms: generic prompt does not show a rarity key icon');
+  await page.keyboard.press('e');
+  await step(page, 1);
+  const refused = await page.locator('#toasts').innerText();
+  assert(refused.includes('Locked door') && !refused.includes('Purple Key') &&
+    await page.evaluate(id => window.__zm.doors().find(door => door.id === id).locked, purple.id),
+  'locked rooms: trying without the key refuses without revealing the key');
+
+  // The legendary door stays hidden and unreachable until the purple door opens.
+  await move(gold, 0.9);
+  await step(page, 1);
+  text = await promptText();
+  assert(!/vault|legendary/i.test(text) && !text.includes('Open '),
+    'locked rooms: inner vault door is not offered while the purple door is locked');
+  assert((await page.evaluate(() => window.__zm.openNearestContainer())) === false,
+    'locked rooms: hidden furniture cannot be opened through the locked door');
+  await move(purple, 1.1);
+  await step(page, 1);
+
+  await page.evaluate(() => { window.__zm.give('purple_key'); window.__zm.step(0, 1); });
+  await step(page, 1);
+  text = await promptText();
+  assert(text.includes('Unlock Special room door · Purple Key'),
+    'locked rooms: prompt with the purple key names the door and key');
+  assert((await promptIcon())?.includes('rarity-purple'),
+    'locked rooms: prompt with the purple key shows the purple key icon');
+  await page.keyboard.press('e');
+  await step(page, 1);
+  const purpleOpened = await page.evaluate(id => ({
+    locked: window.__zm.doors().find(door => door.id === id).locked,
+    keys: window.__zm.inventory().stacks.filter(stack => stack.id === 'purple_key').length,
+  }), purple.id);
+  assert(!purpleOpened.locked && purpleOpened.keys === 0,
+    'locked rooms: purple key unlocks the special room door and is consumed');
+  state = await room();
+  assert(state.purple && state.special && state.gold && state.safe && !state.vault,
+    'locked rooms: unlocking the purple door reveals its content and the legendary door, not vault loot');
+
+  await move(gold, 0.9);
+  await step(page, 1);
+  text = await promptText();
+  assert(text.endsWith('Locked door') && !/legendary|vault/i.test(text),
+    'locked rooms: vault prompt without the key stays generic');
+  assert(!(await promptIcon())?.includes('rarity-'),
+    'locked rooms: generic vault prompt does not show a rarity key icon');
+  await page.evaluate(() => { window.__zm.give('legendary_key'); window.__zm.step(0, 1); });
+  await step(page, 1);
+  text = await promptText();
+  assert(text.includes('Unlock Inner vault door · Legendary Key'),
+    'locked rooms: prompt with the legendary key names the vault door and key');
+  assert((await promptIcon())?.includes('rarity-gold'),
+    'locked rooms: prompt with the legendary key shows the gold key icon');
+  await page.keyboard.press('e');
+  await step(page, 1);
+  const goldOpened = await page.evaluate(id => ({
+    locked: window.__zm.doors().find(door => door.id === id).locked,
+    keys: window.__zm.inventory().stacks.filter(stack => stack.id === 'legendary_key').length,
+  }), gold.id);
+  assert(!goldOpened.locked && goldOpened.keys === 0,
+    'locked rooms: legendary key unlocks the inner vault door and is consumed');
+  state = await room();
+  assert(state.vault && state.safe,
+    'locked rooms: unlocking the legendary door reveals the vault safe');
+
+  assert(errors.length === 0, `no console errors in locked rooms (${errors.join('; ')})`);
+  await page.close();
+}
+
+async function layoutSeedsCheck(browser) {
+  for (const seed of [1, 2, 3, 7, 13, 42, 99, 123]) {
+    const { page, errors } = await open(browser, `&zone=raid&seed=${seed}`);
+    await step(page, 1, 0);
+    const layout = await page.evaluate(() => window.__zm.layout);
+    assert(layout.length === 0, `layout: raid seed ${seed} has no overlaps or out-of-bounds`);
+    assert(errors.length === 0, `layout: no console errors for seed ${seed} (${errors.join('; ')})`);
+    await page.close();
+  }
+}
+
 async function menuCheck(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
@@ -1495,6 +1623,8 @@ try {
   await marketQuestsCheck(browser);
   await featuresCheck(browser);
   await gameplayFlowCheck(browser);
+  await lockedRoomsCheck(browser);
+  await layoutSeedsCheck(browser);
   await menuCheck(browser);
   await cutawayCheck(browser);
   console.log('VERIFICATION OK');

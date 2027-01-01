@@ -16,7 +16,7 @@ import { canTransfer, type ItemSource, type ItemTarget } from '../transfer';
 import type { Hud } from '../ui/hud';
 import type { World } from '../world';
 import { pulseContainer } from '../world/builder';
-import { interactionTarget } from './interaction';
+import { availableContainers, bindPromptInventory, hasDoorKey, interactionTarget } from './interaction';
 import type { Vec2 } from './types';
 
 export interface ActionDeps {
@@ -40,6 +40,7 @@ export interface ActionDeps {
 /** Inventory, container, crafting and world interaction actions. */
 export function createActions(deps: ActionDeps) {
   const { pos, inventory, crafting, skills } = deps;
+  bindPromptInventory(inventory);
 
   function reject(message: string) {
     deps.hud.toast(message);
@@ -89,7 +90,7 @@ export function createActions(deps: ActionDeps) {
   }
 
   function containerInReach(id: string) {
-    return deps.getWorld()?.containers.nearby(pos).find(entry => entry.id === id);
+    return availableContainers(deps.getWorld(), pos, 3).find(entry => entry.id === id);
   }
 
   /** Searches a piece of furniture. The contents appear in the middle column of the inventory. */
@@ -114,6 +115,7 @@ export function createActions(deps: ActionDeps) {
   }
 
   function openContainer(entry: Container) {
+    if (entry.hiddenWhen?.()) return;
     if (entry.locked) {
       if (!entry.lock || !unlockWithKey(entry.lock, entry.label)) return;
       const world = deps.getWorld();
@@ -127,6 +129,7 @@ export function createActions(deps: ActionDeps) {
   function openDoor(door: import('../world').LockedDoor): boolean {
     const world = deps.getWorld();
     if (!world || !door.locked) return false;
+    if (!hasDoorKey(door)) return reject('Locked door.');
     if (!unlockWithKey(door.tier, door.label)) return false;
     door.locked = false;
     const index = world.colliders.indexOf(door.collider);
@@ -137,12 +140,14 @@ export function createActions(deps: ActionDeps) {
       door.mesh.removeFromParent();
       door.building.furniture = door.building.furniture.filter(piece => piece !== door.mesh);
     }
+    world.updateCutaway(pos.x, pos.z);
     deps.refresh();
     return true;
   }
 
   function openNearestContainer() {
-    const entry = deps.getWorld()?.containers.nearest(pos);
+    const nearby = availableContainers(deps.getWorld(), pos);
+    const entry = nearby.find(candidate => candidate.items.length) ?? nearby[0];
     if (!entry) return false;
     openContainer(entry);
     return true;
