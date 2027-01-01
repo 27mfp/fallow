@@ -8,6 +8,13 @@ import type { Gender, Mob, PlayerEntity } from '../entities';
 import type { KeyTier } from '../raid/loot';
 import type { RaidLayout } from '../raid/layout';
 
+declare module '../containers' {
+  interface Container {
+    /** Set for furniture hidden behind a locked door. */
+    hiddenWhen?: () => boolean;
+  }
+}
+
 export const WORLD_HALF = 32;
 export const WORLD_LIMIT = WORLD_HALF - 1;
 export const RAIL_Z = 22;
@@ -39,9 +46,16 @@ export interface RoofGroup {
   hidden: boolean;
 }
 
+/** Furniture or props that only appear in the cutaway once the listed doors are unlocked. */
+export interface FurnitureGate {
+  node: THREE.Object3D;
+  requires: LockedDoor[];
+}
+
 export interface Building extends RectCollider {
   roofs: RoofGroup[];
   furniture: THREE.Object3D[];
+  gates: FurnitureGate[];
   walls: { material: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[];
   floor: number;
   wallTop: number;
@@ -80,6 +94,7 @@ export interface CutawayState {
   roofs: { label: string; nodes: string[]; hidden: boolean }[];
   walls: { opacity: number; transparent: boolean; depthWrite: boolean }[];
   furniture: boolean[];
+  furnitureNames: string[];
 }
 
 export interface Footprint {

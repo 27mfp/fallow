@@ -24,7 +24,7 @@ import { QuestLog, type QuestEvent } from './quests';
 import { createActions } from './game/actions';
 import { installDebug } from './game/debug';
 import { bindInput, type ControlState, type PointerState } from './game/input';
-import { interactionTarget, promptFor } from './game/interaction';
+import { availableContainers, interactionTarget, promptFor } from './game/interaction';
 import { createMotionState, createSimulation } from './game/simulation';
 import { hoverPickupAt as updateWorldTooltip } from './game/tooltip';
 import type { Vec2 } from './game/types';
@@ -414,7 +414,7 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     if (hud.isOpen && world) {
       hud.updatePanel(nearby, world.pickups.nearby(pos).map(entry => ({
         entry, reachable: world!.pickups.reachable(pos, entry),
-      })), world.containers.nearby(pos).filter(container => !container.locked));
+      })), availableContainers(world, pos, 3).filter(container => !container.locked));
     }
   }
 

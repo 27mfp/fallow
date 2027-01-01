@@ -40,5 +40,10 @@
   #hud .container header > button:last-child:not(.gear-text) { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vital.low .icon { animation: none; }
+  .vital.low .icon,
+  .vital.low .vital-tile,
+  .vital.critical .vital-tile { animation: none; }
 }
+html.ui-reduce-motion .vital.low .icon,
+html.ui-reduce-motion .vital.low .vital-tile,
+html.ui-reduce-motion .vital.critical .vital-tile { animation: none; }

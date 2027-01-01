@@ -92,6 +92,7 @@ const GLYPHS = {
   collector: path(C.steel, 'M4 8h40l-13 11H17Z') + path(C.blue, 'M12 20h24v23H12Z') + line(C.white, 2, 'M12 27h24M12 35h24'),
   generator: path(C.dark, 'M4 38h40v4H4Z') + path(C.red, 'M7 12h34v9H7Z') + path(C.iron, 'M7 21h34v17H7Z') + path(C.amber, 'm26 22-8 9h5l-2 6 9-9h-5Z') + line(C.steel, 3, 'M12 12V7h24v5'),
   crate: path(C.wood, 'M6 10h36v31H6Z') + line(C.sand, 4, 'M8 12h32v27H8ZM9 38 39 13'),
+  lock: path(C.dark, 'M9 21h30v22H9Z') + path(C.steel, 'M15 21v-7a9 9 0 0 1 18 0v7h-5v-7a4 4 0 0 0-8 0v7Z') + disc(C.amber, 24, 31, 4) + line(C.amber, 3, 'M24 33v6'),
   trainDepart: path(C.steel, 'M9 6h30v26H9Z') + path(C.dark, 'M13 10h22v11H13Z') + path(C.amber, 'M14 25h5v4h-5ZM29 25h5v4h-5Z') + line(C.iron, 3, 'M9 32h30') + disc(C.iron, 16, 37, 5) + disc(C.iron, 32, 37, 5) + disc(C.steel, 16, 37, 2) + disc(C.steel, 32, 37, 2) + line(C.steel, 3, 'M5 44h38') + line(C.green, 4, 'M40 12h5M42 9l3 3-3 3'),
   trainExtract: path(C.steel, 'M9 6h30v26H9Z') + path(C.dark, 'M13 10h22v11H13Z') + path(C.amber, 'M14 25h5v4h-5ZM29 25h5v4h-5Z') + line(C.iron, 3, 'M9 32h30') + disc(C.iron, 16, 37, 5) + disc(C.iron, 32, 37, 5) + disc(C.steel, 16, 37, 2) + disc(C.steel, 32, 37, 2) + line(C.steel, 3, 'M5 44h38') + line(C.amber, 4, 'M40 12h5M42 9l3 3-3 3'),
   carExtract: path(C.steel, 'M5 24l5-10h21l7 10 5 2v9H5Z') + path(C.dark, 'M12 17h9v7h-9ZM23 17h8l4.5 7H23Z') + disc(C.dark, 14, 36, 6) + disc(C.dark, 35, 36, 6) + disc(C.steel, 14, 36, 2.5) + disc(C.steel, 35, 36, 2.5) + path(C.amber, 'M38 27h4v3h-4Z') + path(C.red, 'M5 27h3v3H5Z') + line(C.green, 4, 'M38 8h6M41 5l3 3-3 3'),
@@ -126,7 +127,7 @@ const EXTRA_GLYPH_OF: Partial<Record<string, keyof typeof GLYPHS>> = {
   train_depart: 'trainDepart', train_extract: 'trainExtract', car_extract: 'carExtract',
   radio: 'radio', workbench: 'workbench', campfire: 'campfire', drug_lab: 'drugLab',
   garden_plot: 'gardenPlot', gpu_rig: 'gpuRig', water_collector: 'collector', bed: 'bed',
-  trader: 'trader', loot_bag: 'lootBag',
+  trader: 'trader', loot_bag: 'lootBag', lock: 'lock',
 };
 
 const RARITY_CLASS: Partial<Record<ItemId, string>> = {

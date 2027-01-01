@@ -5,7 +5,7 @@
   top: calc(var(--edge) + 50px);
   right: var(--edge);
   box-sizing: border-box;
-  width: 248px;
+  width: 252px;
   padding: 9px 11px;
   background: var(--glass);
   border: 1px solid var(--border);
@@ -20,6 +20,9 @@
   margin-bottom: 4px;
 }
 .quest-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
@@ -27,11 +30,16 @@
   text-transform: uppercase;
   color: var(--amber);
 }
+.quest-kicker .icon { width: 12px; height: 12px; }
 .quest-tracker-count {
+  padding: 1px 5px;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
   color: var(--olive);
+  background: rgba(169, 187, 104, 0.1);
+  border: 1px solid rgba(169, 187, 104, 0.32);
+  border-radius: 2px;
 }
 .quest-tracker-title {
   font-size: 15px;
@@ -55,7 +63,7 @@
 .quest-progress {
   flex: 1;
   min-width: 0;
-  height: 5px;
+  height: 6px;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.42);
   border: 1px solid rgba(183, 199, 160, 0.22);
@@ -76,13 +84,11 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.quest-tracker-reward {
-  margin-top: 5px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: var(--amber);
-}
-.quests-open #quest-tracker { display: none; }
+.quest-tracker-reward { margin-top: 6px; }
+.quests-open #quest-tracker,
+.inventory-open #quest-tracker,
+#hud:has(#market:not([hidden])) #quest-tracker,
+#hud:has(#help:not([hidden])) #quest-tracker { display: none; }
 
 #quests {
   position: absolute;
@@ -131,11 +137,16 @@
 }
 .quests-summary {
   flex: 1;
-  text-align: right;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--muted);
+  white-space: nowrap;
 }
+.quests-summary .icon { width: 13px; height: 13px; color: var(--olive); }
 #hud #quests-close {
   flex: none;
   width: 34px;
@@ -154,7 +165,7 @@
 }
 .quest-card {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 34px minmax(0, 1fr);
   gap: 10px;
   padding: 10px 11px;
   background: var(--slot);
@@ -179,11 +190,8 @@
 .quest-marker {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
+  width: 34px;
+  height: 34px;
   color: var(--muted);
   background: rgba(0, 0, 0, 0.22);
   border: 1px solid var(--border);
@@ -200,12 +208,12 @@
   border-color: rgba(169, 187, 104, 0.55);
 }
 .quest-marker .icon {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
 }
 .quest-copy {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 .quest-card-head {
@@ -246,9 +254,28 @@
   color: var(--muted);
 }
 .quest-reward {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 6px;
   font-family: var(--font-mono);
   font-size: 10px;
+  line-height: 1.35;
   color: var(--amber);
+  background: rgba(221, 169, 76, 0.1);
+  border: 1px solid rgba(221, 169, 76, 0.3);
+  border-radius: 2px;
+}
+.quest-reward .icon { width: 13px; height: 13px; }
+.quest-reward strong { font-size: 10px; font-weight: 700; color: inherit; }
+.quest-reward-skill { color: var(--muted); font-size: 9px; }
+.quest-reward.received {
+  color: #cfe090;
+  background: rgba(169, 187, 104, 0.12);
+  border-color: rgba(169, 187, 104, 0.4);
 }
 .quest-card-progress {
   display: flex;
@@ -281,20 +308,20 @@
   .quests-summary {
     flex-basis: 100%;
     order: 3;
-    text-align: left;
+    justify-content: flex-start;
   }
   .quest-list {
     gap: 6px;
     padding: 10px;
   }
   .quest-card {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 30px minmax(0, 1fr);
     gap: 8px;
     padding: 8px 9px;
   }
   .quest-marker {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
   }
   #hud #quests-close { width: 40px; }
 }

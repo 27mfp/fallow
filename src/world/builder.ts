@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { scene, render } from '../scene';
-import { instantiate, getModel, type Models } from '../assets';
+import { instantiate, getModel, type ModelAsset, type Models } from '../assets';
 import { Containers, type ContainerKind } from '../containers';
 import { STATION_ACTIONS, type Stations, type StationPoint, type StationProp } from '../stations';
 import type { Stack } from '../inventory';
@@ -71,10 +71,114 @@ function signTexture(text: string, accent: number, board = false) {
   return texture;
 }
 
+/** Dark frosted door face with soft smudges in the rarity colour. */
+function blurredDoorTexture(color: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas is not available for the locked door');
+  const r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+  ctx.fillStyle = '#16131c';
+  ctx.fillRect(0, 0, 64, 128);
+  const blobs: readonly (readonly [number, number, number, number, number])[] = [
+    [32, 30, 42, 30, 0.72], [20, 68, 32, 34, 0.52], [46, 92, 38, 30, 0.46], [32, 114, 34, 22, 0.38],
+  ];
+  for (const [cx, cy, rx, ry, alpha] of blobs) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha})`);
+    gradient.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${alpha * 0.45})`);
+    gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+    ctx.restore();
+  }
+  // Chunky speckles and seams keep the frosted panel in the pixel style.
+  let seed = (color ^ 0x9e3779b9) >>> 0;
+  const next = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 46; i++) {
+    const x = Math.floor(next() * 16) * 4;
+    const y = Math.floor(next() * 32) * 4;
+    ctx.fillStyle = next() > 0.5 ? `rgba(${r}, ${g}, ${b}, 0.22)` : 'rgba(8, 6, 12, 0.34)';
+    ctx.fillRect(x, y, 4, 4);
+  }
+  ctx.fillStyle = 'rgba(8, 6, 12, 0.45)';
+  ctx.fillRect(21, 0, 2, 128);
+  ctx.fillRect(42, 0, 2, 128);
+  const vignette = ctx.createLinearGradient(0, 0, 0, 128);
+  vignette.addColorStop(0, 'rgba(6, 5, 10, 0.55)');
+  vignette.addColorStop(0.2, 'rgba(6, 5, 10, 0)');
+  vignette.addColorStop(0.8, 'rgba(6, 5, 10, 0)');
+  vignette.addColorStop(1, 'rgba(6, 5, 10, 0.6)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, 64, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  return texture;
+}
+
+/** Low-poly padlock placed on both faces of a locked door. */
+function padlock(color: number, accent: number) {
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color, emissive: accent, emissiveIntensity: 0.28, roughness: 0.55, metalness: 0.35,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x120f17, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.17, 0.04), bodyMat);
+  group.add(body);
+  const postGeo = new THREE.BoxGeometry(0.04, 0.12, 0.04);
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(postGeo, bodyMat);
+    post.position.set(side * 0.07, 0.13, 0);
+    group.add(post);
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.04), bodyMat);
+  top.position.set(0, 0.19, 0);
+  group.add(top);
+  const keyhole = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.075, 0.05), darkMat);
+  keyhole.position.set(0, -0.005, 0);
+  group.add(keyhole);
+  return group;
+}
+
+/** The HUD renders prompt icons through the model thumbnail pipeline, so "lock" needs a small mesh. */
+function ensureLockIcon(models: Models) {
+  if (models.has('lock')) return;
+  const group = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0xc8d0d2, roughness: 0.4, metalness: 0.55 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.28), metal);
+  body.position.y = 0.25;
+  group.add(body);
+  const postGeo = new THREE.BoxGeometry(0.12, 0.34, 0.22);
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(postGeo, metal);
+    post.position.set(side * 0.19, 0.66, 0);
+    group.add(post);
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.22), metal);
+  top.position.set(0, 0.83, 0);
+  group.add(top);
+  const keyhole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.3), dark);
+  keyhole.position.y = 0.26;
+  group.add(keyhole);
+  const asset: ModelAsset = { scene: group, animations: [] };
+  models.set('lock', asset);
+}
+
 export function createWorldBuilder(
   models: Models, stations: Stations, savedContainers?: unknown,
   opts: { zone?: 'hub' | 'raid' | 'legacy'; lootOverride?: (id: string, kind: ContainerKind, nth: number) => Stack[] } = {},
 ) {
+  ensureLockIcon(models);
   const colliders: RectCollider[] = [];
   const footprints: Footprint[] = [];
   const doors: LockedDoor[] = [];
@@ -231,7 +335,7 @@ export function createWorldBuilder(
     });
     buildings.push({
       ...transformBounds(x, z, ry, 0, centerZ, width / 2, depth / 2, name),
-      roofs, furniture: pieces, walls: [...cloned.values()], floor, wallTop: bounds.max.y,
+      roofs, furniture: pieces, gates: [], walls: [...cloned.values()], floor, wallTop: bounds.max.y,
       inside: false, occluding: false, opened: false,
     });
     footprints.push({ ...fromBox(bounds, x, z, ry, name), kind: 'building' });
@@ -246,6 +350,7 @@ export function createWorldBuilder(
     const addWall = (lx: number, lz: number, halfW: number, halfD: number, label: string) => {
       const spot = localToWorld(lx, lz);
       const assembly = new THREE.Group();
+      assembly.name = label;
       assembly.position.set(spot.x, floor, spot.z);
       assembly.rotation.y = ry;
       const wall = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 2.5, halfD * 2), INTERIOR_WALL);
@@ -265,11 +370,17 @@ export function createWorldBuilder(
       scene.add(assembly);
       building.furniture.push(assembly);
       colliders.push(transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${label}`));
+      return assembly;
+    };
+    const gate = (node: THREE.Object3D, ...requires: LockedDoor[]) => {
+      if (requires.length) building.gates.push({ node, requires });
     };
     const addDoor = (lx: number, lz: number, halfW: number, halfD: number, tier: KeyTier, label: string, id?: string) => {
       const spot = localToWorld(lx, lz);
+      const doorId = id ?? `${name}:${label}`;
       const color = tier === 'green' ? 0x5f8f4e : tier === 'purple' ? 0x7a5aa6 : 0xd4a24c;
       const pivot = new THREE.Group();
+      pivot.name = doorId;
       pivot.position.set(spot.x, floor, spot.z);
       pivot.rotation.y = ry;
       pivot.visible = false;
@@ -312,22 +423,48 @@ export function createWorldBuilder(
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 0.02, 2.32, 0.09), leafMat);
       leaf.position.set(halfW, 1.18, 0);
       hinge.add(leaf);
+      const panels: THREE.Mesh[] = [];
+      const handles: THREE.Mesh[] = [];
       for (const face of [-1, 1]) {
         for (const [py, ph] of [[0.72, 0.68], [1.64, 0.88]] as const) {
           const panel = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 0.3, ph, 0.02), panelMat);
           panel.position.set(halfW, py, face * 0.055);
+          panel.visible = false;
           hinge.add(panel);
+          panels.push(panel);
         }
         const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.05), handleMat);
         handle.position.set(halfW * 2 - 0.17, 1.06, face * 0.07);
+        handle.visible = false;
         hinge.add(handle);
+        handles.push(handle);
       }
+
+      // Locked veil: a dark frosted panel with blurred rarity smudges and a padlock.
+      const veilGroup = new THREE.Group();
+      veilGroup.position.set(halfW, 1.18, 0);
+      const veilMat = new THREE.MeshStandardMaterial({
+        map: blurredDoorTexture(color), emissive: color, emissiveIntensity: 0.2, roughness: 0.9, metalness: 0.05,
+      });
+      const veil = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 - 0.01, 2.33, 0.11), veilMat);
+      veilGroup.add(veil);
+      const lockColor = new THREE.Color(color).lerp(new THREE.Color(0xf4efe2), 0.55).getHex();
+      for (const face of [-1, 1]) {
+        const lock = padlock(lockColor, color);
+        lock.position.z = face * 0.07;
+        if (face < 0) lock.rotation.y = Math.PI;
+        veilGroup.add(lock);
+      }
+      hinge.add(veilGroup);
 
       const openAngle = Math.PI * 0.52;
       let opened = false;
       const open = (animated = true) => {
         if (opened) return;
         opened = true;
+        veilGroup.visible = false;
+        for (const panel of panels) panel.visible = true;
+        for (const handle of handles) handle.visible = true;
         if (!animated || prefersReducedMotion()) {
           hinge.rotation.y = openAngle;
           return;
@@ -344,7 +481,6 @@ export function createWorldBuilder(
         requestAnimationFrame(tick);
       };
 
-      const doorId = id ?? `${name}:${label}`;
       const collider = transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${doorId}`);
       colliders.push(collider);
       const door: LockedDoor = {
@@ -355,19 +491,30 @@ export function createWorldBuilder(
     };
     const addContainer = (
       kind: ContainerKind, lx: number, lz: number, localRy: number,
-      containerOpts: { id?: string; lock?: KeyTier; loot?: Stack[] } = {},
+      containerOpts: { id?: string; lock?: KeyTier; loot?: Stack[]; requires?: LockedDoor[] } = {},
     ) => {
       const piece = instantiate(getModel(models, kind));
       const box = localBox(piece);
       const spot = localToWorld(lx, lz);
       const id = containerOpts.id ?? `${name}:${kind}-${building.furniture.length}`;
+      piece.name = id;
       piece.position.set(spot.x, floor, spot.z);
       piece.rotation.y = ry + localRy;
       piece.visible = false;
       scene.add(piece);
       building.furniture.push(piece);
+      gate(piece, ...(containerOpts.requires ?? []));
       colliders.push(fromBox(box, spot.x, spot.z, piece.rotation.y, id));
       containers.add(id, kind, piece, -box.min.z, { lock: containerOpts.lock, loot: containerOpts.loot });
+      if (containerOpts.requires?.length) {
+        const entry = containers.get(id);
+        if (entry) {
+          Object.defineProperty(entry, 'hiddenWhen', {
+            value: () => containerOpts.requires!.some(door => door.locked),
+            configurable: true,
+          });
+        }
+      }
       if (containerOpts.lock) {
         const ringMat = new THREE.MeshBasicMaterial({
           color: 0x9be37a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
@@ -464,7 +611,7 @@ export function createWorldBuilder(
     };
     return {
       building, floor, width, depth, thickness, centerZ, front, localToWorld,
-      addWall, addDoor, addContainer, addSign, paintBoard, tintPart, group,
+      addWall, addDoor, addContainer, gate, addSign, paintBoard, tintPart, group,
     };
   }
 

@@ -49,16 +49,20 @@ export function placeRaidTown(
     // Front wall of the special room with a purple door.
     placed.addWall((sx0 + specialDoorX - doorHalf) / 2, sz0, (specialDoorX - doorHalf - sx0) / 2, wallT, 'special-wall-front-a');
     placed.addWall((specialDoorX + doorHalf + sx1) / 2, sz0, (sx1 - (specialDoorX + doorHalf)) / 2, wallT, 'special-wall-front-b');
-    placed.addDoor(specialDoorX, sz0, doorHalf, wallT, 'purple', 'Special room door', `door-special-${placement.id}`);
+    const purpleDoor = placed.addDoor(specialDoorX, sz0, doorHalf, wallT, 'purple', 'Special room door', `door-special-${placement.id}`);
     placed.addWall(sx1, (sz0 + sz1) / 2, wallT, roomD / 2, 'special-wall-side');
 
     // Inner vault in the back-left corner of the special room, with a legendary door.
     const vx0 = sx0, vx1 = sx0 + vaultW, vz0 = sz1 - vaultD, vz1 = sz1;
     const vaultDoorX = (vx0 + vx1) / 2;
-    placed.addWall((vx0 + vaultDoorX - doorHalf) / 2, vz0, (vaultDoorX - doorHalf - vx0) / 2, wallT, 'vault-wall-front-a');
-    placed.addWall((vaultDoorX + doorHalf + vx1) / 2, vz0, (vx1 - (vaultDoorX + doorHalf)) / 2, wallT, 'vault-wall-front-b');
-    placed.addDoor(vaultDoorX, vz0, doorHalf, wallT, 'legendary', 'Inner vault door', `door-vault-${placement.id}`);
-    placed.addWall(vx1, (vz0 + vz1) / 2, wallT, vaultD / 2, 'vault-wall-side');
+    const vaultWalls = [
+      placed.addWall((vx0 + vaultDoorX - doorHalf) / 2, vz0, (vaultDoorX - doorHalf - vx0) / 2, wallT, 'vault-wall-front-a'),
+      placed.addWall((vaultDoorX + doorHalf + vx1) / 2, vz0, (vx1 - (vaultDoorX + doorHalf)) / 2, wallT, 'vault-wall-front-b'),
+    ];
+    const legendaryDoor = placed.addDoor(vaultDoorX, vz0, doorHalf, wallT, 'legendary', 'Inner vault door', `door-vault-${placement.id}`);
+    vaultWalls.push(placed.addWall(vx1, (vz0 + vz1) / 2, wallT, vaultD / 2, 'vault-wall-side'));
+    for (const wall of vaultWalls) placed.gate(wall, purpleDoor);
+    placed.gate(legendaryDoor.mesh, purpleDoor);
 
     const role = placement.role;
     const accent = ROLE_ACCENTS[role];
@@ -85,10 +89,12 @@ export function placeRaidTown(
       loot: rollContainerLoot(role, 'safe', seed, raidNumber, `${placement.id}:safe`),
     });
     placed.addContainer(specialContainer(role), sx1 - 0.4, sz1 - 0.8, Math.PI / 2, {
-      id: `${placement.id}:special`, loot: rollContainerLoot(role, 'special', seed, raidNumber, `${placement.id}:special`),
+      id: `${placement.id}:special`, requires: [purpleDoor],
+      loot: rollContainerLoot(role, 'special', seed, raidNumber, `${placement.id}:special`),
     });
     placed.addContainer('safe', (vx0 + vx1) / 2, vz1 - 0.45, 0, {
-      id: `${placement.id}:vault`, loot: rollContainerLoot(role, 'vault', seed, raidNumber, `${placement.id}:vault`),
+      id: `${placement.id}:vault`, requires: [purpleDoor, legendaryDoor],
+      loot: rollContainerLoot(role, 'vault', seed, raidNumber, `${placement.id}:vault`),
     });
   }
 

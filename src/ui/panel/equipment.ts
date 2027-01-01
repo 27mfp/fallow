@@ -4,6 +4,7 @@ import { HOTBAR_SIZE } from '../../inventory';
 import { ITEMS, WEAPON_SLOTS, type WeaponSlot } from '../../items';
 import type { ItemTarget } from '../../transfer';
 import { effectiveRange, WEAPON_MOD_INFO } from '../../weaponMods';
+import { icon } from '../icons/ui-glyphs';
 import type { PanelRenderContext } from './context';
 import { heading, weaponDamage } from './format';
 import { WEAPON_ICONS } from './types';
@@ -92,10 +93,16 @@ function handsCard(ctx: PanelRenderContext) {
     if (weapon.kind === 'ranged') {
       const boxes = inventory.countItem('ammo_box');
       const reload = button('', actions.reload, 'reload', !boxes);
-      reload.append(el('kbd', 'R'), el('span', boxes ? 'Reload' : 'No boxes'));
+      reload.append(icon('reload'), el('span', boxes ? 'Reload' : 'No boxes'), el('kbd', 'R'));
+      reload.setAttribute('aria-label', boxes ? 'Reload · R' : 'Reload · no ammo boxes');
+      reload.title = boxes ? 'Reload · R' : 'No ammo boxes';
       controls.append(reload);
     }
-    controls.append(button('Stow', actions.stow, 'stow'));
+    const stow = button('', actions.stow, 'stow');
+    stow.append(icon('holster'), el('span', 'Stow'));
+    stow.setAttribute('aria-label', 'Stow weapon');
+    stow.title = 'Stow weapon';
+    controls.append(stow);
     card.append(controls);
   }
   return card;

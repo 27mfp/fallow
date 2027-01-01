@@ -96,7 +96,7 @@
     <canvas id="minimap-canvas" width="132" height="132"></canvas>
   </section>
   <section class="status-card" aria-label="Survivor status">
-    <div id="moodles" aria-label="Status"></div>
+    <div id="moodles" role="list" aria-label="Status"></div>
     <div id="vitals"></div>
     <div class="load-row">
       <span id="armor-badge" class="stat" hidden><strong id="armor"></strong></span>
@@ -128,8 +128,10 @@
         <meter id="panel-weight" min="0" aria-label="Carried weight"></meter>
       </header>
       <div class="inventory-tools">
-        <input id="item-search" type="search" placeholder="Filter items…" aria-label="Filter items" autocomplete="off" spellcheck="false">
-        <button id="sort-pockets" type="button" aria-label="Sort pockets" title="Merge stacks and sort pockets">Sort</button>
+        <div class="search-box">
+          <input id="item-search" type="search" placeholder="Search" aria-label="Search items" autocomplete="off" spellcheck="false">
+        </div>
+        <button id="sort-pockets" type="button" aria-label="Sort pockets" title="Merge stacks and sort pockets"></button>
       </div>
       <div id="item-filters" class="filter-chips" role="group" aria-label="Filter by category"></div>
       <div id="body-sections" class="scroll-area"></div>
@@ -146,9 +148,9 @@
     </div>
     <aside id="gear-panel" class="side-panel" aria-label="Equipment, crafting and skills">
       <header class="panel-tabs">
-        <button id="show-inventory" type="button" aria-controls="equipment-panel">Gear &amp; Hands</button>
-        <button id="show-crafting" type="button" aria-controls="recipe-panel">Crafting</button>
-        <button id="show-skills" type="button" aria-controls="skill-panel">Skills</button>
+        <button id="show-inventory" type="button" aria-controls="equipment-panel" title="Gear and hands">Gear</button>
+        <button id="show-crafting" type="button" aria-controls="recipe-panel" title="Crafting">Craft</button>
+        <button id="show-skills" type="button" aria-controls="skill-panel" title="Skills">Skills</button>
         <button id="inventory-close" type="button" aria-label="Close inventory" title="Close · Tab or Esc"></button>
       </header>
       <div id="equipment-panel" class="scroll-area"></div>
@@ -162,7 +164,10 @@
   <div class="action-area">
     <div id="interaction" hidden><kbd>E</kbd><img class="item-icon" alt=""><span></span></div>
     <section class="equipment" aria-label="Shortcuts">
-      <p class="equipment-info"><strong id="equipped"></strong><span id="ammo"></span></p>
+      <p class="equipment-info">
+        <span class="equipped-line"><span id="equipped-icon"></span><strong id="equipped"></strong></span>
+        <span id="ammo-line" class="ammo-line" hidden><span id="ammo-icon"></span><span id="ammo"></span></span>
+      </p>
       <div id="hotbar"></div>
     </section>
   </div>
