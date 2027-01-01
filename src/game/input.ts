@@ -21,6 +21,9 @@ export interface InputDeps {
   canvas: HTMLCanvasElement;
   ready(): boolean;
   toggleInventory(tab?: PanelTab): void;
+  toggleHelp(): void;
+  helpOpen(): boolean;
+  closeHelp(): void;
   toggleMute(): void;
   toggleFlashlight(): void;
   jump(): void;
@@ -67,6 +70,20 @@ export function bindInput(deps: InputDeps) {
       return;
     }
     if (isEditableTarget(e.target)) return;
+    if (key === 'h') {
+      e.preventDefault();
+      deps.toggleHelp();
+      return;
+    }
+    if (deps.helpOpen()) {
+      if (key === 'escape') {
+        e.preventDefault();
+        deps.closeHelp();
+      } else if (key === 'tab' || key === ' ') {
+        e.preventDefault();
+      }
+      return;
+    }
     const onButton = e.target instanceof HTMLButtonElement;
     const spaceOnPanel = onButton && hud.isOpen;
     // O Tab pertence ao inventário; Espaço salta durante o jogo e ativa botões com um painel aberto.

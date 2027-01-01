@@ -38,6 +38,7 @@ html, body {
   --amber: #dda94c;
   --rust: #d3694a;
   --shadow: rgba(0, 0, 0, 0.55);
+  --scanline: rgba(0, 0, 0, 0.12);
   --edge: clamp(10px, 1.6vw, 20px);
   --gap: 4px;
 }
@@ -136,7 +137,7 @@ kbd {
 .tile:has(> .item-icon) {
   background:
     linear-gradient(to top, var(--tint), transparent 62%),
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, var(--scanline, rgba(0, 0, 0, 0.12)) 0 1px, transparent 1px 3px),
     var(--slot);
 }
 .tile[role="button"] { cursor: pointer; }

@@ -31,6 +31,7 @@
       <button id="sound-toggle" type="button" aria-label="Som" title="Som" aria-pressed="true"><kbd>M</kbd></button>
       <button id="inventory-toggle" type="button" aria-label="Inventário" title="Inventário" aria-controls="inventory" aria-expanded="false"><kbd>Tab</kbd></button>
       <button id="crafting-toggle" type="button" aria-label="Crafting" title="Crafting" aria-controls="inventory" aria-expanded="false"><kbd>C</kbd></button>
+      <button id="help-toggle" type="button" aria-label="Ajuda e definições" title="Ajuda · H" aria-controls="help" aria-expanded="false"><kbd>H</kbd></button>
     </div>
   </div>
   <section id="inventory" aria-label="Inventário" tabindex="-1" hidden>
@@ -83,6 +84,49 @@
       <div id="hotbar"></div>
     </section>
   </div>
+  <section id="help" hidden>
+    <div class="help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <header class="help-header">
+        <h2 id="help-title">Ajuda &amp; Definições</h2>
+        <button id="help-close" type="button" aria-label="Fechar ajuda" title="Fechar · H ou Esc"></button>
+      </header>
+      <div class="help-body">
+        <div class="help-column">
+          <h3>Atalhos</h3>
+          <dl class="key-list">
+            <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Mover</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>Toque: trote · Segurar: sprint</dd></div>
+            <div><dt><kbd>Ctrl</kbd></dt><dd>Agachar</dd></div>
+            <div><dt><kbd>Espaço</kbd></dt><dd>Saltar</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>Interagir / revistar</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Recarregar</dd></div>
+            <div><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Atalhos rápidos</dd></div>
+            <div><dt>Rato esq.</dt><dd>Atacar</dd></div>
+            <div><dt>Roda</dt><dd>Zoom</dd></div>
+            <div><dt><kbd>Tab</kbd> / <kbd>I</kbd></dt><dd>Inventário</dd></div>
+            <div><dt><kbd>C</kbd></dt><dd>Crafting</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>Lanterna</dd></div>
+            <div><dt><kbd>M</kbd></dt><dd>Som</dd></div>
+            <div><dt><kbd>H</kbd> / <kbd>Esc</kbd></dt><dd>Ajuda / fechar</dd></div>
+            <div><dt>Botão direito</dt><dd>Menu de item no inventário</dd></div>
+            <div><dt>Duplo clique</dt><dd>Ação principal do item</dd></div>
+          </dl>
+        </div>
+        <div class="help-column">
+          <h3>Definições</h3>
+          <div id="help-settings" class="settings-list">
+            <button id="setting-sound" type="button" data-setting="sound"><span>Som</span><strong></strong></button>
+            <button id="setting-minimap" type="button" data-setting="minimap"><span>Minimapa</span><strong></strong></button>
+            <button id="setting-moodles" type="button" data-setting="moodles"><span>Moodles</span><strong></strong></button>
+            <button id="setting-scanlines" type="button" data-setting="scanlines"><span>Scanlines</span><strong></strong></button>
+            <button id="setting-motion" type="button" data-setting="motion"><span>Reduzir movimento</span><strong></strong></button>
+          </div>
+          <button id="settings-reset" type="button">Repor definições</button>
+          <p class="help-note">As definições ficam guardadas neste navegador. O progresso do jogo é guardado à parte.</p>
+        </div>
+      </div>
+    </div>
+  </section>
   <div id="toasts" role="status" aria-live="polite"></div>
   <div id="item-tooltip" role="tooltip" hidden></div>
   <div id="context-menu" role="menu" hidden></div>

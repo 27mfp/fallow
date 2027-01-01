@@ -92,6 +92,9 @@ bindInput({
   control, pointer, hud, canvas,
   ready: () => !!world,
   toggleInventory,
+  toggleHelp: () => hud.toggleHelp(),
+  helpOpen: () => hud.isHelpOpen,
+  closeHelp: () => hud.closeHelp(),
   toggleMute,
   toggleFlashlight,
   jump: simulation.jump,
@@ -174,7 +177,7 @@ function hoverWorld(x: number, y: number) {
 }
 
 function attack() {
-  if (!world || hud.isOpen || !inventory.vitals.hp || !motion.grounded) return;
+  if (!world || hud.isModalOpen || !inventory.vitals.hp || !motion.grounded) return;
   if (combat.attack(world, inventory, pos, aim, message => hud.toast(message),
     (id, xp) => actions.reward(gainSkillXp(skills, id, xp)))) refresh();
 }

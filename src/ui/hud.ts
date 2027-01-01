@@ -11,6 +11,7 @@ import type { Container } from '../containers';
 import { InventoryPanel } from './panel';
 import type { GroundEntry, PanelActions, PanelTab } from './panel/types';
 import { Minimap } from './minimap';
+import { HelpPanel } from './help';
 import type { World } from '../world';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
@@ -67,6 +68,9 @@ export class Hud {
   private moodleKey = '';
   private damageDirection = get('damage-direction');
   private minimap = new Minimap(get<HTMLCanvasElement>('minimap-canvas'));
+  private help: HelpPanel;
+  private muted = false;
+  private lastMuted: boolean | null = null;
 
   constructor(private inventory: Inventory, crafting: Crafting, actions: HudActions) {
     this.panel = new InventoryPanel(inventory, crafting, actions);
@@ -104,10 +108,16 @@ export class Hud {
     get('inventory-close').addEventListener('click', () => actions.toggle());
     get('flashlight-toggle').addEventListener('click', actions.flashlight);
     get('sound-toggle').addEventListener('click', actions.mute);
+    this.help = new HelpPanel({ toggleMute: actions.mute, isMuted: () => this.muted });
     this.root.hidden = false;
   }
 
   get isOpen() { return this.panel.isOpen; }
+  get isHelpOpen() { return this.help.isOpen; }
+  get isModalOpen() { return this.panel.isOpen || this.help.isOpen; }
+
+  toggleHelp() { this.help.toggleOpen(); }
+  closeHelp() { this.help.close(); }
 
   setModels(models: Models) {
     this.models = models;
@@ -157,6 +167,11 @@ export class Hud {
     setPressed(get('flashlight-toggle'), atmosphere.flashlightEnabled);
     setPressed(get('sound-toggle'), !muted);
     setIcon(get('sound-toggle'), muted ? 'mute' : 'sound');
+    this.muted = muted;
+    if (this.lastMuted !== muted) {
+      this.lastMuted = muted;
+      this.help.sync();
+    }
     for (const [id, { row, bar, value }] of this.vitals) {
       const next = Math.ceil(this.inventory.vitals[id]);
       if (bar.value !== next) bar.value = next;
