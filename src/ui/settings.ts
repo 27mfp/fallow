@@ -38,7 +38,7 @@ export function saveUiSettings(settings: UiSettings) {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
-    // As definições mantêm-se até ao fim da sessão.
+    // Settings stay until the end of the session.
   }
 }
 

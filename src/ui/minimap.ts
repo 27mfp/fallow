@@ -33,7 +33,7 @@ function footprintPoints(x: number, z: number, ry: number, halfW: number, halfD:
     toMap(x + lx * cos + lz * sin, z - lx * sin + lz * cos));
 }
 
-/** Minimapa compacto do mundo rural, com norte para cima (+z). */
+/** Compact minimap of the rural world, with north up (+z). */
 export class Minimap {
   private ctx: CanvasRenderingContext2D | null;
   private lastDraw = -Infinity;
@@ -52,7 +52,7 @@ export class Minimap {
     ctx.fillStyle = '#121711';
     ctx.fillRect(0, 0, SIZE, SIZE);
 
-    // Grelha discreta de 8 m.
+    // Subtle 8 m grid.
     ctx.strokeStyle = 'rgba(169, 187, 104, 0.08)';
     ctx.lineWidth = 1;
     for (let v = -24; v <= 24; v += 8) {
@@ -124,7 +124,7 @@ export class Minimap {
     ctx.fillStyle = 'rgba(205, 220, 172, 0.75)';
     ctx.fillText('N', CENTER, 9);
     ctx.fillText('S', CENTER, SIZE - 3);
-    ctx.fillText('O', 6, CENTER + 3);
+    ctx.fillText('W', 6, CENTER + 3);
     ctx.fillText('E', SIZE - 6, CENTER + 3);
   }
 }

@@ -1,4 +1,4 @@
-/* ── Inventário ────────────────────────────────────────────────────────── */
+/* ── Inventory ────────────────────────────────────────────────────────── */
 
 .inventory-open :is(.field-tools, .action-area) { display: none; }
 .inventory-open .status-card {

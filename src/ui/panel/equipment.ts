@@ -26,8 +26,8 @@ export function renderEquipment(ctx: PanelRenderContext) {
   const shortcuts = el('div', '', 'shortcuts');
   for (let index = 0; index < HOTBAR_SIZE; index++) shortcuts.append(shortcutTile(ctx, index));
   replaceContents(get('equipment-panel'), [
-    heading('Nas mãos'), handsCard(ctx), heading('Armas', 'Clica para empunhar'), weapons,
-    heading('Atalhos', '1–6 sobre um item atribui'), shortcuts,
+    heading('In hands'), handsCard(ctx), heading('Weapons', 'Click to equip'), weapons,
+    heading('Shortcuts', '1–6 over an item assigns it'), shortcuts,
   ]);
 }
 
@@ -42,7 +42,7 @@ function shortcutTile(ctx: PanelRenderContext, index: number) {
       ctx.openMenu(ctx.slots.shortcutMenu(index), tile, box.left, box.bottom + 4, tile.matches(':focus-visible'));
     },
   };
-  if (!id) return ctx.slots.tile({ ...options, label: `Atalho ${index + 1}, vazio` });
+  if (!id) return ctx.slots.tile({ ...options, label: `Shortcut ${index + 1}, empty` });
   const quantity = ITEMS[id].weapon ? 1 : ctx.inventory.countItem(id);
   const tile = ctx.slots.itemTile({ kind: 'hotbar', index, id, quantity }, options);
   tile.classList.toggle('active', id === ctx.inventory.equipped);
@@ -60,20 +60,20 @@ function handsCard(ctx: PanelRenderContext) {
   ctx.slots.mark(card, { targets });
   card.append(id && ref
     ? ctx.slots.itemTile({ kind: 'cell', ref, id, quantity: 1 }, { key: 'hands', targets, className: 'hands' })
-    : ctx.slots.tile({ key: 'hands', label: 'Punhos', targets, placeholder: 'fist', className: 'hands' }));
+    : ctx.slots.tile({ key: 'hands', label: 'Fists', targets, placeholder: 'fist', className: 'hands' }));
   const info = el('div', '', 'hands-info');
-  info.append(el('strong', id ? ITEMS[id].name : 'Punhos'),
-    el('small', weapon.kind === 'ranged' ? 'Arma de fogo' : 'Corpo a corpo'));
+  info.append(el('strong', id ? ITEMS[id].name : 'Fists'),
+    el('small', weapon.kind === 'ranged' ? 'Firearm' : 'Melee'));
   const stats = el('dl');
   const stat = (name: string, value: string) => {
     const row = el('div');
     row.append(el('dt', name), el('dd', value));
     stats.append(row);
   };
-  stat('Dano', weaponDamage(weapon));
-  stat('Alcance', `${formatNumber(effectiveRange(weapon, mods))} m`);
-  if (weapon.kind === 'ranged') stat('Balas', String(inventory.ammo));
-  else stat('Arco', `${weapon.arcDeg}°`);
+  stat('Damage', weaponDamage(weapon));
+  stat('Range', `${formatNumber(effectiveRange(weapon, mods))} m`);
+  if (weapon.kind === 'ranged') stat('Ammo', String(inventory.ammo));
+  else stat('Arc', `${weapon.arcDeg}°`);
   info.append(stats);
   if (mods.length) {
     const list = el('div', '', 'weapon-mods');
@@ -92,10 +92,10 @@ function handsCard(ctx: PanelRenderContext) {
     if (weapon.kind === 'ranged') {
       const boxes = inventory.countItem('ammo_box');
       const reload = button('', actions.reload, 'reload', !boxes);
-      reload.append(el('kbd', 'R'), el('span', boxes ? 'Recarregar' : 'Sem caixas'));
+      reload.append(el('kbd', 'R'), el('span', boxes ? 'Reload' : 'No boxes'));
       controls.append(reload);
     }
-    controls.append(button('Guardar', actions.stow, 'stow'));
+    controls.append(button('Stow', actions.stow, 'stow'));
     card.append(controls);
   }
   return card;

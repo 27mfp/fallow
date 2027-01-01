@@ -1,6 +1,6 @@
 import { isItemId, type ItemId } from '../../items';
 
-// ── Itens: silhuetas táticas de 48×48 usadas enquanto não há modelo 3D ─────
+// ── Items: 48×48 tactical silhouettes used while there is no 3D model ─────
 
 const C = {
   steel: '#a9b5b6', iron: '#66757a', dark: '#2f393b', wood: '#9c6d45', olive: '#7d8c54', moss: '#56643f',
@@ -105,7 +105,7 @@ const GLYPH_OF: Record<ItemId, keyof typeof GLYPHS> = {
   weapon_silencer: 'silencer', molotov: 'molotov', barrel: 'barrel', water_collector: 'collector', generator: 'generator',
 };
 
-/** Desenho imediato de um item. Estações e outros modelos usam uma caixa. */
+/** Immediate item drawing. Stations and other models use a box. */
 export function getFallbackIcon(id: string) {
   const glyph = GLYPHS[isItemId(id) ? GLYPH_OF[id] : 'crate'];
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="96" height="96">${glyph}</svg>`)}`;

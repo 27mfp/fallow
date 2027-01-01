@@ -5,7 +5,7 @@ import type { StationKind } from '../../recipes';
 import type { StationPoint } from '../../stations';
 import type { GroundEntry, PanelTab } from './types';
 
-/** Estado de apresentação do painel, separado do inventário persistido. */
+/** Panel presentation state, separate from the saved inventory. */
 export class PanelState {
   tab: PanelTab = 'inventory';
   collapsed = new Set<ContainerId>();
@@ -13,9 +13,9 @@ export class PanelState {
   nearby: readonly StationPoint[] = [];
   ground: GroundEntry[] = [];
   storage: Container[] = [];
-  /** Móvel aberto com [E]. Fica no topo da coluna central. */
+  /** Furniture opened with [E]. Stays at the top of the middle column. */
   pinned: string | null = null;
-  /** Móvel com o conteúdo à vista. */
+  /** Furniture with its contents visible. */
   opened: string | null = null;
   hovered: HTMLElement | null = null;
   query = '';

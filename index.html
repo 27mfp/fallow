@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="pt-PT">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zona Morta</title>
-<meta name="description" content="Survival moderno de extração: Zona Rural e Cidade ligadas por comboio.">
+<title>Fallow</title>
+<meta name="description" content="Modern extraction survival: Rural Zone and City linked by train.">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -12,11 +12,11 @@
 <div id="hud" hidden>
   <div id="damage" aria-hidden="true"></div>
   <div id="damage-direction" aria-hidden="true"></div>
-  <section id="minimap" aria-label="Mapa da zona">
+  <section id="minimap" aria-label="Zone map">
     <canvas id="minimap-canvas" width="132" height="132"></canvas>
   </section>
-  <section class="status-card" aria-label="Estado do sobrevivente">
-    <div id="moodles" aria-label="Estado"></div>
+  <section class="status-card" aria-label="Survivor status">
+    <div id="moodles" aria-label="Status"></div>
     <div id="vitals"></div>
     <div class="load-row">
       <span id="armor-badge" class="stat" hidden><strong id="armor"></strong></span>
@@ -27,51 +27,51 @@
   <div class="field-tools">
     <p id="conditions"><span id="clock"></span></p>
     <div class="field-actions">
-      <button id="flashlight-toggle" type="button" aria-label="Lanterna" title="Lanterna" aria-pressed="false"><kbd>F</kbd></button>
-      <button id="sound-toggle" type="button" aria-label="Som" title="Som" aria-pressed="true"><kbd>M</kbd></button>
-      <button id="inventory-toggle" type="button" aria-label="Inventário" title="Inventário" aria-controls="inventory" aria-expanded="false"><kbd>Tab</kbd></button>
+      <button id="flashlight-toggle" type="button" aria-label="Flashlight" title="Flashlight" aria-pressed="false"><kbd>F</kbd></button>
+      <button id="sound-toggle" type="button" aria-label="Sound" title="Sound" aria-pressed="true"><kbd>M</kbd></button>
+      <button id="inventory-toggle" type="button" aria-label="Inventory" title="Inventory" aria-controls="inventory" aria-expanded="false"><kbd>Tab</kbd></button>
       <button id="crafting-toggle" type="button" aria-label="Crafting" title="Crafting" aria-controls="inventory" aria-expanded="false"><kbd>C</kbd></button>
-      <button id="help-toggle" type="button" aria-label="Ajuda e definições" title="Ajuda · H" aria-controls="help" aria-expanded="false"><kbd>H</kbd></button>
+      <button id="help-toggle" type="button" aria-label="Help and settings" title="Help · H" aria-controls="help" aria-expanded="false"><kbd>H</kbd></button>
     </div>
   </div>
-  <section id="inventory" aria-label="Inventário" tabindex="-1" hidden>
+  <section id="inventory" aria-label="Inventory" tabindex="-1" hidden>
     <aside id="body-panel" class="side-panel" aria-labelledby="inventory-title">
       <header class="panel-header">
-        <h1 id="inventory-title">Inventário</h1>
-        <div class="gender-switch" role="group" aria-label="Modelo do sobrevivente">
-          <button id="gender-male" type="button" aria-label="Masculino" aria-pressed="true">Masc.</button>
-          <button id="gender-female" type="button" aria-label="Feminino" aria-pressed="false">Fem.</button>
+        <h1 id="inventory-title">Inventory</h1>
+        <div class="gender-switch" role="group" aria-label="Survivor model">
+          <button id="gender-male" type="button" aria-label="Male" aria-pressed="true">Male</button>
+          <button id="gender-female" type="button" aria-label="Female" aria-pressed="false">Female</button>
         </div>
         <p id="panel-load"></p>
-        <meter id="panel-weight" min="0" aria-label="Peso transportado"></meter>
+        <meter id="panel-weight" min="0" aria-label="Carried weight"></meter>
       </header>
       <div class="inventory-tools">
-        <input id="item-search" type="search" placeholder="Filtrar itens…" aria-label="Filtrar itens" autocomplete="off" spellcheck="false">
-        <button id="sort-pockets" type="button" aria-label="Ordenar bolsos" title="Juntar pilhas e ordenar bolsos">Ordenar</button>
+        <input id="item-search" type="search" placeholder="Filter items…" aria-label="Filter items" autocomplete="off" spellcheck="false">
+        <button id="sort-pockets" type="button" aria-label="Sort pockets" title="Merge stacks and sort pockets">Sort</button>
       </div>
-      <div id="item-filters" class="filter-chips" role="group" aria-label="Filtrar por categoria"></div>
+      <div id="item-filters" class="filter-chips" role="group" aria-label="Filter by category"></div>
       <div id="body-sections" class="scroll-area"></div>
       <div id="safe-section"></div>
     </aside>
     <div id="ground-zone">
       <section id="ground-panel" aria-labelledby="ground-title">
         <header class="panel-header">
-          <h2 id="ground-title">Ao redor · 3,0 m</h2>
+          <h2 id="ground-title">Around you · 3.0 m</h2>
           <p id="ground-count"></p>
         </header>
         <div id="nearby-list" class="scroll-area"></div>
       </section>
     </div>
-    <aside id="gear-panel" class="side-panel" aria-label="Equipamento, crafting e skills">
+    <aside id="gear-panel" class="side-panel" aria-label="Equipment, crafting and skills">
       <header class="panel-tabs">
-        <button id="show-inventory" type="button" aria-controls="equipment-panel">Equip. &amp; Mãos</button>
+        <button id="show-inventory" type="button" aria-controls="equipment-panel">Gear &amp; Hands</button>
         <button id="show-crafting" type="button" aria-controls="recipe-panel">Crafting</button>
         <button id="show-skills" type="button" aria-controls="skill-panel">Skills</button>
-        <button id="inventory-close" type="button" aria-label="Fechar inventário" title="Fechar · Tab ou Esc"></button>
+        <button id="inventory-close" type="button" aria-label="Close inventory" title="Close · Tab or Esc"></button>
       </header>
       <div id="equipment-panel" class="scroll-area"></div>
       <div id="recipe-panel" hidden>
-        <div id="station-filters" role="group" aria-label="Filtrar por estação"></div>
+        <div id="station-filters" role="group" aria-label="Filter by station"></div>
         <div id="recipe-list" class="scroll-area"></div>
       </div>
       <div id="skill-panel" class="scroll-area" hidden></div>
@@ -79,7 +79,7 @@
   </section>
   <div class="action-area">
     <div id="interaction" hidden><kbd>E</kbd><img class="item-icon" alt=""><span></span></div>
-    <section class="equipment" aria-label="Atalhos rápidos">
+    <section class="equipment" aria-label="Shortcuts">
       <p class="equipment-info"><strong id="equipped"></strong><span id="ammo"></span></p>
       <div id="hotbar"></div>
     </section>
@@ -87,43 +87,43 @@
   <section id="help" hidden>
     <div class="help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <header class="help-header">
-        <h2 id="help-title">Ajuda &amp; Definições</h2>
-        <button id="help-close" type="button" aria-label="Fechar ajuda" title="Fechar · H ou Esc"></button>
+        <h2 id="help-title">Help &amp; Settings</h2>
+        <button id="help-close" type="button" aria-label="Close help" title="Close · H or Esc"></button>
       </header>
       <div class="help-body">
         <div class="help-column">
-          <h3>Atalhos</h3>
+          <h3>Keys</h3>
           <dl class="key-list">
-            <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Mover</dd></div>
-            <div><dt><kbd>Shift</kbd></dt><dd>Toque: trote · Segurar: sprint</dd></div>
-            <div><dt><kbd>Ctrl</kbd></dt><dd>Agachar</dd></div>
-            <div><dt><kbd>Espaço</kbd></dt><dd>Saltar</dd></div>
-            <div><dt><kbd>E</kbd></dt><dd>Interagir / revistar / mercado (rádio)</dd></div>
-            <div><dt><kbd>R</kbd></dt><dd>Recarregar</dd></div>
-            <div><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Atalhos rápidos</dd></div>
-            <div><dt>Rato esq.</dt><dd>Atacar</dd></div>
-            <div><dt>Roda</dt><dd>Zoom</dd></div>
-            <div><dt><kbd>Tab</kbd> / <kbd>I</kbd></dt><dd>Inventário</dd></div>
+            <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>Tap: jog · Hold: sprint</dd></div>
+            <div><dt><kbd>Ctrl</kbd></dt><dd>Crouch</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>Interact / search / market (radio)</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Reload</dd></div>
+            <div><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Shortcuts</dd></div>
+            <div><dt>Left mouse</dt><dd>Attack</dd></div>
+            <div><dt>Wheel</dt><dd>Zoom</dd></div>
+            <div><dt><kbd>Tab</kbd> / <kbd>I</kbd></dt><dd>Inventory</dd></div>
             <div><dt><kbd>C</kbd></dt><dd>Crafting</dd></div>
-            <div><dt><kbd>J</kbd></dt><dd>Diário de objetivos</dd></div>
-            <div><dt><kbd>F</kbd></dt><dd>Lanterna</dd></div>
-            <div><dt><kbd>M</kbd></dt><dd>Som</dd></div>
-            <div><dt><kbd>H</kbd> / <kbd>Esc</kbd></dt><dd>Ajuda / fechar</dd></div>
-            <div><dt>Botão direito</dt><dd>Menu de item no inventário</dd></div>
-            <div><dt>Duplo clique</dt><dd>Ação principal do item</dd></div>
+            <div><dt><kbd>J</kbd></dt><dd>Objective journal</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>Flashlight</dd></div>
+            <div><dt><kbd>M</kbd></dt><dd>Sound</dd></div>
+            <div><dt><kbd>H</kbd> / <kbd>Esc</kbd></dt><dd>Help / close</dd></div>
+            <div><dt>Right click</dt><dd>Item menu in the inventory</dd></div>
+            <div><dt>Double-click</dt><dd>Main item action</dd></div>
           </dl>
         </div>
         <div class="help-column">
-          <h3>Definições</h3>
+          <h3>Settings</h3>
           <div id="help-settings" class="settings-list">
-            <button id="setting-sound" type="button" data-setting="sound"><span>Som</span><strong></strong></button>
-            <button id="setting-minimap" type="button" data-setting="minimap"><span>Minimapa</span><strong></strong></button>
+            <button id="setting-sound" type="button" data-setting="sound"><span>Sound</span><strong></strong></button>
+            <button id="setting-minimap" type="button" data-setting="minimap"><span>Minimap</span><strong></strong></button>
             <button id="setting-moodles" type="button" data-setting="moodles"><span>Moodles</span><strong></strong></button>
             <button id="setting-scanlines" type="button" data-setting="scanlines"><span>Scanlines</span><strong></strong></button>
-            <button id="setting-motion" type="button" data-setting="motion"><span>Reduzir movimento</span><strong></strong></button>
+            <button id="setting-motion" type="button" data-setting="motion"><span>Reduce motion</span><strong></strong></button>
           </div>
-          <button id="settings-reset" type="button">Repor definições</button>
-          <p class="help-note">As definições ficam guardadas neste navegador. O progresso do jogo é guardado à parte.</p>
+          <button id="settings-reset" type="button">Reset settings</button>
+          <p class="help-note">Settings are saved in this browser. Game progress is saved separately.</p>
         </div>
       </div>
     </div>
@@ -131,13 +131,13 @@
   <section id="market" hidden>
     <div class="market-panel" role="dialog" aria-modal="true" aria-labelledby="market-title">
       <header class="market-header">
-        <h2 id="market-title">Mercado Negro</h2>
+        <h2 id="market-title">Black Market</h2>
         <p id="market-status"></p>
-        <button id="market-close" type="button" aria-label="Fechar mercado" title="Fechar · Esc"></button>
+        <button id="market-close" type="button" aria-label="Close market" title="Close · Esc"></button>
       </header>
-      <div class="market-tabs" role="group" aria-label="Operação do mercado">
-        <button id="market-tab-buy" type="button" aria-pressed="true">Comprar</button>
-        <button id="market-tab-sell" type="button" aria-pressed="false">Vender</button>
+      <div class="market-tabs" role="group" aria-label="Market trading">
+        <button id="market-tab-buy" type="button" aria-pressed="true">Buy</button>
+        <button id="market-tab-sell" type="button" aria-pressed="false">Sell</button>
       </div>
       <div id="market-list" class="scroll-area"></div>
     </div>

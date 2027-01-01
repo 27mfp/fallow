@@ -32,9 +32,9 @@ export function renderGround(ctx: PanelRenderContext) {
     const header = el('header');
     const title = el('div', '', 'gear-text');
     title.append(el('strong', pickupLabel(entry)));
-    if (entry.ammo) title.append(el('span', `${entry.ammo} balas`, 'gear-meta'));
+    if (entry.ammo) title.append(el('span', `${entry.ammo} rounds`, 'gear-meta'));
     header.append(image(ctx.icon('loot_bag')), title,
-      button(reachable ? 'Apanhar tudo' : 'Sem acesso', () => ctx.actions.pickup(entry), `take-${entry.id}`, !reachable));
+      button(reachable ? 'Take all' : 'No access', () => ctx.actions.pickup(entry), `take-${entry.id}`, !reachable));
     const grid = el('div', '', 'cells');
     grid.append(...entry.stacks.map((_, index) => groundTile(ctx, entry, index, reachable)));
     bag.append(header, grid);
@@ -43,12 +43,12 @@ export function renderGround(ctx: PanelRenderContext) {
   content.push(...others);
   const count = loose.length + bags.reduce((total, { entry }) => total + entry.stacks.length, 0)
     + storage.reduce((total, { searched, items }) => total + (searched ? items.length : 0), 0);
-  setText(get('ground-count'), count === 1 ? '1 item' : `${count} itens`);
-  if (!ground.length && !storage.length) content.push(el('p', 'Nada no chão. Arrasta para aqui o que quiseres largar.', 'empty-copy'));
+  setText(get('ground-count'), count === 1 ? '1 item' : `${count} items`);
+  if (!ground.length && !storage.length) content.push(el('p', 'Nothing on the ground. Drag items here to drop them.', 'empty-copy'));
   replaceContents(get('nearby-list'), content);
 }
 
-/** Cabeçalho com o nome do móvel. Clicar mostra ou esconde o conteúdo. */
+/** Header with the furniture name. Clicking shows or hides the contents. */
 function containerCard(ctx: PanelRenderContext, entry: Container) {
   const { id, label, items, searched, slots } = entry;
   const open = id === ctx.state.opened;
@@ -63,10 +63,10 @@ function containerCard(ctx: PanelRenderContext, entry: Container) {
   }, `container-${id}`);
   toggle.className = 'gear-text';
   toggle.setAttribute('aria-expanded', String(open));
-  const status = !searched ? 'Por revistar' : items.length ? `${items.length}/${slots} slots` : 'Vazio';
+  const status = !searched ? 'Not searched' : items.length ? `${items.length}/${slots} slots` : 'Empty';
   toggle.append(el('small', status), el('strong', label), icon('chevron', 'chevron'));
   header.append(image(ctx.icon(entry.kind)), toggle);
-  if (open && items.length) header.append(button('Apanhar tudo', () => ctx.actions.takeAll(id), `take-${id}`));
+  if (open && items.length) header.append(button('Take all', () => ctx.actions.takeAll(id), `take-${id}`));
   card.append(header);
   if (open) {
     const grid = el('div', '', 'cells');
@@ -74,7 +74,7 @@ function containerCard(ctx: PanelRenderContext, entry: Container) {
       const stack = items[index];
       const key = `storage-${id}-${index}`;
       grid.append(stack ? ctx.slots.itemTile({ kind: 'storage', container: id, index, ...stack }, { key })
-        : ctx.slots.tile({ key, label: 'Vazio' }));
+        : ctx.slots.tile({ key, label: 'Empty' }));
     }
     card.append(grid);
   }
@@ -87,7 +87,7 @@ function groundTile(ctx: PanelRenderContext, entry: Pickup, index: number, reach
   if (reachable) return ctx.slots.itemTile(source, { key });
   const tile = ctx.slots.tile({
     key, label: ITEMS[source.id].name, image: ctx.slots.itemIcon(source.id), quantity: source.quantity, className: 'unreachable',
-    tip: { ...ctx.slots.itemTip(source), hint: 'Sem acesso a partir daqui' },
+    tip: { ...ctx.slots.itemTip(source), hint: 'No access from here' },
   });
   tile.append(icon('lock', 'badge'));
   return tile;

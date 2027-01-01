@@ -27,7 +27,7 @@ function isTraitSelection(value: unknown): value is SelectedTraits {
 
 export function createSkillsState(background: BackgroundId = 'student', traits: SelectedTraits = DEFAULT_TRAITS): SkillsState {
   if (!isTraitSelection(traits)) {
-    throw new RangeError('Escolhe dois traços positivos distintos e um traço negativo.');
+    throw new RangeError('Choose two different positive traits and one negative trait.');
   }
 
   const definition: Background = BACKGROUNDS[background];
@@ -61,7 +61,7 @@ export function hasMilestone(state: SkillsState, id: MilestoneId): boolean {
   return milestone !== undefined && state.skills[milestone.skillId].level >= milestone.level;
 }
 
-/** XP necessária para passar do nível atual ao seguinte. */
+/** XP needed to go from the current level to the next. */
 export function xpToNextLevel(level: number): number {
   if (level >= MAX_SKILL_LEVEL) return 0;
   const steps = level - 1;
@@ -80,7 +80,7 @@ export type SkillXpEvent =
   | { type: 'level-up'; skillId: SkillId; level: number }
   | { type: 'milestone'; milestone: SkillMilestone };
 
-/** Atualiza a competência e devolve os eventos pela ordem em que foram atingidos. */
+/** Updates the skill and returns events in the order they were reached. */
 export function gainSkillXp(state: SkillsState, skillId: SkillId, amount: number): SkillXpEvent[] {
   const progress = state.skills[skillId];
   const events: SkillXpEvent[] = [];
@@ -109,7 +109,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Devolve null quando não existe uma gravação válida. */
+/** Returns null when there is no valid save. */
 export function deserializeSkills(serialized: string | null): SkillsState | null {
   if (serialized === null) return null;
   let saved: unknown;

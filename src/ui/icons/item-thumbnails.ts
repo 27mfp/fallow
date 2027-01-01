@@ -3,7 +3,7 @@ import { instantiate, type ModelAsset, type Models } from '../../assets';
 import { isItemId, ITEMS } from '../../items';
 import { getFallbackIcon } from './item-glyphs';
 
-// ── Miniaturas dos modelos do jogo ─────────────────────────────────────────
+// ── Thumbnails of the game models ─────────────────────────────────────────
 
 const SIZE = 96;
 const cache = new Map<string, string>();
@@ -12,7 +12,7 @@ let unavailable = false;
 
 function createStudio() {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(2); // Nítido em ecrãs de alta densidade e no cartão das mãos.
+  renderer.setPixelRatio(2); // Sharp on high-density screens and in the hands card.
   renderer.setSize(SIZE, SIZE, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0, 0);
@@ -23,7 +23,7 @@ function createStudio() {
   return { renderer, scene, key, rim, camera: new THREE.OrthographicCamera() };
 }
 
-/** Limites do modelo no plano da câmara, vértice a vértice, para o enquadramento ficar justo. */
+/** Model bounds in the camera plane, vertex by vertex, so the framing stays tight. */
 function viewBounds(model: THREE.Object3D, camera: THREE.Camera) {
   camera.updateMatrixWorld(true);
   const bounds = new THREE.Box3();
@@ -39,7 +39,7 @@ function viewBounds(model: THREE.Object3D, camera: THREE.Camera) {
   return bounds;
 }
 
-/** Exceções de enquadramento. `closeUp` mostra só a ponta, onde está o detalhe que distingue o item. */
+/** Framing exceptions. `closeUp` shows only the tip, where the detail that sets the item apart is. */
 const FRAMING: Record<string, { direction?: [number, number, number]; closeUp?: number }> = {
   barbed_bat: { closeUp: 0.55 },
   laptop: { direction: [0.6, 0.6, 1] },
@@ -55,7 +55,7 @@ function renderModel(asset: ModelAsset, id: string) {
     const box = new THREE.Box3().setFromObject(model);
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
-    // A frente dos modelos é -Z. As peças compridas em Z, como as armas, veem-se de lado.
+    // The front of the models is -Z. Long pieces along Z, like weapons, are seen from the side.
     const framing = FRAMING[id] ?? {};
     const direction = new THREE.Vector3(...framing.direction ?? (size.z > size.x * 1.5 ? [-1, 0.42, -0.3] : [-0.6, 0.55, -1]) as [number, number, number]);
     const distance = size.length() * 2 + 1;
@@ -84,7 +84,7 @@ function renderModel(asset: ModelAsset, id: string) {
   }
 }
 
-/** Miniatura 3D em cache ou, sem modelo carregado, o desenho SVG do item. */
+/** Cached 3D thumbnail or, without a loaded model, the item's SVG drawing. */
 export function getItemIcon(id: string, models?: Models | null): string {
   const cached = cache.get(id);
   if (cached) return cached;
@@ -95,12 +95,12 @@ export function getItemIcon(id: string, models?: Models | null): string {
     cache.set(id, image);
     return image;
   } catch {
-    unavailable = true; // Sem um segundo contexto WebGL, ficam os desenhos SVG.
+    unavailable = true; // Without a second WebGL context, the SVG drawings are used.
     return getFallbackIcon(id);
   }
 }
 
-/** Prepara as miniaturas nos tempos mortos e liberta o contexto WebGL no fim. */
+/** Prepares thumbnails in idle time and frees the WebGL context at the end. */
 export function warmIcons(ids: readonly string[], models: Models) {
   const pending = ids.filter(id => !cache.has(id) && models.has(isItemId(id) ? ITEMS[id].model : id));
   const schedule = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 60));

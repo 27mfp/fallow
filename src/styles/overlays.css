@@ -1,4 +1,4 @@
-/* ── Arrasto, dica e menu ──────────────────────────────────────────────── */
+/* ── Drag, tooltip and menu ───────────────────────────────────────────── */
 
 .drag-source { opacity: 0.4; }
 .dragging .tile.can-drop { border-color: rgba(169, 187, 104, 0.8); background-color: rgba(169, 187, 104, 0.12); }

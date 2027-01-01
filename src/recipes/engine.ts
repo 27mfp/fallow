@@ -14,7 +14,7 @@ function ingredientTotals(recipe: CraftRecipe): Map<ItemId, number> {
   return totals;
 }
 
-/** Os projetos desbloqueados são identificados pelo ID da receita. */
+/** Unlocked blueprints are identified by the recipe ID. */
 export function canCraft(
   recipe: CraftRecipe,
   inventoryCount: InventoryCount,
@@ -59,7 +59,7 @@ export function getCraftableRecipes(
   return getRecipesForStation(station).filter(recipe => canCraft(recipe, inventoryCount, state, unlockedBlueprints).ok);
 }
 
-/** Conclui o fabrico. A fila ou estação controla o tempo indicado na receita. */
+/** Completes crafting. The queue or station controls the time shown on the recipe. */
 export function performCraft(
   recipe: CraftRecipe,
   inventory: InventoryAdapter,

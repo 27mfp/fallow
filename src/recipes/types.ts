@@ -2,11 +2,11 @@ import type { ItemId } from '../items';
 import type { SkillId, SkillXpEvent } from '../skills';
 
 export const STATION_NAMES = {
-  hand: 'À mão',
-  workbench: 'Bancada',
-  campfire: 'Fogueira',
-  drug_lab: 'Laboratório',
-  garden_plot: 'Horta',
+  hand: 'By hand',
+  workbench: 'Workbench',
+  campfire: 'Campfire',
+  drug_lab: 'Lab',
+  garden_plot: 'Garden plot',
 } as const;
 
 export type StationKind = keyof typeof STATION_NAMES;
@@ -68,9 +68,9 @@ export interface CraftCheck {
 export interface InventoryAdapter {
   count: InventoryCount;
   /**
-   * Aplica o consumo e a entrega em conjunto. Verifica as ferramentas e a capacidade
-   * no momento da operação. Em caso de recusa, devolve false sem alterar o inventário.
-   * Se um item for também ferramenta, preserva uma unidade além das unidades a consumir.
+   * Applies consumption and delivery together. Checks tools and capacity
+   * at the time of the operation. On refusal, returns false without changing the inventory.
+   * If an item is also a tool, keeps one unit beyond the units to consume.
    */
   exchange(ingredients: readonly ItemQuantity[], output: ItemQuantity, tools: readonly string[]): boolean;
 }

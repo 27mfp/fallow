@@ -16,7 +16,7 @@ function formatReward(reward: QuestReward) {
   return `+${reward.xp} XP ${SKILL_NAMES[reward.skillId]}`;
 }
 
-/** Tracker compacto no HUD e diário completo de objetivos. */
+/** Compact HUD tracker and full objective journal. */
 export class QuestJournal {
   private tracker: HTMLElement;
   private trackerCount: HTMLElement;
@@ -36,8 +36,8 @@ export class QuestJournal {
   constructor(private quests: QuestLog, private hudRoot: HTMLElement, private onToggle?: () => void) {
     this.toggleButton = button('', () => this.onToggle ? this.onToggle() : this.toggle());
     this.toggleButton.id = 'quests-toggle';
-    this.toggleButton.setAttribute('aria-label', 'Diário de objetivos');
-    this.toggleButton.title = 'Diário de objetivos · J';
+    this.toggleButton.setAttribute('aria-label', 'Objective journal');
+    this.toggleButton.title = 'Objective journal · J';
     this.toggleButton.setAttribute('aria-controls', 'quests');
     this.toggleButton.setAttribute('aria-expanded', 'false');
     this.toggleButton.append(icon('star'), el('kbd', 'J'));
@@ -48,10 +48,10 @@ export class QuestJournal {
 
     this.tracker = el('section', '', 'quest-tracker');
     this.tracker.id = 'quest-tracker';
-    this.tracker.setAttribute('aria-label', 'Objetivo ativo');
+    this.tracker.setAttribute('aria-label', 'Active objective');
     const trackerHead = el('div', '', 'quest-tracker-head');
     this.trackerCount = el('span', '', 'quest-tracker-count');
-    trackerHead.append(el('span', 'Diário', 'quest-kicker'), this.trackerCount);
+    trackerHead.append(el('span', 'Journal', 'quest-kicker'), this.trackerCount);
     this.trackerTitle = el('h2', '', 'quest-tracker-title');
     this.trackerDesc = el('p', '', 'quest-tracker-desc');
     const progressRow = el('div', '', 'quest-progress-row');
@@ -76,23 +76,23 @@ export class QuestJournal {
     dialog.tabIndex = -1;
     const header = el('header', '', 'quests-header');
     const heading = el('div', '', 'quests-heading');
-    const title = el('h2', 'Objetivos', 'quests-title');
+    const title = el('h2', 'Objectives', 'quests-title');
     title.id = 'quests-title';
-    heading.append(el('span', 'Diário de campo', 'quest-kicker'), title);
+    heading.append(el('span', 'Field journal', 'quest-kicker'), title);
     this.summary = el('p', '', 'quests-summary');
     this.summary.id = 'quests-summary';
     this.closeButton = button('', () => this.close());
     this.closeButton.id = 'quests-close';
-    this.closeButton.setAttribute('aria-label', 'Fechar diário');
-    this.closeButton.title = 'Fechar · J ou Esc';
+    this.closeButton.setAttribute('aria-label', 'Close journal');
+    this.closeButton.title = 'Close · J or Esc';
     this.closeButton.append(icon('close'));
     header.append(heading, this.summary, this.closeButton);
     this.list = el('ol', '', 'quest-list');
     this.list.id = 'quests-list';
     const footer = el('footer', '', 'quests-footer');
     footer.append(
-      el('kbd', 'J'), document.createTextNode(' / '), el('kbd', 'Esc'), document.createTextNode(' fechar · '),
-      el('kbd', 'WASD'), document.createTextNode(' continuar a mover'),
+      el('kbd', 'J'), document.createTextNode(' / '), el('kbd', 'Esc'), document.createTextNode(' close · '),
+      el('kbd', 'WASD'), document.createTextNode(' keep moving'),
     );
     dialog.append(header, this.list, footer);
     this.panel.append(dialog);
@@ -152,23 +152,23 @@ export class QuestJournal {
   private syncTracker(active: QuestDef | null, done: number, total: number, progress: QuestProgress) {
     if (!active) {
       setText(this.trackerCount, `${total}/${total}`);
-      setText(this.trackerTitle, 'Diário completo');
-      setText(this.trackerDesc, 'Concluíste todos os objetivos da Zona Rural.');
+      setText(this.trackerTitle, 'Journal complete');
+      setText(this.trackerDesc, 'You completed all objectives in the Rural Zone.');
       setText(this.trackerProgress, `${total}/${total}`);
-      setText(this.trackerReward, 'Objetivos concluídos');
-      this.setProgress(this.trackerBar, 1, `${total} de ${total} objetivos concluídos`);
+      setText(this.trackerReward, 'Objectives completed');
+      this.setProgress(this.trackerBar, 1, `${total} of ${total} objectives completed`);
       return;
     }
     setText(this.trackerCount, `${done + 1}/${total}`);
     setText(this.trackerTitle, active.title);
     setText(this.trackerDesc, active.description);
     setText(this.trackerProgress, progress.label);
-    setText(this.trackerReward, `Recompensa · ${formatReward(active.reward)}`);
+    setText(this.trackerReward, `Reward · ${formatReward(active.reward)}`);
     this.setProgress(this.trackerBar, progress.ratio, progress.label);
   }
 
   private renderList(done: number, total: number, progress: QuestProgress) {
-    setText(this.summary, `${done} de ${total} concluídos`);
+    setText(this.summary, `${done} of ${total} completed`);
     this.list.replaceChildren(...this.quests.entries().map((entry, index) => this.renderEntry(entry, index)));
     this.syncActiveProgress(progress);
   }
@@ -189,8 +189,8 @@ export class QuestJournal {
       el('span', QUEST_STATUS_LABELS[entry.status], `quest-state quest-state-${entry.status}`),
     );
     const reward = entry.status === 'concluido'
-      ? `Recompensa recebida · ${formatReward(entry.reward)}`
-      : `Recompensa · ${formatReward(entry.reward)}`;
+      ? `Reward received · ${formatReward(entry.reward)}`
+      : `Reward · ${formatReward(entry.reward)}`;
     copy.append(head, el('p', entry.description, 'quest-desc'), el('p', reward, 'quest-reward'));
     if (entry.status === 'ativo') {
       const row = el('div', '', 'quest-card-progress');

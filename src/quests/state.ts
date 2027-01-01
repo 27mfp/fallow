@@ -31,7 +31,7 @@ function matches(trigger: QuestTrigger, event: Exclude<QuestEvent, { type: 'posi
   }
 }
 
-/** Progresso sequencial do diário de objetivos. O estado guardado é apenas a lista de concluídos. */
+/** Sequential progress of the objective journal. The saved state is only the list of completed quests. */
 export class QuestLog {
   private completed = new Set<QuestId>();
   private activeDistance: number | null = null;
@@ -42,7 +42,7 @@ export class QuestLog {
     const data = saved as { version?: unknown; completed?: unknown };
     if (data.version !== 1 || !Array.isArray(data.completed)) return;
     const savedIds = new Set(data.completed.filter(isQuestId));
-    // A cadeia é sequencial: um save antigo ou parcial só mantém o prefixo válido.
+    // The chain is sequential: an old or partial save only keeps the valid prefix.
     for (const quest of QUESTS) {
       if (!savedIds.has(quest.id)) break;
       this.completed.add(quest.id);
@@ -69,7 +69,7 @@ export class QuestLog {
     };
   }
 
-  /** Recebe posição e ações reais; devolve os objetivos concluídos neste evento. */
+  /** Receives position and real actions; returns the objectives completed by this event. */
   notify(event: QuestEvent): QuestCompletion[] {
     const active = this.active;
     if (!active) return [];
@@ -91,10 +91,10 @@ export class QuestLog {
     const active = this.active;
     if (!active) return { ratio: 1, label: `${this.total}/${this.total}` };
     if (active.trigger.kind === 'proximity') {
-      if (this.activeDistance === null) return { ratio: 0, label: 'A caminho' };
+      if (this.activeDistance === null) return { ratio: 0, label: 'On the way' };
       const span = Math.max(1, PROGRESS_START_DISTANCE - active.trigger.radius);
       const ratio = Math.max(0, Math.min(1, (PROGRESS_START_DISTANCE - this.activeDistance) / span));
-      return { ratio, label: `A ${Math.max(0, Math.round(this.activeDistance))} m da estação` };
+      return { ratio, label: `${Math.max(0, Math.round(this.activeDistance))} m from the station` };
     }
     return { ratio: 0, label: '0/1' };
   }

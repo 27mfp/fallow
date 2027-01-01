@@ -1,9 +1,9 @@
 import type { SkillId } from '../skills';
 
 export const QUEST_STATUS_LABELS = {
-  bloqueado: 'Bloqueado',
-  ativo: 'Ativo',
-  concluido: 'Concluído',
+  bloqueado: 'Locked',
+  ativo: 'Active',
+  concluido: 'Completed',
 } as const;
 
 export type QuestStatus = keyof typeof QUEST_STATUS_LABELS;
@@ -47,36 +47,36 @@ export type QuestEvent =
 export const QUESTS: readonly QuestDef[] = [
   {
     id: 'estacao',
-    title: 'Explorar a estação',
-    description: 'Aproxima-te da estação de comboios na Zona Rural.',
+    title: 'Explore the station',
+    description: 'Move closer to the train station in the Rural Zone.',
     reward: { skillId: 'endurance', xp: 20 },
     trigger: { kind: 'proximity', x: 13, z: 17.2, radius: 7 },
   },
   {
     id: 'primeiro_saque',
-    title: 'Primeiro saque',
-    description: 'Recolhe o primeiro item do chão.',
+    title: 'First loot',
+    description: 'Pick up your first item from the ground.',
     reward: { skillId: 'endurance', xp: 15 },
     trigger: { kind: 'pickup' },
   },
   {
     id: 'refeicao_quente',
-    title: 'Refeição quente',
-    description: 'Fabrica uma refeição cozinhada numa fogueira.',
+    title: 'Hot meal',
+    description: 'Cook a meal at a campfire.',
     reward: { skillId: 'cooking', xp: 25 },
     trigger: { kind: 'craft', outputId: 'cooked_meal' },
   },
   {
     id: 'ligadura',
-    title: 'Ligadura esterilizada',
-    description: 'Fabrica uma ligadura esterilizada à mão.',
+    title: 'Sterile bandage',
+    description: 'Craft a sterile bandage by hand.',
     reward: { skillId: 'medicine', xp: 25 },
     trigger: { kind: 'craft', outputId: 'bandage' },
   },
   {
     id: 'mercado_negro',
-    title: 'Mercado Negro',
-    description: 'Compra ou vende algo no mercado negro por rádio do esconderijo.',
+    title: 'Black Market',
+    description: 'Buy or sell something on the Black Market by radio from the hideout.',
     reward: { skillId: 'trading', xp: 30 },
     trigger: { kind: 'market' },
   },
