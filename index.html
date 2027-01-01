@@ -127,6 +127,20 @@
       </div>
     </div>
   </section>
+  <section id="market" hidden>
+    <div class="market-panel" role="dialog" aria-modal="true" aria-labelledby="market-title">
+      <header class="market-header">
+        <h2 id="market-title">Mercado Negro</h2>
+        <p id="market-status"></p>
+        <button id="market-close" type="button" aria-label="Fechar mercado" title="Fechar · Esc"></button>
+      </header>
+      <div class="market-tabs" role="group" aria-label="Operação do mercado">
+        <button id="market-tab-buy" type="button" aria-pressed="true">Comprar</button>
+        <button id="market-tab-sell" type="button" aria-pressed="false">Vender</button>
+      </div>
+      <div id="market-list" class="scroll-area"></div>
+    </div>
+  </section>
   <div id="toasts" role="status" aria-live="polite"></div>
   <div id="item-tooltip" role="tooltip" hidden></div>
   <div id="context-menu" role="menu" hidden></div>

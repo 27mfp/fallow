@@ -3,6 +3,7 @@ import type { AtmosphereController, Weather } from '../atmosphere';
 import { visibleOutfit, type Gender } from '../entities';
 import type { Inventory } from '../inventory';
 import { ITEMS, type ItemId } from '../items';
+import type { BlackMarket } from '../market';
 import type { QuestLog } from '../quests';
 import { camera } from '../scene';
 import type { cam, setZoom } from '../scene';
@@ -43,6 +44,8 @@ interface DebugApi {
     total: number;
     progress: ReturnType<QuestLog['activeProgress']>;
   };
+  market: () => ReturnType<BlackMarket['snapshot']>;
+  marketDay: (day: number) => void;
   craft: (id: string) => unknown;
   setTime: (hour: number) => void;
   setWeather: (weather: Weather) => void;
@@ -73,6 +76,7 @@ export interface DebugDeps {
   stations: Stations;
   quests: QuestLog;
   atmosphere: AtmosphereController;
+  market: BlackMarket;
   craft: (id: string) => unknown;
   pickupNearest(): boolean;
   openNearestContainer(): boolean;
@@ -123,6 +127,8 @@ export function installDebug(deps: DebugDeps) {
       total: deps.quests.total,
       progress: deps.quests.activeProgress(),
     }),
+    market: () => deps.market.snapshot(),
+    marketDay: day => { deps.market.advanceToDay(day); deps.updateHud(0); },
     craft: deps.craft,
     setTime: hour => { deps.atmosphere.setTimeOfDay(hour); deps.updateAtmosphere(0); deps.updateHud(0); },
     setWeather: weather => { deps.atmosphere.setWeather(weather); deps.updateAtmosphere(0); deps.updateHud(0); },

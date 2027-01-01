@@ -38,11 +38,12 @@ export const STATION_ACTIONS = {
   gpu_rig: 'Usar rig de GPUs',
   water_collector: 'Usar recolhedor',
   bed: 'Descansar na cama',
+  radio: 'Abrir Mercado Negro',
 } as const;
 
 export type StationProp = keyof typeof STATION_ACTIONS;
 export interface StationPoint { kind: StationProp; x: number; z: number }
-export const STATION_TAB: Record<Exclude<StationProp, 'bed'>, StationKind> = {
+export const STATION_TAB: Record<Exclude<StationProp, 'bed' | 'radio'>, StationKind> = {
   workbench: 'workbench', campfire: 'campfire', drug_lab: 'drug_lab', garden_plot: 'garden_plot',
   gpu_rig: 'workbench', water_collector: 'workbench',
 };

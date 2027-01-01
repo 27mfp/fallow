@@ -3,11 +3,12 @@ import type { Container } from '../containers';
 import type { Crafting } from '../crafting';
 import type { Inventory, SlotRef, Stack } from '../inventory';
 import { ITEMS, type BodySlot, type ItemId } from '../items';
+import type { BlackMarket } from '../market';
 import { pickupLabel, type Pickup } from '../pickups';
 import { RECIPES } from '../recipes';
 import type { QuestEvent } from '../quests';
 import { STATION_TAB, type StationProp } from '../stations';
-import { SKILL_NAMES, type SkillXpEvent, type SkillsState } from '../skills';
+import { SKILL_NAMES, gainSkillXp, type SkillXpEvent, type SkillsState } from '../skills';
 import { canTransfer, type ItemSource, type ItemTarget } from '../transfer';
 import type { Hud } from '../ui/hud';
 import type { World } from '../world';
@@ -20,6 +21,7 @@ export interface ActionDeps {
   inventory: Inventory;
   crafting: Crafting;
   skills: SkillsState;
+  market: BlackMarket;
   hud: Hud;
   refresh(): void;
   persist(): void;
@@ -291,10 +293,27 @@ export function createActions(deps: ActionDeps) {
       inventory.changeVital('stamina', 100);
       deps.hud.toast('Descansaste. Energia e stamina recuperadas.');
       deps.refresh();
+    } else if (kind === 'radio') {
+      deps.hud.openMarket();
+      deps.updateHud(0);
     } else {
       deps.hud.open('crafting', STATION_TAB[kind]);
       deps.updateHud(0);
     }
+  }
+
+  /** Compra ou vende no mercado negro por rádio, com XP de Comércio. */
+  function marketTrade(kind: 'buy' | 'sell', id: ItemId, qty: number) {
+    const result = kind === 'buy' ? deps.market.buy(id, qty, inventory) : deps.market.sell(id, qty, inventory);
+    deps.hud.toast(result.message);
+    if (!result.ok) {
+      audio.playError();
+      return result;
+    }
+    audio.playUiClick();
+    reward(gainSkillXp(skills, 'trading', result.xp));
+    deps.refresh();
+    return result;
   }
 
   function interact() {
@@ -321,5 +340,7 @@ export function createActions(deps: ActionDeps) {
   return {
     reject, pickup, pickupNearest, search, openContainer, openNearestContainer, takeAll, dropStacks,
     transfer, dropOne, assign, stow, reload, useItem, reward, craft, interact, useStation, selectSlot, sort, split,
+    marketBuy: (id: ItemId, qty: number) => marketTrade('buy', id, qty),
+    marketSell: (id: ItemId, qty: number) => marketTrade('sell', id, qty),
   };
 }

@@ -6,12 +6,14 @@ import { button, el, formatNumber, get, image, kg, setPressed, setText } from '.
 import { getItemIcon } from './icons/item-thumbnails';
 import { icon, setIcon, type UiIcon } from './icons/ui-glyphs';
 import { HOTBAR_SIZE, type Inventory, type Vitals } from '../inventory';
-import { ITEMS } from '../items';
+import { ITEMS, type ItemId } from '../items';
 import type { Container } from '../containers';
 import { InventoryPanel } from './panel';
 import type { GroundEntry, PanelActions, PanelTab } from './panel/types';
+import { MarketPanel } from './market';
 import { Minimap } from './minimap';
 import { HelpPanel } from './help';
+import type { BlackMarket } from '../market';
 import { QuestJournal } from './quests';
 import type { QuestLog } from '../quests';
 import type { World } from '../world';
@@ -53,11 +55,14 @@ export interface HudActions extends PanelActions {
   toggle: (tab?: PanelTab) => void;
   flashlight: () => void;
   mute: () => void;
+  marketBuy: (id: ItemId, qty: number) => void;
+  marketSell: (id: ItemId, qty: number) => void;
 }
 
 export class Hud {
   private root = get('hud');
   private panel: InventoryPanel;
+  private marketPanel: MarketPanel;
   private prompt = get('interaction');
   private messages = get('toasts');
   private slots: { control: HTMLButtonElement; picture: HTMLImageElement; quantity: HTMLElement }[] = [];
@@ -75,8 +80,11 @@ export class Hud {
   private muted = false;
   private lastMuted: boolean | null = null;
 
-  constructor(private inventory: Inventory, crafting: Crafting, actions: HudActions, questLog: QuestLog) {
+  constructor(
+    private inventory: Inventory, crafting: Crafting, market: BlackMarket, actions: HudActions, questLog: QuestLog,
+  ) {
     this.panel = new InventoryPanel(inventory, crafting, actions);
+    this.marketPanel = new MarketPanel(inventory, market, { buy: actions.marketBuy, sell: actions.marketSell });
     for (const [id, [label, name]] of Object.entries(VITALS) as [keyof Vitals, [string, UiIcon]][]) {
       const row = el('div', '', `vital vital-${id}`);
       const value = el('span', '', 'vital-value');
@@ -119,7 +127,21 @@ export class Hud {
   get isOpen() { return this.panel.isOpen; }
   get isHelpOpen() { return this.help.isOpen; }
   get isQuestsOpen() { return this.quests.isOpen; }
-  get isModalOpen() { return this.panel.isOpen || this.help.isOpen || this.quests.isOpen; }
+  get isMarketOpen() { return this.marketPanel.isOpen; }
+  get isModalOpen() { return this.panel.isOpen || this.help.isOpen || this.quests.isOpen || this.marketPanel.isOpen; }
+
+  openMarket() {
+    if (this.panel.isOpen) {
+      this.panel.close();
+      this.updateExpanded();
+    }
+    this.quests.close();
+    this.marketPanel.open();
+  }
+  closeMarket() {
+    this.marketPanel.close();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
 
   toggleHelp() { this.help.toggleOpen(); }
   closeHelp() { this.help.close(); }
@@ -129,7 +151,7 @@ export class Hud {
       this.quests.close();
       return false;
     }
-    if (this.panel.isOpen) return false;
+    if (this.panel.isOpen || this.marketPanel.isOpen) return false;
     this.quests.open();
     return true;
   }
@@ -138,10 +160,12 @@ export class Hud {
   setModels(models: Models) {
     this.models = models;
     this.panel.models = models;
+    this.marketPanel.models = models;
   }
 
   open(tab: PanelTab, station?: StationKind) {
     this.quests.close();
+    if (this.marketPanel.isOpen) this.marketPanel.close();
     this.panel.open(tab, station);
     this.updateExpanded();
     return true;
@@ -156,6 +180,7 @@ export class Hud {
 
   /** Sem separador, alterna o painel. Com separador, muda para ele ou fecha se já estiver visível. */
   toggle(tab?: PanelTab) {
+    if (this.marketPanel.isOpen) this.marketPanel.close();
     if (!this.isOpen || (tab && tab !== this.panel.tab)) return this.open(tab ?? 'inventory');
     this.panel.close();
     this.updateExpanded();
@@ -176,6 +201,7 @@ export class Hud {
 
   update(prompt: Prompt | null, damage: number, atmosphere: AtmosphereState, muted: boolean) {
     this.prompt.hidden = !prompt || this.isModalOpen;
+    this.marketPanel.refresh();
     if (prompt) {
       setText(this.prompt.lastElementChild!, prompt.label);
       setSource(this.prompt.querySelector('img')!, getItemIcon(prompt.icon, this.models));

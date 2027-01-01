@@ -108,6 +108,7 @@ A lista de POIs está decidida. A repartição por distrito, o loot e o risco s�
 
 ## Economia negra
 - **Mercado negro por rádio** no hideout: stock rotativo, compra/venda, contratos, **reputação 0–5**.
+  - Estado: a primeira versão do mercado por rádio está no jogo — interage com o rádio do quintal do abrigo para comprar (stock limitado, reposto ao virar o dia de jogo) e vender loot, com saldo em moedas cripto e reputação 0–5 que melhora os preços. Contratos continuam no roadmap.
 - **Droga**: cultivar ervas → processar no lab → vender (preço varia, risco de rusga/polícia; pode ser usada como stim).
 - **Cripto**: GPUs de lojas/casas → rigs no hideout → moedas offline → vender (preço flutua).
 - **Loot de POIs** e componentes também se vendem; preços dinâmicos simples por categoria.

@@ -10,6 +10,7 @@ export interface SaveData {
   accessories: ItemId[];
   containers: unknown[];
   quests?: unknown;
+  market?: unknown;
 }
 
 export function loadSave(): Partial<SaveData> {

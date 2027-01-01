@@ -14,6 +14,7 @@ import { AtmosphereController } from './atmosphere';
 import { STATION_ACTIONS, Stations } from './stations';
 import { Crafting } from './crafting';
 import { SKILL_NAMES, createSkillsState, deserializeSkills, gainSkillXp, serializeSkills } from './skills';
+import { BlackMarket } from './market';
 import { QuestLog, type QuestEvent } from './quests';
 import { createActions } from './game/actions';
 import { installDebug } from './game/debug';
@@ -39,6 +40,7 @@ const stations = new Stations(saved.stations);
 const skills = deserializeSkills(typeof saved.skills === 'string' ? saved.skills : null) ?? createSkillsState();
 const quests = new QuestLog(saved.quests);
 const crafting = new Crafting(inventory, skills, stations);
+const market = new BlackMarket(saved.market);
 const combat = new Combat();
 const canvas = document.querySelector<HTMLCanvasElement>('#stage canvas')!;
 const pointer: PointerState = { x: 0, y: 0, inside: false };
@@ -65,16 +67,16 @@ for (const event of ['pointerdown', 'keydown']) {
 
 let hud!: Hud;
 const actions = createActions({
-  getWorld: () => world, pos, inventory, crafting, skills,
+  getWorld: () => world, pos, inventory, crafting, skills, market,
   get hud() { return hud; },
   refresh, persist, updateHud, questEvent: recordQuestEvent,
 });
-hud = new Hud(inventory, crafting, {
+hud = new Hud(inventory, crafting, market, {
   slot: actions.selectSlot, use: actions.useItem, reload: actions.reload, stow: actions.stow, assign: actions.assign,
   dropOne: actions.dropOne, split: actions.split, sort: actions.sort,
   pickup: actions.pickup, search: actions.search, takeAll: actions.takeAll, transfer: actions.transfer,
   toggle: toggleInventory, station: actions.useStation, craft: actions.craft, flashlight: toggleFlashlight, mute: toggleMute,
-  gender: setGender,
+  gender: setGender, marketBuy: actions.marketBuy, marketSell: actions.marketSell,
 }, quests);
 hud.setGender(gender);
 
@@ -118,7 +120,7 @@ function persist() {
     inventory: inventory.snapshot(), pickups: world.pickups.snapshot(),
     skills: serializeSkills(skills), stations: stations.snapshot(),
     accessories: world.pickups.seededAccessories, containers: world.containers.save(),
-    quests: quests.snapshot(),
+    quests: quests.snapshot(), market: market.snapshot(),
   });
   motion.saveTimer = 0;
 }
@@ -148,6 +150,7 @@ function setGender(next: Gender) {
 
 function updateHud(dt: number) {
   if (world) recordQuestEvent({ type: 'position', x: pos.x, z: pos.z });
+  market.update(dt);
   const nearest = world?.pickups.update(dt, pos) ?? null;
   const nearby = world?.nearbyStations(pos) ?? [];
   const target = interactionTarget(world, pos, nearest, nearby[0]);
@@ -220,7 +223,7 @@ async function start() {
   if (inventory.migratedOverflow.length) actions.dropStacks(inventory.migratedOverflow);
   if (debug) {
     installDebug({
-      pos, aim, cam, setZoom, getWorld: () => world, hud, inventory, stations, atmosphere, quests,
+      pos, aim, cam, setZoom, getWorld: () => world, hud, inventory, stations, atmosphere, quests, market,
       craft: actions.craft, pickupNearest: actions.pickupNearest, openNearestContainer: actions.openNearestContainer,
       toggleInventory, updateAtmosphere: simulation.updateAtmosphere, updateHud,
       simulate: simulation.simulate, attack, refresh, setGender, getGender: () => gender,

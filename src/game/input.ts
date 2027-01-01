@@ -129,6 +129,11 @@ export function bindInput(deps: InputDeps) {
       return;
     }
     if (e.repeat) return;
+    if (key === 'escape' && hud.isMarketOpen) {
+      e.preventDefault();
+      hud.closeMarket();
+      return;
+    }
     const digit = Number(key);
     if (key === 'tab' || key === 'i' || (key === 'escape' && hud.isOpen)) {
       deps.toggleInventory();
@@ -142,8 +147,8 @@ export function bindInput(deps: InputDeps) {
       deps.toggleFlashlight();
     } else if (Number.isInteger(digit) && digit >= 1 && digit <= HOTBAR_SIZE) {
       if (hud.isOpen) hud.assignHovered(digit - 1);
-      else deps.selectSlot(digit - 1);
-    } else if (key === 'e' && !hud.isOpen) {
+      else if (!hud.isMarketOpen) deps.selectSlot(digit - 1);
+    } else if (key === 'e' && !hud.isOpen && !hud.isMarketOpen) {
       deps.interact();
     } else if (key === 'r') {
       deps.reload();
