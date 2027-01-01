@@ -440,6 +440,8 @@ function buildComponentsSection() {
   const tileWith = (id: ItemId, options: { quantity?: number; active?: boolean; caption: string }) => {
     const tile = el('div', `tile item-${ITEMS[id].category}${options.active ? ' active' : ''}`);
     tile.setAttribute('role', 'button');
+    tile.setAttribute('aria-label', `${ITEMS[id].name} · ${options.caption}`);
+    tile.title = `${ITEMS[id].name} · ${options.caption}`;
     tile.tabIndex = 0;
     tile.append(itemImage(id));
     if (options.quantity && options.quantity > 1) tile.append(el('span', 'quantity', `×${options.quantity}`));
