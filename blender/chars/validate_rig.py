@@ -119,6 +119,10 @@ def read_accessor(js, bin_data, acc_idx):
         base = offset + i * stride
         vals = struct.unpack_from(elem_fmt, bin_data, base)
         out.append(vals[0] if num_comp == 1 else vals)
+    if acc.get("normalized"):
+        scale = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}.get(acc["componentType"])
+        if scale:
+            out = [tuple(v / scale for v in row) if isinstance(row, tuple) else row / scale for row in out]
     return out
 
 

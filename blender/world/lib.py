@@ -10,8 +10,12 @@ import bpy
 import bmesh
 import math
 import os
+import sys
 
 OUT_DIR = os.path.join(os.getcwd(), "assets", "models")
+if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import glb_optimize
 
 # ---------------------------------------------------------------------------
 # Dark palette (RGB hex)
@@ -88,6 +92,7 @@ def export_glb(name):
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, name + ".glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB")
+    glb_optimize.optimize_file(path)
     tris = count_tris()
     print(f"[zm] {name}.glb  tris={tris}")
     return path

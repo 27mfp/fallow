@@ -25,6 +25,9 @@ from mathutils import Euler, Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "assets", "models")
+if os.path.dirname(HERE) not in sys.path:
+    sys.path.insert(0, os.path.dirname(HERE))
+import glb_optimize  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Materials (sRGB hex, roughness, metallic)
@@ -2582,6 +2585,7 @@ def export_obj(obj, path):
     except TypeError:
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
                                   export_apply=True)
+    glb_optimize.optimize_file(path)
 
 
 def main():

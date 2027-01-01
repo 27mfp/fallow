@@ -87,8 +87,10 @@ blender --background --python-expr "import runpy; runpy.run_path('blender/world/
 ```
 
 Check the names and the export count in the log. `generate.py`
-ignores unknown names in the filter. If you change a shared primitive,
-review every affected model before choosing what to regenerate.
+ignores unknown names in the filter. Every generator runs `blender/glb_optimize.py`
+after export. If you edit a GLB outside the generators, run
+`bun run optimize:models` to re-optimize all models. If you change a shared
+primitive, review every affected model before choosing what to regenerate.
 
 ## Required validation before commit
 

@@ -16,9 +16,12 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+BLENDER_DIR = os.path.dirname(HERE)
+for _path in (HERE, BLENDER_DIR):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 import generate as G  # noqa: E402
+import glb_optimize  # noqa: E402
 
 box, tbox, cyl, tube, lathe = G.box, G.tbox, G.cyl, G.tube, G.lathe
 SIDES = (("L", 1), ("R", -1))
@@ -1071,3 +1074,4 @@ def export_glb(arm, meshes, path):
         export_rest_position_armature=False, export_skins=True, export_all_influences=False,
         export_def_bones=False, export_optimize_animation_size=False,
         export_cameras=False, export_lights=False)
+    glb_optimize.optimize_file(path)
