@@ -28,6 +28,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Validate rig data
+        run: python3 blender/chars/validate_rig.py
+
+      - name: Check gallery bundle is up to date
+        run: node scripts/build-gallery.mjs && git diff --exit-code -- gallery/showcase-bundle.js
+
       - name: Verify gameplay checks
         run: node scripts/verify.mjs
 

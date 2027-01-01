@@ -4,7 +4,7 @@ import {
   RECIPES, STATION_NAMES, getRecipesForStation,
 } from './showcase-bundle.js';
 
-const number = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 });
+const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 const itemNames = {
   alcohol_bottle: 'Alcohol bottle', backpack: 'Backpack', barrel: 'Barrel',
   cloth_rags: 'Cloth rags', duct_tape: 'Duct tape', drug_plant: 'Herbs',

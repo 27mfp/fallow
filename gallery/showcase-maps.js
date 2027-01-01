@@ -6,7 +6,7 @@ import {
 import { makeCity, makeRural } from './map-scenes.js';
 import { drawTactical, tierColors, toggleLayer } from './tactical-map.js';
 
-const format = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const format = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const weatherNames = { limpo: 'Clear', nublado: 'Cloudy', chuva: 'Rain', tempestade: 'Storm' };
 const maps = {
   city: { load: makeCity, summary: `${2 * CITY_HALF} × ${2 * CITY_HALF} m · ${CITY_POIS.length} points of interest` },
