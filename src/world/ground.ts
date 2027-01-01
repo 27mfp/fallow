@@ -10,6 +10,8 @@ const MAT = {
   dirt: new THREE.MeshLambertMaterial({ color: 0x6b5a3f }),
   rail: new THREE.MeshLambertMaterial({ color: 0x4a4d50 }),
   sleeper: new THREE.MeshLambertMaterial({ color: 0x3a3129 }),
+  sidewalk: new THREE.MeshLambertMaterial({ color: 0x77766c }),
+  curb: new THREE.MeshLambertMaterial({ color: 0x595952 }),
 };
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
@@ -53,6 +55,38 @@ export function buildRaidGround() {
     box(0.35, 0.23, 2, MAT.roadLine, 0, 0.03, i);
   }
   box(14, 0.21, 14, MAT.dirt, 0, 0.005, 0);
+
+  // Sidewalks and curbs along the cross road, leaving the central yard open.
+  const walk = 1.1;
+  const edge = 3.5;
+  for (const side of [-1, 1]) {
+    const offset = side * (edge + walk / 2);
+    for (const [x0, x1] of [[-43.2, -7], [7, 43.2]] as const) {
+      const length = x1 - x0;
+      box(length, 0.18, walk, MAT.sidewalk, (x0 + x1) / 2, 0.03, offset);
+      box(length, 0.21, 0.12, MAT.curb, (x0 + x1) / 2, 0.03, side * (edge + 0.02));
+    }
+    for (const [z0, z1] of [[-43.2, -7], [7, 36.4]] as const) {
+      const length = z1 - z0;
+      box(walk, 0.18, length, MAT.sidewalk, offset, 0.031, (z0 + z1) / 2);
+      box(0.12, 0.21, length, MAT.curb, side * (edge + 0.02), 0.031, (z0 + z1) / 2);
+    }
+  }
+
+  // Zebra crossings across the main road, lined up with the shop and house lots.
+  for (const x of [-26, -13, 13, 26]) {
+    for (let z = -3; z <= 3; z += 1) {
+      box(2.2, 0.23, 0.42, MAT.roadLine, x, 0.031, z);
+    }
+  }
+  // Short paved walks from the sidewalk to each building entrance.
+  for (const [x, z0, z1] of [
+    [-26, 4.6, 6.4], [26, 4.6, 6.4], [-26, -6.4, -4.6], [26, -6.4, -4.6],
+    [-12, 4.6, 14.6], [12, 4.6, 14.6], [-14, -18.4, -4.6], [14, -18.4, -4.6],
+  ] as const) {
+    box(1.5, 0.19, Math.abs(z1 - z0), MAT.sidewalk, x, 0.032, (z0 + z1) / 2);
+  }
+
   for (let i = -43; i <= 43; i += 1.2) {
     box(0.25, 0.24, 2.6, MAT.sleeper, i, 0.025, 39);
   }

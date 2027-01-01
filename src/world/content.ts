@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { scene } from '../scene';
-import { createMob, type Mob, type MobKind } from '../entities';
-import { getModel, type Models } from '../assets';
+import { createAnimSet, createMob, playAnim, type Mob, type MobKind } from '../entities';
+import { getModel, type ModelAsset, type Models } from '../assets';
 import { faceTo } from './data';
 import type { WorldBuilder } from './builder';
 import { RAIL_Z } from './types';
@@ -77,6 +77,102 @@ export function placeProps(builder: WorldBuilder) {
   trees.forEach(([x, z], i) =>
     builder.place(i % 2 ? 'dead_tree_a' : 'dead_tree_b', x, z, (x * 1.7 + z * 0.9) % (Math.PI * 2), { collider: 'shrink' }),
   );
+}
+
+function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  draw(ctx);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function poseIdle(group: THREE.Group, asset: ModelAsset) {
+  const anim = createAnimSet(group, asset.animations);
+  playAnim(anim, 'Idle');
+  anim?.mixer.update(0.45);
+}
+
+function addBox(
+  group: THREE.Group, size: [number, number, number], material: THREE.Material,
+  position: [number, number, number], rotationX = 0,
+) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+  mesh.position.set(...position);
+  mesh.rotation.x = rotationX;
+  group.add(mesh);
+  return mesh;
+}
+
+function placeTraderStall() {
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5b4630, roughness: 0.9 });
+  const woodLight = new THREE.MeshStandardMaterial({ color: 0x7a6242, roughness: 0.88 });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x3d3226, roughness: 0.92 });
+  const olive = new THREE.MeshStandardMaterial({ color: 0x6f7a4e, roughness: 0.9 });
+  const rust = new THREE.MeshStandardMaterial({ color: 0x9a4a36, roughness: 0.9 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x3f4a52, roughness: 0.7, metalness: 0.25 });
+
+  const awningTexture = canvasTexture(128, 128, ctx => {
+    ctx.fillStyle = '#b8b08f';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#9a4a36';
+    for (let x = 0; x < 128; x += 32) ctx.fillRect(x, 0, 16, 128);
+  });
+  if (awningTexture) awningTexture.wrapS = awningTexture.wrapT = THREE.RepeatWrapping;
+  const awning = new THREE.MeshStandardMaterial({
+    map: awningTexture ?? undefined, color: awningTexture ? 0xffffff : 0x9a4a36, roughness: 0.95,
+  });
+  const signTexture = canvasTexture(512, 128, ctx => {
+    ctx.fillStyle = '#1b1f17';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = '#a9bb68';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, 492, 108);
+    ctx.fillStyle = '#e3efb5';
+    ctx.font = 'bold 72px "DejaVu Sans Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TRADER', 256, 68);
+  });
+  const sign = new THREE.MeshBasicMaterial({ map: signTexture ?? undefined, color: signTexture ? 0xffffff : 0xe3efb5 });
+
+  const stall = new THREE.Group();
+  stall.position.set(-19.6, 0, -9.5);
+  addBox(stall, [1.94, 0.08, 0.95], woodLight, [0, 0.81, 0]);
+  addBox(stall, [0.08, 2.36, 0.08], wood, [-0.92, 1.18, -0.3]);
+  addBox(stall, [0.08, 2.36, 0.08], wood, [0.92, 1.18, -0.3]);
+  addBox(stall, [2.1, 0.04, 1.55], awning, [0, 2.32, 0.15], 0.16);
+  addBox(stall, [1.26, 0.36, 0.05], woodDark, [0, 2.08, 0.905]);
+  const signPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.32), sign);
+  signPlane.position.set(0, 2.08, 0.935);
+  stall.add(signPlane);
+  addBox(stall, [0.32, 0.16, 0.22], olive, [-0.55, 0.93, 0.05]);
+  addBox(stall, [0.22, 0.2, 0.2], rust, [-0.15, 0.95, 0.12]);
+  addBox(stall, [0.3, 0.12, 0.24], wood, [0.65, 0.91, -0.05]);
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.22, 12), metal);
+  can.position.set(0.32, 0.96, 0.1);
+  stall.add(can);
+  scene.add(stall);
+}
+
+export function placeHubCharacters(builder: WorldBuilder) {
+  // Trader stall by the radio in the hideout yard, facing the yard entrance.
+  builder.place('crate', -20.05, -9.5, 0, { collider: 'shrink', scale: 0.85 });
+  builder.place('crate', -19.15, -9.5, 0, { collider: 'shrink', scale: 0.85 });
+  builder.place('barrel', -16.9, -10.6, 0.4, { collider: 'shrink' });
+  builder.place('crate', -17.15, -11.45, 0.1, { collider: 'shrink', scale: 0.8 });
+  placeTraderStall();
+  const trader = builder.place('trader', -18.05, -9.6, faceTo(-18.05, -9.6, -16.6, -8.2), { collider: 'shrink' });
+  poseIdle(trader, getModel(builder.models, 'trader'));
+  builder.addStationPoint('radio', -19.6, -8.55);
+
+  // Scavenger waiting by the train station.
+  const scavenger = builder.place('scavenger', 22.6, 9, faceTo(22.6, 9, 19, 6), { collider: 'shrink' });
+  poseIdle(scavenger, getModel(builder.models, 'scavenger'));
 }
 
 export function spawnMobs(models: Models): Mob[] {

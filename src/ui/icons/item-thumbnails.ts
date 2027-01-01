@@ -84,8 +84,12 @@ function renderModel(asset: ModelAsset, id: string) {
   }
 }
 
+/** Keys share one 3D model, so each tier keeps its coloured drawing. */
+const COLOURED_KEYS: ReadonlySet<string> = new Set(['green_key', 'purple_key', 'legendary_key']);
+
 /** Cached 3D thumbnail or, without a loaded model, the item's SVG drawing. */
 export function getItemIcon(id: string, models?: Models | null): string {
+  if (COLOURED_KEYS.has(id)) return getFallbackIcon(id);
   const cached = cache.get(id);
   if (cached) return cached;
   const asset = models?.get(isItemId(id) ? ITEMS[id].model : id);
@@ -102,7 +106,7 @@ export function getItemIcon(id: string, models?: Models | null): string {
 
 /** Prepares thumbnails in idle time and frees the WebGL context at the end. */
 export function warmIcons(ids: readonly string[], models: Models) {
-  const pending = ids.filter(id => !cache.has(id) && models.has(isItemId(id) ? ITEMS[id].model : id));
+  const pending = ids.filter(id => !COLOURED_KEYS.has(id) && !cache.has(id) && models.has(isItemId(id) ? ITEMS[id].model : id));
   const schedule = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 60));
   const next = () => {
     const id = pending.shift();

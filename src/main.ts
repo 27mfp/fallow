@@ -4,7 +4,8 @@ import { initRenderer, render, setZoom, cam, scene } from './scene';
 import { buildWorld } from './world';
 import { syncPlayerAppearance, type Gender } from './entities';
 import { Combat } from './combat';
-import { Hud } from './ui/hud';
+import { EXTRACTION_SUMMARY_KEY, Hud, parseExtractionSummary, type ExtractionSummary } from './ui/hud';
+import { PauseMenu } from './ui/pause';
 import { warmIcons } from './ui/icons/item-thumbnails';
 import { icon } from './ui/icons/ui-glyphs';
 import { Inventory, loadGender, saveGame, saveGender, type SaveData } from './inventory';
@@ -132,7 +133,7 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     get hud() { return hud; },
     refresh, persist, updateHud, questEvent: recordQuestEvent,
     departToRaid: () => transition('raid', currentRaidNumber + 1),
-    extractToHub: () => transition('hub', currentRaidNumber),
+    extractToHub: method => transition('hub', currentRaidNumber, method),
     raidClock: raidClock ?? undefined,
   });
   hud = new Hud(inventory, crafting, market, {
@@ -140,9 +141,12 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     dropOne: actions.dropOne, split: actions.split, sort: actions.sort,
     pickup: actions.pickup, search: actions.search, takeAll: actions.takeAll, transfer: actions.transfer,
     toggle: toggleInventory, station: actions.useStation, craft: actions.craft, flashlight: toggleFlashlight, mute: toggleMute,
+    pause: openPause,
     gender: setGender, marketBuy: actions.marketBuy, marketSell: actions.marketSell,
   }, quests);
   hud.setGender(gender);
+
+  const pause = new PauseMenu({ resume: closePause, help: toggleHelpPanel, quit: quitToMenu });
 
   const quitButton = document.getElementById('quit-menu') as HTMLButtonElement | null;
   if (quitButton) {
@@ -150,6 +154,8 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     quitButton.hidden = debug;
     quitButton.addEventListener('click', () => quitToMenu());
   }
+  const pauseButton = document.getElementById('pause-toggle');
+  if (pauseButton) pauseButton.hidden = debug;
 
   const simulation = createSimulation({
     getWorld: () => world, pos, aim, inventory, control, motion, combat, atmosphere, hud, playerShadow, shadowMaterial,
@@ -172,12 +178,15 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     control, pointer, hud, canvas,
     ready: () => !!world,
     toggleInventory,
-    toggleHelp: () => hud.toggleHelp(),
+    toggleHelp: toggleHelpPanel,
     helpOpen: () => hud.isHelpOpen,
-    closeHelp: () => hud.closeHelp(),
+    closeHelp: closeHelpPanel,
     toggleQuests,
     questsOpen: () => hud.isQuestsOpen,
     closeQuests: () => hud.closeQuests(),
+    openPause,
+    closePause,
+    pauseOpen: () => pause.isOpen,
     toggleMute,
     toggleFlashlight,
     jump: simulation.jump,
@@ -237,9 +246,30 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     motion.saveTimer = 0;
   }
 
-  function transition(nextZone: 'hub' | 'raid', nextRaidNumber: number) {
+  function countCarriedItems() {
+    const state = inventory.snapshot();
+    let count = 0;
+    for (const cells of Object.values(state.containers)) {
+      if (!Array.isArray(cells)) continue;
+      for (const cell of cells) {
+        if (cell && typeof cell.quantity === 'number' && cell.quantity > 0) count += cell.quantity;
+      }
+    }
+    return count;
+  }
+
+  function transition(nextZone: 'hub' | 'raid', nextRaidNumber: number, method?: ExtractionSummary['method']) {
     transitioning = true;
     const data = snapshotSave(nextZone, nextRaidNumber);
+    if (nextZone === 'hub' && method && !debug) {
+      const summary: ExtractionSummary = {
+        method,
+        raidNumber: nextRaidNumber,
+        elapsedSeconds: raidClock?.elapsed ?? 0,
+        itemsCarried: countCarriedItems(),
+      };
+      sessionStorage.setItem(EXTRACTION_SUMMARY_KEY, JSON.stringify(summary));
+    }
     if (nextZone === 'raid') {
       // A new raid gets fresh loot, enemies, doors and clock; omit saved state so the builder rolls it.
       delete data.containers;
@@ -277,6 +307,61 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
     clearSession();
     history.replaceState(null, '', location.pathname + location.search);
     location.reload();
+  }
+
+  function restorePauseFocus() {
+    if (pause.isOpen && !hud.isHelpOpen) pause.focus();
+  }
+
+  function toggleHelpPanel() {
+    hud.toggleHelp();
+    if (!hud.isHelpOpen) restorePauseFocus();
+  }
+
+  function closeHelpPanel() {
+    hud.closeHelp();
+    restorePauseFocus();
+  }
+
+  function openPause() {
+    if (debug || transitioning || !world || pause.isOpen) return;
+    if (hud.isOpen || hud.isHelpOpen || hud.isQuestsOpen || hud.isMarketOpen || hud.isExtractionOpen) return;
+    pause.open();
+    paused = true;
+    control.keys.clear();
+    control.controlDown = false;
+    control.controlCombo = false;
+    control.shiftHeldTime = 0;
+    control.shiftTracked = false;
+    audio.playUiClick();
+    render();
+  }
+
+  function closePause() {
+    if (!pause.isOpen) return;
+    if (hud.isHelpOpen) hud.closeHelp();
+    pause.close();
+    paused = false;
+    clock.lastFrame = performance.now();
+    audio.playUiClick();
+    render();
+  }
+
+  function takeExtractionSummary(): ExtractionSummary | null {
+    let raw: string | null = null;
+    try {
+      raw = sessionStorage.getItem(EXTRACTION_SUMMARY_KEY);
+      if (raw === null) return null;
+      sessionStorage.removeItem(EXTRACTION_SUMMARY_KEY);
+    } catch {
+      return null;
+    }
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return parseExtractionSummary(parsed);
+    } catch {
+      return null;
+    }
   }
 
   function refresh() {
@@ -392,7 +477,7 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
   }
 
   function attack() {
-    if (!world || hud.isModalOpen || !inventory.vitals.hp || !motion.grounded) return;
+    if (!world || hud.isModalOpen || pause.isOpen || !inventory.vitals.hp || !motion.grounded) return;
     if (combat.attack(world, inventory, pos, aim, message => hud.toast(message),
       (id, xp) => actions.reward(gainSkillXp(skills, id, xp)))) refresh();
   }
@@ -432,6 +517,10 @@ async function startGame(slot: SlotId | null, initialSave: Partial<SaveData>) {
   simulation.simulate(0);
   render();
   if (offline) showOfflineSummary(offline);
+  if (!debug && currentZone === 'hub') {
+    const summary = takeExtractionSummary();
+    if (summary) hud.showExtractionSummary(summary);
+  }
   const flash = sessionStorage.getItem('fallow_flash');
   if (flash) {
     sessionStorage.removeItem('fallow_flash');

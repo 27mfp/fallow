@@ -33,17 +33,55 @@ export interface RaidEnemyPlacement {
   z: number;
 }
 
+export type RaidPropKind =
+  | 'bench' | 'crate' | 'barrel' | 'fence_segment'
+  | 'dead_tree_a' | 'dead_tree_b' | 'street_sign' | 'car_wreck';
+
+export interface RaidPropPlacement {
+  kind: RaidPropKind;
+  x: number;
+  z: number;
+  ry: number;
+  scale?: number;
+}
+
 export interface RaidLayout {
   seed: number;
   buildings: RaidBuildingPlacement[];
   pickups: RaidPickupSpot[];
   enemies: RaidEnemyPlacement[];
+  props: RaidPropPlacement[];
   station: typeof RAID_STATION;
   car: typeof RAID_CAR;
   arrival: typeof RAID_ARRIVAL;
   trainExtract: typeof RAID_TRAIN_EXTRACT;
   carExtract: typeof RAID_CAR_EXTRACT;
 }
+
+/** Accent color shared by each building's sign, awning or door and the minimap. */
+export const ROLE_ACCENTS: Record<BuildingRole, number> = {
+  grocery: 0x86a85a,
+  pharmacy: 0x5fa9a3,
+  hardware: 0xc48646,
+  gun_shop: 0xb45a52,
+  house: 0x7f9ab5,
+};
+
+export const ROLE_SIGN_TEXT: Record<BuildingRole, string> = {
+  grocery: 'Grocery',
+  pharmacy: 'Pharmacy',
+  hardware: 'Hardware',
+  gun_shop: 'Gun Shop',
+  house: 'House',
+};
+
+/** Single-letter shop badges for the minimap; houses are shown by color only. */
+export const ROLE_MINIMAP_LETTERS: Partial<Record<BuildingRole, string>> = {
+  grocery: 'G',
+  pharmacy: 'P',
+  hardware: 'H',
+  gun_shop: 'W',
+};
 
 const SHOP_LOTS: readonly { x: number; z: number; ry: number }[] = [
   { x: -26, z: 10, ry: 0 },
@@ -69,6 +107,81 @@ const ENEMY_SPOTS: readonly { x: number; z: number; kind: RaidEnemyPlacement['ki
   { x: 31, z: 10, kind: 'raider' }, { x: -32, z: -6, kind: 'zombie_b' },
   { x: 20, z: 32, kind: 'zombie_c' }, { x: -8, z: -33, kind: 'zombie_a' },
 ];
+
+/** Fixed props placed by placeRaidTown; keep new props clear of them. */
+const FIXED_OBSTACLES: readonly (readonly [number, number])[] = [
+  [14, -6], [-14, 6], [4.8, 8], [5.2, 5.2], [-5.2, 5.4],
+  [-10, 4.6], [10, 4.6], [-10, -4.6], [10, -4.6],
+  [4.6, 20], [-4.6, -18], [-18, 4.6], [18, -4.6],
+];
+
+const PROP_PLAN: readonly { kind: RaidPropKind; count: number; spacing: number; scale?: [number, number] }[] = [
+  { kind: 'car_wreck', count: 2, spacing: 9 },
+  { kind: 'bench', count: 3, spacing: 3.4 },
+  { kind: 'crate', count: 4, spacing: 2.4, scale: [0.8, 1.1] },
+  { kind: 'barrel', count: 4, spacing: 2.2 },
+  { kind: 'fence_segment', count: 4, spacing: 3.2 },
+  { kind: 'dead_tree_a', count: 3, spacing: 3.2, scale: [0.85, 1.1] },
+  { kind: 'dead_tree_b', count: 3, spacing: 3.2, scale: [0.85, 1.1] },
+  { kind: 'street_sign', count: 2, spacing: 3.2 },
+];
+
+function propSpotClear(
+  x: number, z: number, buildings: readonly RaidBuildingPlacement[],
+  enemies: readonly RaidEnemyPlacement[], pickups: readonly RaidPickupSpot[],
+) {
+  if (Math.abs(x) > 40.5 || Math.abs(z) > 40.5) return false;
+  // Off the cross road and its sidewalks, off the dirt square and off the railway.
+  if (Math.abs(x) < 5.9 || Math.abs(z) < 5.9) return false;
+  if (z > 36.0) return false;
+  // Station, arrival platform and extraction points stay clear.
+  if (Math.abs(x - RAID_STATION.x) < 12.5 && Math.abs(z - (RAID_STATION.z + 0.4)) < 8.5) return false;
+  if (Math.hypot(x - RAID_ARRIVAL.x, z - RAID_ARRIVAL.z) < 5.5) return false;
+  if (Math.hypot(x - 34, z - 3.2) < 7.0) return false;
+  for (const b of buildings) {
+    const halfW = b.model === 'shop_small' ? 6.0 : 5.2;
+    const halfD = b.model === 'shop_small' ? 5.8 : 5.6;
+    if (Math.abs(x - b.x) < halfW + 1.5 && Math.abs(z - b.z) < halfD + 1.5) return false;
+    const dir = b.ry === 0 ? -1 : 1;
+    const frontZ = b.z + dir * (b.model === 'shop_small' ? 6.2 : 6.4);
+    if (Math.hypot(x - b.x, z - frontZ) < 3.2) return false;
+  }
+  for (const enemy of enemies) if (Math.hypot(x - enemy.x, z - enemy.z) < 2.6) return false;
+  for (const pickup of pickups) if (Math.hypot(x - pickup.x, z - pickup.z) < 1.5) return false;
+  for (const [fx, fz] of FIXED_OBSTACLES) if (Math.hypot(x - fx, z - fz) < 2.6) return false;
+  return true;
+}
+
+function generateProps(
+  rng: () => number, buildings: readonly RaidBuildingPlacement[],
+  enemies: readonly RaidEnemyPlacement[], pickups: readonly RaidPickupSpot[],
+): RaidPropPlacement[] {
+  const candidates: { x: number; z: number }[] = [];
+  for (let gx = -39; gx <= 39; gx += 3.4) {
+    for (let gz = -39; gz <= 39; gz += 3.4) {
+      const x = gx + randRange(rng, -1.1, 1.1);
+      const z = gz + randRange(rng, -1.1, 1.1);
+      if (propSpotClear(x, z, buildings, enemies, pickups)) candidates.push({ x, z });
+    }
+  }
+  const shuffled = shuffle(rng, candidates);
+  const props: RaidPropPlacement[] = [];
+  for (const item of PROP_PLAN) {
+    let placed = 0;
+    for (const spot of shuffled) {
+      if (placed >= item.count) break;
+      if (props.some(prop => Math.hypot(prop.x - spot.x, prop.z - spot.z) < item.spacing)) continue;
+      // Fences read best roughly along the map axes; other props take any angle.
+      const ry = item.kind === 'fence_segment'
+        ? (rng() < 0.5 ? 0 : Math.PI / 2) + randRange(rng, -0.12, 0.12)
+        : randRange(rng, 0, Math.PI * 2);
+      const scale = item.scale ? randRange(rng, item.scale[0], item.scale[1]) : undefined;
+      props.push({ kind: item.kind, x: spot.x, z: spot.z, ry, ...(scale ? { scale } : {}) });
+      placed++;
+    }
+  }
+  return props;
+}
 
 /** Deterministic town layout for a save seed; loot is rolled separately per raid. */
 export function generateRaidLayout(seed: number): RaidLayout {
@@ -118,11 +231,14 @@ export function generateRaidLayout(seed: number): RaidLayout {
     z: spot.z + randRange(rng, -1, 1),
   }));
 
+  const props = generateProps(rngFor(seed, 'props'), buildings, enemies, pickups);
+
   return {
     seed,
     buildings,
     pickups,
     enemies,
+    props,
     station: RAID_STATION,
     car: RAID_CAR,
     arrival: RAID_ARRIVAL,

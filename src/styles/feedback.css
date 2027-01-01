@@ -1,0 +1,311 @@
+/* ── Feedback: motion, state changes and key rarity ───────────────────── */
+
+/* Small, layout-safe transitions shared by controls and panels. */
+#hud button,
+.tile,
+.market-row,
+.recipe,
+.quest-card,
+.slot-row,
+.side-panel,
+#ground-panel,
+.menu-button,
+.menu-back,
+.slot-option,
+.menu-gender button,
+#menu .settings-list button,
+#menu input,
+#item-tooltip,
+#context-menu {
+  transition-property: background-color, border-color, box-shadow, color, opacity, filter, transform;
+  transition-duration: 0.14s;
+  transition-timing-function: ease;
+}
+
+/* Toasts arrive, wait, then fade out just before the HUD removes them. */
+#toasts > div {
+  animation: toast-in 0.22s ease-out, toast-out 0.28s ease-in 3s forwards;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+/* Interaction prompt: a soft breathing edge that never moves the HUD. */
+#interaction {
+  --prompt-edge: var(--border);
+  --prompt-ring: rgba(169, 187, 104, 0.24);
+  --prompt-glow: rgba(169, 187, 104, 0.18);
+  border-color: var(--prompt-edge);
+}
+#interaction:not([hidden]) {
+  animation: prompt-breathe 2.8s ease-in-out infinite;
+}
+@keyframes prompt-breathe {
+  0%, 100% {
+    box-shadow: 0 2px 0 var(--shadow), inset 0 0 0 1px rgba(0, 0, 0, 0.28), 0 0 0 0 transparent;
+  }
+  50% {
+    border-color: var(--prompt-edge);
+    box-shadow: 0 2px 0 var(--shadow), inset 0 0 0 1px var(--prompt-ring), 0 0 10px var(--prompt-glow);
+  }
+}
+
+/* Moodle chips appear with a short fade and warn icons pulse gently. */
+.moodle {
+  animation: moodle-in 0.18s ease-out;
+}
+.moodle-bad .icon {
+  animation: moodle-pulse 1.6s ease-in-out infinite;
+}
+@keyframes moodle-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes moodle-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* Menu and button feedback. */
+#menu .menu-button:hover:not(:disabled) {
+  box-shadow: 0 3px 0 var(--shadow);
+}
+.menu-button:active:not(:disabled),
+.menu-back:active,
+.slot-option:active,
+.menu-gender button:active,
+#menu .settings-list button:active {
+  transform: translateY(1px);
+}
+
+/* Panels and overlays open with a short fade and rise. */
+#inventory:not([hidden]),
+#market:not([hidden]),
+#help:not([hidden]),
+.quests-overlay:not([hidden]) {
+  animation: overlay-in 0.16s ease-out;
+}
+#inventory:not([hidden]) :is(.side-panel, #ground-panel),
+#market:not([hidden]) .market-panel,
+#help:not([hidden]) .help-panel,
+.quests-overlay:not([hidden]) .quests-panel {
+  animation: panel-rise 0.2s ease-out;
+}
+#item-tooltip:not([hidden]),
+#context-menu:not([hidden]) {
+  animation: pop-in 0.12s ease-out;
+}
+#menu:not([hidden]) .menu-shell {
+  animation: menu-in 0.24s ease-out;
+}
+.menu-panel:not([hidden]) {
+  animation: panel-rise 0.18s ease-out;
+}
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes panel-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* A short glow when a state turns on. */
+.tile.active,
+#hud #hotbar .tile[aria-pressed="true"],
+#hud #raid-status.open,
+#hud .panel-tabs button[aria-pressed="true"],
+#hud .filter-chips button[aria-pressed="true"],
+#hud .market-tabs button[aria-pressed="true"],
+#hud .field-actions button[aria-pressed="true"],
+#hud .settings-list button[aria-pressed="true"],
+.menu-gender button[aria-pressed="true"],
+.slot-option[aria-pressed="true"],
+.vital.low .vital-value,
+.stat.low {
+  animation: state-glow 0.42s ease-out;
+}
+@keyframes state-glow {
+  0% { filter: brightness(1.2); }
+  100% { filter: brightness(1); }
+}
+
+/* Key tiers keep their colour in slots, rows and the interaction prompt. */
+.tile:has(> .item-icon[src*="rarity-green"]) {
+  --tint: rgba(127, 196, 95, 0.26);
+  border-color: rgba(127, 196, 95, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(127, 196, 95, 0.28), inset 0 0 14px rgba(127, 196, 95, 0.16);
+}
+.tile:has(> .item-icon[src*="rarity-purple"]) {
+  --tint: rgba(179, 138, 224, 0.28);
+  border-color: rgba(179, 138, 224, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(179, 138, 224, 0.3), inset 0 0 14px rgba(179, 138, 224, 0.18);
+}
+.tile:has(> .item-icon[src*="rarity-gold"]) {
+  --tint: rgba(240, 191, 85, 0.3);
+  border-color: rgba(240, 191, 85, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(240, 191, 85, 0.4), inset 0 0 16px rgba(240, 191, 85, 0.24);
+}
+.tile:has(> .item-icon[src*="rarity-green"]) > .item-icon {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 5px rgba(127, 196, 95, 0.42));
+}
+.tile:has(> .item-icon[src*="rarity-purple"]) > .item-icon {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 5px rgba(179, 138, 224, 0.45));
+}
+.tile:has(> .item-icon[src*="rarity-gold"]) > .item-icon {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 6px rgba(240, 191, 85, 0.55));
+}
+
+.market-row:has(.item-icon[src*="rarity-green"]) {
+  border-color: rgba(127, 196, 95, 0.45);
+  box-shadow: inset 2px 0 0 rgba(127, 196, 95, 0.75);
+}
+.market-row:has(.item-icon[src*="rarity-purple"]) {
+  border-color: rgba(179, 138, 224, 0.48);
+  box-shadow: inset 2px 0 0 rgba(179, 138, 224, 0.8);
+}
+.market-row:has(.item-icon[src*="rarity-gold"]) {
+  border-color: rgba(240, 191, 85, 0.55);
+  box-shadow: inset 2px 0 0 rgba(240, 191, 85, 0.85);
+}
+.market-row:has(.item-icon[src*="rarity-green"]) .market-info strong { color: #c9e8b5; }
+.market-row:has(.item-icon[src*="rarity-purple"]) .market-info strong { color: #dcc6f4; }
+.market-row:has(.item-icon[src*="rarity-gold"]) .market-info strong { color: #f4d99d; }
+.market-row .item-icon[src*="rarity-green"] {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 5px rgba(127, 196, 95, 0.35));
+}
+.market-row .item-icon[src*="rarity-purple"] {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 5px rgba(179, 138, 224, 0.38));
+}
+.market-row .item-icon[src*="rarity-gold"] {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 6px rgba(240, 191, 85, 0.48));
+}
+
+#interaction:has(.item-icon[src*="rarity-green"]) {
+  --prompt-edge: rgba(127, 196, 95, 0.62);
+  --prompt-ring: rgba(127, 196, 95, 0.34);
+  --prompt-glow: rgba(127, 196, 95, 0.22);
+}
+#interaction:has(.item-icon[src*="rarity-purple"]) {
+  --prompt-edge: rgba(179, 138, 224, 0.65);
+  --prompt-ring: rgba(179, 138, 224, 0.36);
+  --prompt-glow: rgba(179, 138, 224, 0.24);
+}
+#interaction:has(.item-icon[src*="rarity-gold"]) {
+  --prompt-edge: rgba(240, 191, 85, 0.72);
+  --prompt-ring: rgba(240, 191, 85, 0.42);
+  --prompt-glow: rgba(240, 191, 85, 0.28);
+}
+
+/* Motion preferences: keep the interface still. */
+@media (prefers-reduced-motion: reduce) {
+  #toasts > div,
+  #interaction:not([hidden]),
+  .moodle,
+  .moodle-bad .icon,
+  .tile.active,
+  #hud #hotbar .tile[aria-pressed="true"],
+  #hud #raid-status.open,
+  #hud .panel-tabs button[aria-pressed="true"],
+  #hud .filter-chips button[aria-pressed="true"],
+  #hud .market-tabs button[aria-pressed="true"],
+  #hud .field-actions button[aria-pressed="true"],
+  #hud .settings-list button[aria-pressed="true"],
+  .menu-gender button[aria-pressed="true"],
+  .slot-option[aria-pressed="true"],
+  .vital.low .vital-value,
+  .stat.low,
+  #inventory:not([hidden]),
+  #market:not([hidden]),
+  #help:not([hidden]),
+  .quests-overlay:not([hidden]),
+  #inventory:not([hidden]) :is(.side-panel, #ground-panel),
+  #market:not([hidden]) .market-panel,
+  #help:not([hidden]) .help-panel,
+  .quests-overlay:not([hidden]) .quests-panel,
+  #item-tooltip:not([hidden]),
+  #context-menu:not([hidden]),
+  #menu:not([hidden]) .menu-shell,
+  .menu-panel:not([hidden]) {
+    animation: none !important;
+  }
+  #hud button,
+  .tile,
+  .market-row,
+  .recipe,
+  .quest-card,
+  .slot-row,
+  .side-panel,
+  #ground-panel,
+  .menu-button,
+  .menu-back,
+  .slot-option,
+  .menu-gender button,
+  #menu .settings-list button,
+  #menu input,
+  #item-tooltip,
+  #context-menu {
+    transition: none !important;
+  }
+}
+html.ui-reduce-motion #toasts > div,
+html.ui-reduce-motion #interaction:not([hidden]),
+html.ui-reduce-motion .moodle,
+html.ui-reduce-motion .moodle-bad .icon,
+html.ui-reduce-motion .tile.active,
+html.ui-reduce-motion #hud #hotbar .tile[aria-pressed="true"],
+html.ui-reduce-motion #hud #raid-status.open,
+html.ui-reduce-motion #hud .panel-tabs button[aria-pressed="true"],
+html.ui-reduce-motion #hud .filter-chips button[aria-pressed="true"],
+html.ui-reduce-motion #hud .market-tabs button[aria-pressed="true"],
+html.ui-reduce-motion #hud .field-actions button[aria-pressed="true"],
+html.ui-reduce-motion #hud .settings-list button[aria-pressed="true"],
+html.ui-reduce-motion .menu-gender button[aria-pressed="true"],
+html.ui-reduce-motion .slot-option[aria-pressed="true"],
+html.ui-reduce-motion .vital.low .vital-value,
+html.ui-reduce-motion .stat.low,
+html.ui-reduce-motion #inventory:not([hidden]),
+html.ui-reduce-motion #market:not([hidden]),
+html.ui-reduce-motion #help:not([hidden]),
+html.ui-reduce-motion .quests-overlay:not([hidden]),
+html.ui-reduce-motion #inventory:not([hidden]) :is(.side-panel, #ground-panel),
+html.ui-reduce-motion #market:not([hidden]) .market-panel,
+html.ui-reduce-motion #help:not([hidden]) .help-panel,
+html.ui-reduce-motion .quests-overlay:not([hidden]) .quests-panel,
+html.ui-reduce-motion #item-tooltip:not([hidden]),
+html.ui-reduce-motion #context-menu:not([hidden]),
+html.ui-reduce-motion #menu:not([hidden]) .menu-shell,
+html.ui-reduce-motion .menu-panel:not([hidden]) {
+  animation: none !important;
+}
+html.ui-reduce-motion #hud button,
+html.ui-reduce-motion .tile,
+html.ui-reduce-motion .market-row,
+html.ui-reduce-motion .recipe,
+html.ui-reduce-motion .quest-card,
+html.ui-reduce-motion .slot-row,
+html.ui-reduce-motion .side-panel,
+html.ui-reduce-motion #ground-panel,
+html.ui-reduce-motion .menu-button,
+html.ui-reduce-motion .menu-back,
+html.ui-reduce-motion .slot-option,
+html.ui-reduce-motion .menu-gender button,
+html.ui-reduce-motion #menu .settings-list button,
+html.ui-reduce-motion #menu input,
+html.ui-reduce-motion #item-tooltip,
+html.ui-reduce-motion #context-menu {
+  transition: none !important;
+}

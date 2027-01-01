@@ -27,6 +27,9 @@ export interface InputDeps {
   toggleQuests(): void;
   questsOpen(): boolean;
   closeQuests(): void;
+  openPause(): void;
+  closePause(): void;
+  pauseOpen(): boolean;
   toggleMute(): void;
   toggleFlashlight(): void;
   jump(): void;
@@ -63,7 +66,7 @@ export function bindInput(deps: InputDeps) {
     if (e.defaultPrevented) return;
     const key = e.key.toLowerCase();
     if (key === 'control') {
-      if (isEditableTarget(e.target)) return;
+      if (isEditableTarget(e.target) || deps.pauseOpen() || hud.isExtractionOpen) return;
       e.preventDefault();
       if (!e.repeat) {
         control.controlDown = true;
@@ -76,6 +79,22 @@ export function bindInput(deps: InputDeps) {
       return;
     }
     if (isEditableTarget(e.target)) return;
+    if (hud.isExtractionOpen) {
+      if (key === 'escape') {
+        e.preventDefault();
+        if (!e.repeat) hud.closeExtractionSummary();
+      }
+      return;
+    }
+    if (deps.pauseOpen() && !deps.helpOpen() && key !== 'h') {
+      if (key === 'escape') {
+        e.preventDefault();
+        if (!e.repeat) deps.closePause();
+      } else if (key === 'tab') {
+        e.preventDefault();
+      }
+      return;
+    }
     if (deps.questsOpen()) {
       if (key === 'escape' || key === 'j') {
         e.preventDefault();
@@ -137,6 +156,8 @@ export function bindInput(deps: InputDeps) {
     const digit = Number(key);
     if (key === 'tab' || key === 'i' || (key === 'escape' && hud.isOpen)) {
       deps.toggleInventory();
+    } else if (key === 'escape') {
+      deps.openPause();
     } else if (key === 'c') {
       deps.toggleInventory('crafting');
     } else if ((key === ' ' || e.code === 'Space') && !spaceOnPanel) {

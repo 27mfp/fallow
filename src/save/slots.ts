@@ -2,13 +2,45 @@ import type { ItemId } from '../items';
 import { containersFor, createInitialInventory } from '../inventory/rules';
 import type { SaveData, SaveMeta, SaveZone } from '../inventory/save';
 import {
-  FULL_VITALS, LEGACY_SAVE_KEY, SAVE_KEY, type Containers, type InventoryState,
+  FULL_VITALS, LEGACY_SAVE_KEY, SAVE_KEY, type Clothing, type Containers, type InventoryState,
 } from '../inventory/types';
 
 export const SLOT_IDS = [1, 2, 3] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
 export const SESSION_KEY = 'fallow_session_v1';
 export const DEFAULT_SEED = 1;
+
+export type OutfitId = 'casual' | 'worker' | 'field';
+
+export interface Outfit {
+  id: OutfitId;
+  name: string;
+  description: string;
+  clothing: Readonly<Clothing>;
+}
+
+export const OUTFITS: readonly Outfit[] = [
+  {
+    id: 'casual',
+    name: 'Casual',
+    description: 'T-shirt, jeans and a backpack. Light clothes with plenty of room.',
+    clothing: { torso: 'tshirt', legs: 'jeans', backpack: 'backpack' },
+  },
+  {
+    id: 'worker',
+    name: 'Worker',
+    description: 'Tactical jacket, jeans and a backpack. More pockets for a heavier start.',
+    clothing: { torso: 'tactical_jacket', legs: 'jeans', backpack: 'backpack' },
+  },
+  {
+    id: 'field',
+    name: 'Field',
+    description: 'Tactical jacket, police pants and a small bag. Many pockets, less bag space.',
+    clothing: { torso: 'tactical_jacket', legs: 'police_pants', backpack: 'small_bag' },
+  },
+];
+
+export const DEFAULT_OUTFIT: OutfitId = 'casual';
 
 export interface SlotSummary {
   slot: SlotId;
@@ -106,10 +138,10 @@ function countItems(inventory: InventoryState | undefined) {
   return count;
 }
 
-export function createNewSave(seed: number): SaveData {
+export function createNewSave(seed: number, outfit: OutfitId = DEFAULT_OUTFIT): SaveData {
   const now = Date.now();
-  const initial = createInitialInventory();
-  const clothing = { torso: 'tshirt' as const, legs: 'jeans' as const, backpack: 'backpack' as const };
+  const selected = OUTFITS.find(entry => entry.id === outfit) ?? OUTFITS[0];
+  const clothing: Clothing = { ...selected.clothing };
   const containers = containersFor(clothing);
   containers.holster[0] = { id: 'knife', quantity: 1 };
   containers.safe[0] = { id: 'bandage', quantity: 1 };

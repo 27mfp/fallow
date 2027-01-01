@@ -2,8 +2,8 @@ import { get, setPressed, setText } from '../dom';
 import type { Gender } from '../entities';
 import { loadGender, saveGender } from '../inventory/save';
 import {
-  clearSession, createNewSave, deleteSlot, listSlots, loadSession, latestSlot,
-  saveSession, saveSlot, type SlotId, type SlotSummary,
+  clearSession, createNewSave, DEFAULT_OUTFIT, deleteSlot, listSlots, loadSession, latestSlot,
+  OUTFITS, saveSession, saveSlot, type OutfitId, type SlotId, type SlotSummary,
 } from '../save/slots';
 import {
   applyUiSettings, DEFAULT_UI_SETTINGS, loadUiSettings, saveUiSettings, type UiSettings,
@@ -68,6 +68,8 @@ export class Menu {
   private settings: UiSettings;
   private selectedSlot: SlotId = 1;
   private gender: Gender;
+  private outfit: OutfitId = DEFAULT_OUTFIT;
+  private outfitButtons = new Map<OutfitId, HTMLButtonElement>();
   private confirmDelete: SlotId | null = null;
   private currentView: MenuView = 'home';
 
@@ -75,6 +77,7 @@ export class Menu {
     this.settings = loadUiSettings();
     applyUiSettings(this.settings);
     this.gender = loadGender();
+    this.buildOutfits();
 
     this.continueButton.addEventListener('click', () => this.continueLatest());
     get('menu-new').addEventListener('click', () => this.openNew());
@@ -104,6 +107,7 @@ export class Menu {
 
     window.addEventListener('keydown', event => this.onKeyDown(event));
     this.syncGender();
+    this.syncOutfits();
     this.syncSettings();
   }
 
@@ -209,12 +213,58 @@ export class Menu {
     setPressed(get('menu-gender-female'), this.gender === 'female');
   }
 
+  private buildOutfits() {
+    const field = element('div', 'menu-field');
+    const picker = element('div', 'outfit-picker');
+    picker.setAttribute('role', 'group');
+    picker.setAttribute('aria-label', 'Starting outfit');
+    for (const outfit of OUTFITS) {
+      const button = element('button', 'outfit-option');
+      button.type = 'button';
+      button.dataset.outfit = outfit.id;
+      button.setAttribute('aria-pressed', 'false');
+      button.append(
+        element('span', 'outfit-option-name', outfit.name),
+        element('span', 'outfit-option-desc', outfit.description),
+      );
+      button.addEventListener('click', () => this.setOutfit(outfit.id));
+      picker.append(button);
+      this.outfitButtons.set(outfit.id, button);
+    }
+    picker.addEventListener('keydown', event => this.onOutfitKeyDown(event));
+    field.append(element('span', 'menu-label', 'Starting outfit'), picker);
+    const actions = this.views.new.querySelector('.menu-panel-actions');
+    this.views.new.insertBefore(field, actions);
+  }
+
+  private setOutfit(outfit: OutfitId) {
+    this.outfit = outfit;
+    this.syncOutfits();
+    this.outfitButtons.get(outfit)?.focus({ preventScroll: true });
+  }
+
+  private syncOutfits() {
+    for (const [id, button] of this.outfitButtons) setPressed(button, id === this.outfit);
+  }
+
+  private onOutfitKeyDown(event: KeyboardEvent) {
+    const current = OUTFITS.findIndex(entry => entry.id === this.outfit);
+    let next = current;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (current + OUTFITS.length - 1) % OUTFITS.length;
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (current + 1) % OUTFITS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = OUTFITS.length - 1;
+    else return;
+    event.preventDefault();
+    this.setOutfit(OUTFITS[next].id);
+  }
+
   private startNewGame() {
     const raw = this.seedInput.value.trim();
     const parsed = Number(raw);
     const seed = raw !== '' && Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : randomSeed();
     saveGender(this.gender);
-    saveSlot(this.selectedSlot, createNewSave(seed));
+    saveSlot(this.selectedSlot, createNewSave(seed, this.outfit));
     saveSession(this.selectedSlot);
     location.reload();
   }

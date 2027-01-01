@@ -112,6 +112,7 @@
       <button id="inventory-toggle" type="button" aria-label="Inventory" title="Inventory" aria-controls="inventory" aria-expanded="false"><kbd>Tab</kbd></button>
       <button id="crafting-toggle" type="button" aria-label="Crafting" title="Crafting" aria-controls="inventory" aria-expanded="false"><kbd>C</kbd></button>
       <button id="help-toggle" type="button" aria-label="Help and settings" title="Help · H" aria-controls="help" aria-expanded="false"><kbd>H</kbd></button>
+      <button id="pause-toggle" type="button" aria-label="Pause" title="Pause · Esc" aria-controls="pause" aria-expanded="false"><kbd>Esc</kbd></button>
       <button id="quit-menu" type="button" aria-label="Save and quit to menu" title="Save &amp; quit to menu"><kbd>Menu</kbd></button>
     </div>
   </div>
@@ -189,7 +190,8 @@
             <div><dt><kbd>J</kbd></dt><dd>Objective journal</dd></div>
             <div><dt><kbd>F</kbd></dt><dd>Flashlight</dd></div>
             <div><dt><kbd>M</kbd></dt><dd>Sound</dd></div>
-            <div><dt><kbd>H</kbd> / <kbd>Esc</kbd></dt><dd>Help / close</dd></div>
+            <div><dt><kbd>H</kbd></dt><dd>Help and settings</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Pause / close panels</dd></div>
             <div><dt>Right click</dt><dd>Item menu in the inventory</dd></div>
             <div><dt>Double-click</dt><dd>Main item action</dd></div>
           </dl>
@@ -221,6 +223,33 @@
         <button id="market-tab-sell" type="button" aria-pressed="false">Sell</button>
       </div>
       <div id="market-list" class="scroll-area"></div>
+    </div>
+  </section>
+  <section id="pause" hidden>
+    <div class="pause-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-describedby="pause-note">
+      <header class="pause-header">
+        <h2 id="pause-title">Paused</h2>
+        <p id="pause-note" class="pause-note">The game is on hold. Nothing moves until you resume.</p>
+      </header>
+      <div class="pause-actions">
+        <button id="pause-resume" type="button" class="pause-button pause-primary"><span>Resume</span><kbd>Esc</kbd></button>
+        <button id="pause-help" type="button" class="pause-button"><span>Help &amp; settings</span><kbd>H</kbd></button>
+        <button id="pause-quit" type="button" class="pause-button"><span>Save &amp; quit to menu</span></button>
+      </div>
+    </div>
+  </section>
+  <section id="extraction-summary" hidden>
+    <div class="summary-panel" role="dialog" aria-modal="true" aria-labelledby="extraction-title" aria-describedby="extraction-note">
+      <p class="summary-kicker">Back at the hub</p>
+      <h2 id="extraction-title">Extraction complete</h2>
+      <p id="extraction-note" class="summary-note">You made it out of the raid.</p>
+      <dl class="summary-stats">
+        <div><dt>Method</dt><dd id="summary-method"></dd></div>
+        <div><dt>Raid</dt><dd id="summary-raid"></dd></div>
+        <div><dt>Time in raid</dt><dd id="summary-time"></dd></div>
+        <div><dt>Items carried</dt><dd id="summary-items"></dd></div>
+      </dl>
+      <button id="extraction-continue" type="button" class="summary-button">Continue</button>
     </div>
   </section>
   <div id="toasts" role="status" aria-live="polite"></div>

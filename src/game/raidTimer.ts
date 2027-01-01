@@ -8,6 +8,14 @@ export function formatCountdown(seconds: number): string {
   return `${minutes}:${String(rest).padStart(2, '0')}`;
 }
 
+/** Elapsed time as m:ss, rounded down so it never shows time that has not passed. */
+export function formatElapsed(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
 /** Extraction train clock for the raid: arrives every 12 minutes and waits 90 seconds. */
 export class RaidClock {
   elapsed = 0;
@@ -32,6 +40,13 @@ export class RaidClock {
   /** Seconds left in the current extraction window, or 0 when closed. */
   get windowLeft() {
     return this.windowOpen ? TRAIN_INTERVAL_SECONDS - this.cycle : 0;
+  }
+
+  /** Progress from 0 to 1 toward the next train, or through the open window. */
+  get progress(): number {
+    if (this.windowOpen) return Math.min(1, Math.max(0, this.windowLeft / TRAIN_WINDOW_SECONDS));
+    const wait = TRAIN_INTERVAL_SECONDS - TRAIN_WINDOW_SECONDS;
+    return Math.min(1, Math.max(0, 1 - this.nextWindowIn / wait));
   }
 
   label(): string {
