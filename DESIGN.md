@@ -96,11 +96,13 @@ The POI list is decided. The split by district, loot and risk are a first propos
 - Speed matched to the stride: `Walk` covers ~1.39 m per cycle, `Jog` ~2.55 m, `Run` ~2.65 m and `CrouchWalk` ~1.18 m, with `timeScale` calculated from the real speed and steps on foot contact (1.4 m/s walking, 2.8 m/s jogging, 4.34 m/s running, 0.90 m/s crouched).
 - Melee in an arc (`Attack` for bats/axe, `AttackStab` for knife); firearms in hip fire with recoil (`AttackShoot` for pistol/rifle, `AttackShotgun` for shotgun) and accuracy that drops with distance and movement.
 - Stamina, reload, durability/condition, simple mods (sight, silencer, magazine).
+  - State: scope and silencer have a first playable version — install them on the equipped firearm from the inventory, with range/accuracy and gunshot-noise effects, saved per weapon type. Magazine mods and durability are still in the roadmap.
 - Enemies: slow/fast zombies (sound/sight), raiders (patrol, chase, shoot, retreat), boss per dungeon.
 - Simple stealth: crouching reduces noise/sight; gunshots attract zombies.
 - Damage/AI logic on the 600 ms tick; input in real time.
 
 ## Idle / offline (up to 8h)
+> State: the water collector, garden plot and GPU rig produce resources over time, including offline (capped at 8 hours), and the player claims them at each station. Expeditions, craft queue, insurance, power and the remaining idle systems are still in the roadmap.
 - **Hideout**: crypto rig (GPUs + power + cooling), crops, drug lab, water collector, craft queue, insurance, black market restock.
 - **Expeditions**: send a scavenger to a discovered POI for 1–8h; comes back with loot/XP/report (risk of injury/partial loss).
 - Report on return.

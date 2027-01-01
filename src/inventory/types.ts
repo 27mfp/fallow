@@ -19,8 +19,11 @@ export const HOTBAR_SIZE = 6;
 /** Clothing assigned to saves from before clothing existed. */
 export const LEGACY_CLOTHING: Clothing = { torso: 'tshirt', legs: 'jeans' };
 export const FULL_VITALS: Vitals = { hp: 100, stamina: 100, hunger: 100, thirst: 100, energy: 100 };
-export const SAVE_KEY = 'zona_morta_save_v1';
-export const GENDER_KEY = 'zona_morta_gender_v1';
+export const SAVE_KEY = 'fallow_save_v1';
+export const GENDER_KEY = 'fallow_gender_v1';
+/** Old keys kept for reading saves made before the game was renamed to Fallow. */
+export const LEGACY_SAVE_KEY = 'zona_morta_save_v1';
+export const LEGACY_GENDER_KEY = 'zona_morta_gender_v1';
 
 export interface InventoryState {
   stacks: Stack[];

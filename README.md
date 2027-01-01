@@ -13,6 +13,10 @@ Engine: Three.js + Vite + TypeScript, fixed isometric camera in the style of Pro
 - [x] Fixed isometric camera (orthographic, fixed yaw/pitch, limited zoom)
 - [x] Cutaway by cover, see-through interior and line-of-sight occlusion behind buildings
 - [x] Visual models in Blender (buildings, POIs, characters, vehicles, weapons, items, props and Cargo)
+- [x] Rural Zone: lootable interiors, containers, pickups, combat, vitals, death bag and safe container
+- [x] Inventory, crafting, skills, stations and hideout upgrades, help/settings, minimap and moodles
+- [x] Black Market by radio, objective journal and offline hideout production
+- [x] Weapon mods: scope and silencer
 - [ ] World: Rural Zone (hub) + City (raid)
 
 ## Development

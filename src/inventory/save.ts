@@ -1,6 +1,6 @@
 import type { Gender } from '../entities';
 import type { ItemId } from '../items';
-import { GENDER_KEY, SAVE_KEY, type InventoryState } from './types';
+import { GENDER_KEY, LEGACY_GENDER_KEY, LEGACY_SAVE_KEY, SAVE_KEY, type InventoryState } from './types';
 
 export interface SaveData {
   inventory: InventoryState;
@@ -17,7 +17,7 @@ export interface SaveData {
 export function loadSave(): Partial<SaveData> {
   if (location.hash.startsWith('#debug')) return {};
   try {
-    return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') ?? {};
+    return JSON.parse(localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY) ?? '{}') ?? {};
   } catch {
     return {};
   }
@@ -36,6 +36,7 @@ export function resetSave() {
   if (location.hash.startsWith('#debug')) return;
   try {
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(LEGACY_SAVE_KEY);
   } catch {
     // Storage may be unavailable.
   }
@@ -45,7 +46,7 @@ export function resetSave() {
 export function loadGender(): Gender {
   if (location.hash.startsWith('#debug')) return 'male';
   try {
-    return localStorage.getItem(GENDER_KEY) === 'female' ? 'female' : 'male';
+    return (localStorage.getItem(GENDER_KEY) ?? localStorage.getItem(LEGACY_GENDER_KEY)) === 'female' ? 'female' : 'male';
   } catch {
     return 'male';
   }
