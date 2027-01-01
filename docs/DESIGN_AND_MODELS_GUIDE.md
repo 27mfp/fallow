@@ -374,7 +374,7 @@ of vehicles. It also confirms the gaps between props, the walking paths and
 the visible geometry at angles that the box simplifies.
 
 For the rural map, build and use `DUMP_FOOTPRINTS=1 node scripts/capture.mjs layout`.
-Confirm `LAYOUT ISSUES: nenhum` and inspect `map-top.png`. The zoom limit in
+Confirm `LAYOUT ISSUES: none` and inspect `map-top.png`. The zoom limit in
 `scene.ts` means this image only shows the centre of the map.
 The rural validator checks all footprints, including those outside
 the frame. The capture script uses the world exposed by `main.ts`,

@@ -98,7 +98,7 @@ git diff --cached --check
 - `capture.mjs` and `verify.mjs` depend on the Playwright installed by the
   system `playwright-cli` and on Chromium. By default, captures are saved in
   `/tmp/opencode/zm-frames`.
-- Read the log and inspect the PNG files. Require `LAYOUT ISSUES: nenhum`, no console
+- Read the log and inspect the PNG files. Require `LAYOUT ISSUES: none`, no console
   errors and coherent walk and chase. The script prints layout problems
   and console errors, so the exit code is not enough.
 - For city changes, also validate the real footprints with

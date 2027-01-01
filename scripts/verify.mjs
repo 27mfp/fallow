@@ -1,5 +1,5 @@
-// Regressão focada: movimento com painéis abertos, alcance ao andar e cutaway.
-// Uso: node scripts/verify.mjs [caminho/para/index.html]
+// Focused regression: movement with panels open, reach while walking and cutaway.
+// Usage: node scripts/verify.mjs [path/to/index.html]
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -23,7 +23,7 @@ function loadPlaywright() {
 const { chromium } = loadPlaywright();
 
 const html = resolve(process.argv[2] || 'dist/index.html');
-if (!existsSync(html)) throw new Error(`Falta o build: ${html}. Corre npm run build primeiro.`);
+if (!existsSync(html)) throw new Error(`Missing build: ${html}. Run npm run build first.`);
 const base = 'file://' + html + '#debug&pause=1';
 
 function findChromium() {
@@ -110,7 +110,7 @@ const contextAction = async (page, locator, label) => {
   await locator.click({ button: 'right' });
   await step(page, 1);
   const labels = (await page.locator('#context-menu button').allInnerTexts()).map(text => text.trim());
-  if (!labels.includes(label)) throw new Error(`Opção «${label}» ausente no menu: ${labels.join(', ')}`);
+  if (!labels.includes(label)) throw new Error(`Option "${label}" missing from menu: ${labels.join(', ')}`);
   await page.locator('#context-menu button').filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).first().click();
   await step(page, 1);
 };
@@ -128,27 +128,27 @@ async function movement(browser) {
   await step(page, 1, 0);
   const start = await position(page);
 
-  // Tecla premida antes de abrir, durante o painel e depois de fechar.
+  // Key held before opening, while the panel is open and after closing.
   await page.keyboard.down('w');
   await step(page, 15);
   const beforeOpen = await position(page);
   await page.keyboard.press('Tab');
-  assert(await page.locator('#inventory').isVisible(), 'Tab abre o inventário');
+  assert(await page.locator('#inventory').isVisible(), 'Tab opens the inventory');
   await step(page, 25);
   const whileOpen = await position(page);
   await page.keyboard.press('Tab');
-  assert(await page.locator('#inventory').isHidden(), 'Tab fecha o inventário');
+  assert(await page.locator('#inventory').isHidden(), 'Tab closes the inventory');
   await step(page, 25);
   const afterClose = await position(page);
   await page.keyboard.up('w');
   await step(page, 5);
   const stopped = await position(page);
-  assert(distance(start, beforeOpen) > 0.2, 'W move antes de abrir o inventário');
-  assert(distance(beforeOpen, whileOpen) > 0.2, 'W continua a mover com o inventário aberto');
-  assert(distance(whileOpen, afterClose) > 0.2, 'W continua a mover depois de fechar o inventário');
-  assert(distance(afterClose, stopped) < 1e-6, 'keyup para o movimento');
+  assert(distance(start, beforeOpen) > 0.2, 'W moves before opening the inventory');
+  assert(distance(beforeOpen, whileOpen) > 0.2, 'W keeps moving with the inventory open');
+  assert(distance(whileOpen, afterClose) > 0.2, 'W keeps moving after closing the inventory');
+  assert(distance(afterClose, stopped) < 1e-6, 'keyup stops movement');
 
-  // Movimento novo dentro do painel e blur.
+  // New movement inside the panel and blur.
   await page.keyboard.press('Tab');
   const openPos = await position(page);
   await page.keyboard.down('d');
@@ -157,8 +157,8 @@ async function movement(browser) {
   await page.keyboard.up('d');
   await step(page, 3);
   const stoppedD = await position(page);
-  assert(distance(openPos, movedD) > 0.2, 'D move com o inventário aberto');
-  assert(distance(movedD, stoppedD) < 1e-6, 'keyup de D para o movimento');
+  assert(distance(openPos, movedD) > 0.2, 'D moves with the inventory open');
+  assert(distance(movedD, stoppedD) < 1e-6, 'keyup of D stops movement');
   await page.keyboard.down('w');
   await step(page, 3);
   const beforeBlur = await position(page);
@@ -166,9 +166,9 @@ async function movement(browser) {
   await step(page, 3);
   const afterBlur = await position(page);
   await page.keyboard.up('w');
-  assert(distance(beforeBlur, afterBlur) < 1e-6, 'blur limpa as teclas de movimento');
+  assert(distance(beforeBlur, afterBlur) < 1e-6, 'blur clears movement keys');
 
-  // Campos editáveis continuam protegidos, mesmo se o foco chegar durante a marcha.
+  // Editable fields stay protected, even if focus arrives while walking.
   await page.evaluate(() => {
     const input = document.createElement('input');
     input.id = 'verify-input';
@@ -184,36 +184,36 @@ async function movement(browser) {
   const afterFocus = await position(page);
   await step(page, 5);
   const stoppedFocus = await position(page);
-  assert(distance(startFocus, beforeFocus) > 0.1, 'W move antes de focar um campo editável');
-  assert(distance(beforeFocus, afterFocus) < 1e-6, 'foco em campo editável para o movimento');
-  assert(distance(afterFocus, stoppedFocus) < 1e-6, 'movimento continua parado com campo editável focado');
+  assert(distance(startFocus, beforeFocus) > 0.1, 'W moves before focusing an editable field');
+  assert(distance(beforeFocus, afterFocus) < 1e-6, 'focus on an editable field stops movement');
+  assert(distance(afterFocus, stoppedFocus) < 1e-6, 'movement stays stopped with an editable field focused');
   const beforeInput = await position(page);
   await page.keyboard.down('w');
   await step(page, 5);
   await page.keyboard.up('w');
   const afterInput = await position(page);
   await page.evaluate(() => document.querySelector('#verify-input')?.remove());
-  assert(distance(beforeInput, afterInput) < 1e-6, 'W não move com um campo editável focado');
+  assert(distance(beforeInput, afterInput) < 1e-6, 'W does not move with an editable field focused');
 
-  // Proximidade do chão segue o alcance ao andar com o painel aberto.
+  // Ground proximity follows reach while walking with the panel open.
   await page.evaluate(() => { window.__zm.setPos(1, 5.8); window.__zm.step(0, 1); });
-  assert((await groundLabels(page)).includes('Lata de conserva'), 'item próximo aparece na coluna Ao redor');
+  assert((await groundLabels(page)).includes('Canned food'), 'nearby item appears in the Around you column');
   await page.keyboard.down('w');
   await step(page, 180);
   await page.keyboard.up('w');
   await step(page, 1, 0);
-  assert(!(await groundLabels(page)).includes('Lata de conserva'), 'item sai da lista ao afastar-se a andar');
+  assert(!(await groundLabels(page)).includes('Canned food'), 'item leaves the list when walking away');
 
-  // Contentor segue o alcance ao andar dentro de casa.
+  // Container follows reach while walking inside a house.
   await page.evaluate(() => { window.__zm.setPos(-12.8, -8); window.__zm.step(0, 1); });
-  assert((await containerIds(page)).includes('container-house_a:fridge-0'), 'móvel próximo aparece ao alcance');
+  assert((await containerIds(page)).includes('container-house_a:fridge-0'), 'nearby furniture appears in reach');
   await page.keyboard.down('d');
   await step(page, 220);
   await page.keyboard.up('d');
   await step(page, 1, 0);
-  assert(!(await containerIds(page)).includes('container-house_a:fridge-0'), 'móvel sai da lista ao afastar-se a andar');
+  assert(!(await containerIds(page)).includes('container-house_a:fridge-0'), 'furniture leaves the list when walking away');
 
-  assert(errors.length === 0, `sem erros de consola no movimento (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors during movement (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -223,7 +223,7 @@ async function motionCheck(browser) {
   const state = () => page.evaluate(() => window.__zm.motion());
   const reset = () => page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
 
-  // Marcha: velocidade e ciclo sincronizados com a passada real (Walk_Loop, 32f).
+  // Walk: speed and cycle synced with the real stride (Walk_Loop, 32f).
   const start = await position(page);
   const idle = await state();
   await page.keyboard.down('w');
@@ -233,12 +233,12 @@ async function motionCheck(browser) {
   await page.keyboard.up('w');
   const walkDist = distance(start, end);
   const walkTs = walk.speed / (1.388 / (32 / 24));
-  assert(idle.anim === 'Idle' && idle.grounded && !idle.crouched, 'estado inicial em pé e parado');
-  assert(walk.anim === 'Walk' && walk.speed > 1.3 && walk.speed < 1.5, 'marcha a ~1,4 m/s');
-  assert(Math.abs(walk.timeScale - walkTs) < 0.02, 'timeScale da marcha acompanha a velocidade real');
-  assert(Math.abs((walk.steps - idle.steps) - walkDist / 0.694) <= 1, 'passos disparam no contacto do pé');
+  assert(idle.anim === 'Idle' && idle.grounded && !idle.crouched, 'initial state standing still');
+  assert(walk.anim === 'Walk' && walk.speed > 1.3 && walk.speed < 1.5, 'walk at ~1.4 m/s');
+  assert(Math.abs(walk.timeScale - walkTs) < 0.02, 'walk timeScale follows the real speed');
+  assert(Math.abs((walk.steps - idle.steps) - walkDist / 0.694) <= 1, 'steps fire at foot contact');
 
-  // Trote: toque rápido de Shift alterna o trote (Jog a ~2,8 m/s).
+  // Jog: a quick Shift tap toggles jog (Jog at ~2.8 m/s).
   await reset();
   await page.keyboard.down('Shift');
   await step(page, 2);
@@ -252,15 +252,15 @@ async function motionCheck(browser) {
   await page.keyboard.up('w');
   const jogDist = distance(jogStart, jogEnd);
   const jogTs = jog.speed / (2.55 / (22 / 24));
-  assert(jog.anim === 'Jog' && jog.speed > 2.6 && jog.speed < 3.0, 'trote alterna com Shift e usa Jog a ~2,8 m/s');
-  assert(Math.abs(jog.timeScale - jogTs) < 0.02, 'timeScale do trote acompanha a velocidade real');
-  assert(Math.abs((jog.steps - jog0.steps) - jogDist / 1.275) <= 1, 'passos do trote sincronizados');
+  assert(jog.anim === 'Jog' && jog.speed > 2.6 && jog.speed < 3.0, 'jog toggles with Shift and uses Jog at ~2.8 m/s');
+  assert(Math.abs(jog.timeScale - jogTs) < 0.02, 'jog timeScale follows the real speed');
+  assert(Math.abs((jog.steps - jog0.steps) - jogDist / 1.275) <= 1, 'jog steps synced');
   await page.keyboard.down('Shift');
   await step(page, 2);
   await page.keyboard.up('Shift');
   await step(page, 1);
 
-  // Corrida: usa o clip Run com passada própria e passos sincronizados.
+  // Run: uses the Run clip with its own stride and synced steps.
   await reset();
   const runStart = await position(page);
   const run0 = await state();
@@ -273,16 +273,16 @@ async function motionCheck(browser) {
   await page.keyboard.up('Shift');
   const runDist = distance(runStart, runEnd);
   const runTs = run.speed / (2.65 / (16 / 24));
-  assert(run.anim === 'Run' && run.speed > 4.1 && run.speed < 4.6, 'corrida usa Run a ~4,34 m/s');
-  assert(Math.abs(run.timeScale - runTs) < 0.02, 'timeScale da corrida acompanha a velocidade real');
-  assert(Math.abs((run.steps - run0.steps) - runDist / 1.325) <= 1, 'passos da corrida sincronizados');
+  assert(run.anim === 'Run' && run.speed > 4.1 && run.speed < 4.6, 'run uses Run at ~4.34 m/s');
+  assert(Math.abs(run.timeScale - runTs) < 0.02, 'run timeScale follows the real speed');
+  assert(Math.abs((run.steps - run0.steps) - runDist / 1.325) <= 1, 'run steps synced');
 
-  // Crouch: alterna Control, baixa a velocidade e usa CrouchIdle/CrouchWalk.
+  // Crouch: Control toggles, lowers speed and uses CrouchIdle/CrouchWalk.
   await reset();
   await page.keyboard.press('Control');
   await step(page, 2);
   let crouch = await state();
-  assert(crouch.crouched && crouch.anim === 'CrouchIdle', 'Control agacha e mostra CrouchIdle');
+  assert(crouch.crouched && crouch.anim === 'CrouchIdle', 'Control crouches and shows CrouchIdle');
   const crouchStart = await position(page);
   const crouch0 = await state();
   await page.keyboard.down('w');
@@ -292,61 +292,61 @@ async function motionCheck(browser) {
   await page.keyboard.up('w');
   const crouchDist = distance(crouchStart, crouchEnd);
   const crouchTs = crouch.speed / (1.18 / (48 / 24));
-  assert(crouch.anim === 'CrouchWalk' && crouch.speed > 0.80 && crouch.speed < 1.00, 'marcha agachada a ~0,90 m/s');
-  assert(Math.abs(crouch.timeScale - crouchTs) < 0.02, 'timeScale agachado acompanha a velocidade real');
-  assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.59) <= 1, 'passos agachados sincronizados');
+  assert(crouch.anim === 'CrouchWalk' && crouch.speed > 0.80 && crouch.speed < 1.00, 'crouched walk at ~0.90 m/s');
+  assert(Math.abs(crouch.timeScale - crouchTs) < 0.02, 'crouched timeScale follows the real speed');
+  assert(Math.abs((crouch.steps - crouch0.steps) - crouchDist / 0.59) <= 1, 'crouched steps synced');
   await page.keyboard.press('Control');
   await step(page, 2);
   crouch = await state();
-  assert(!crouch.crouched && crouch.anim === 'Idle', 'Control volta a pôr de pé');
+  assert(!crouch.crouched && crouch.anim === 'Idle', 'Control stands back up');
 
-  // Salto: Space descola, atinge o vértice e aterra, voltando a Idle.
+  // Jump: Space lifts off, reaches the apex and lands, returning to Idle.
   await reset();
   await page.keyboard.press('Space');
   await step(page, 1);
   let air = await state();
-  assert(!air.grounded && air.anim === 'Jump' && air.jumpHeight > 0, 'Space inicia o salto com Jump');
+  assert(!air.grounded && air.anim === 'Jump' && air.jumpHeight > 0, 'Space starts the jump with Jump');
   await step(page, 15);
   const apex = await state();
-  assert(!apex.grounded && apex.jumpHeight > 0.5, 'salto atinge o vértice');
+  assert(!apex.grounded && apex.jumpHeight > 0.5, 'jump reaches the apex');
   await page.evaluate(() => window.__zm.attack());
   await step(page, 1);
   const attackedAir = await state();
-  assert(attackedAir.anim === 'Jump' && !attackedAir.grounded, 'ataque é ignorado durante o salto');
+  assert(attackedAir.anim === 'Jump' && !attackedAir.grounded, 'attack is ignored during the jump');
   await page.keyboard.press('Space');
   await step(page, 1);
   const secondSpace = await state();
-  assert(!secondSpace.grounded && secondSpace.jumpHeight > 0.4, 'segundo Espaço no ar não reinicia o salto');
+  assert(!secondSpace.grounded && secondSpace.jumpHeight > 0.4, 'second Space in the air does not restart the jump');
   await step(page, 26);
   const landed = await state();
-  assert(landed.grounded && landed.jumpHeight === 0 && landed.anim === 'JumpLand', 'aterragem parada usa JumpLand');
+  assert(landed.grounded && landed.jumpHeight === 0 && landed.anim === 'JumpLand', 'standing landing uses JumpLand');
   await step(page, 40);
   const recovered = await state();
-  assert(recovered.grounded && recovered.anim === 'Idle', 'salto aterra e volta a Idle');
+  assert(recovered.grounded && recovered.anim === 'Idle', 'jump lands and returns to Idle');
 
-  // Saltar a partir de agachado levanta o personagem e Control é ignorado no ar.
+  // Jumping from crouched stands the character up and Control is ignored in the air.
   await page.keyboard.press('Control');
   await step(page, 1);
   await page.keyboard.press('Space');
   await step(page, 1);
   const fromCrouch = await state();
-  assert(!fromCrouch.crouched && !fromCrouch.grounded && fromCrouch.anim === 'Jump', 'saltar cancela o agachamento');
+  assert(!fromCrouch.crouched && !fromCrouch.grounded && fromCrouch.anim === 'Jump', 'jumping cancels crouching');
   await page.keyboard.press('Control');
   await step(page, 1);
   const midair = await state();
-  assert(!midair.crouched && !midair.grounded, 'Control é ignorado durante o salto');
+  assert(!midair.crouched && !midair.grounded, 'Control is ignored during the jump');
   await step(page, 60);
 
-  // Espaço salta mesmo com um botão do HUD focado e o painel fechado.
+  // Space jumps even with a HUD button focused and the panel closed.
   await page.evaluate(() => document.querySelector('#inventory-toggle')?.focus());
   await page.keyboard.press('Space');
   await step(page, 1);
   const focusedJump = await state();
-  assert(!focusedJump.grounded && focusedJump.anim === 'Jump', 'Espaço salta com botão focado e painel fechado');
+  assert(!focusedJump.grounded && focusedJump.anim === 'Jump', 'Space jumps with a button focused and the panel closed');
   await step(page, 60);
   await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
 
-  assert(errors.length === 0, `sem erros de consola no movimento (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors during movement (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -354,47 +354,47 @@ async function interactionCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
   await step(page, 1, 0);
 
-  // O rato já não aponta nem roda o personagem; só o movimento define a direção.
+  // The mouse no longer aims or turns the character; only movement sets direction.
   await page.evaluate(() => { window.__zm.aim.x = 0; window.__zm.aim.z = -1; window.__zm.step(0, 1); });
   const before = await page.evaluate(() => ({ ...window.__zm.aim }));
   await page.mouse.move(120, 120);
   await page.mouse.move(700, 420);
   const after = await page.evaluate(() => ({ ...window.__zm.aim }));
   assert(Math.abs(after.x - before.x) < 1e-9 && Math.abs(after.z - before.z) < 1e-9,
-    'mover o rato não altera a orientação');
+    'moving the mouse does not change aim');
   await page.keyboard.down('d');
   await step(page, 8);
   await page.keyboard.up('d');
   const movedAim = await page.evaluate(() => ({ ...window.__zm.aim }));
-  assert(movedAim.x > 0.6 && movedAim.z < -0.6, 'andar vira o personagem na direção do movimento');
+  assert(movedAim.x > 0.6 && movedAim.z < -0.6, 'walking turns the character toward movement');
 
-  // Passar o rato por cima de um item no chão mostra nome e descrição.
+  // Hovering over a ground item shows name and description.
   const pickup = await page.evaluate(() => window.__zm.pickups().find(p => p.stacks[0]?.id === 'tshirt'));
-  assert(!!pickup, 'pickup de camisola presente');
+  assert(!!pickup, 'tshirt pickup present');
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   const pt = await page.evaluate(([x, z]) => window.__zm.screenOf(x, z, 0.2), [pickup.x, pickup.z]);
   await page.mouse.move(pt.x, pt.y);
   await page.waitForFunction(() => !document.querySelector('#item-tooltip')?.hidden);
   const tip = await page.locator('#item-tooltip').innerText();
-  assert(tip.includes('Camisola'), 'passar o rato sobre um item mostra o nome');
+  assert(tip.includes('T-shirt'), 'hovering over an item shows the name');
   assert(await page.evaluate(() => document.querySelector('#stage canvas').style.cursor === 'pointer'),
-    'cursor muda sobre um item');
+    'cursor changes over an item');
   await page.mouse.move(5, 5);
-  assert(await page.locator('#item-tooltip').isHidden(), 'dica desaparece fora de itens');
+  assert(await page.locator('#item-tooltip').isHidden(), 'tooltip disappears outside items');
 
-  // Armas mostram estatísticas na dica de rato.
+  // Weapons show stats in the hover tooltip.
   const bat = await page.evaluate(() => window.__zm.pickups().find(p => p.stacks[0]?.id === 'wooden_bat'));
-  assert(!!bat, 'pickup de taco presente');
+  assert(!!bat, 'bat pickup present');
   await page.evaluate(([x, z]) => { window.__zm.setPos(x - 1, z); window.__zm.step(0, 1); }, [bat.x, bat.z]);
   const batAt = await page.evaluate(([x, z]) => window.__zm.screenOf(x, z, 0.2), [bat.x, bat.z]);
   await page.mouse.move(batAt.x, batAt.y);
   await page.waitForFunction(() => !document.querySelector('#item-tooltip')?.hidden);
   const batTip = await page.locator('#item-tooltip').innerText();
-  assert(batTip.includes('Taco de madeira') && batTip.includes('Dano') && batTip.includes('Alcance'),
-    'dica de arma mostra nome, dano e alcance');
+  assert(batTip.includes('Wooden bat') && batTip.includes('Damage') && batTip.includes('Range'),
+    'weapon tooltip shows name, damage and range');
   await page.mouse.move(5, 5);
 
-  // Cada tipo de arma escolhe o clip de ataque adequado.
+  // Each weapon type picks the matching attack clip.
   for (const [id, clip] of [
     ['knife', 'AttackStab'], ['wooden_bat', 'Attack'], ['melee_axe', 'Attack'],
     ['pistol', 'PistolShoot'], ['shotgun', 'AttackShotgun'], ['rifle', 'AttackShoot'],
@@ -409,16 +409,16 @@ async function interactionCheck(browser) {
     await step(page, 1);
     if (id === 'pistol') {
       const armed = await page.evaluate(() => window.__zm.motion());
-      assert(armed.anim === 'PistolIdle', 'pistol: em repouso usa PistolIdle');
+      assert(armed.anim === 'PistolIdle', 'pistol: idle uses PistolIdle');
     }
     await page.evaluate(() => window.__zm.attack());
     await step(page, 1);
     const state = await page.evaluate(() => window.__zm.motion());
-    assert(state.anim === clip, `${id}: ataque usa ${clip}`);
+    assert(state.anim === clip, `${id}: attack uses ${clip}`);
     await step(page, 70);
   }
 
-  assert(errors.length === 0, `sem erros de consola na interação (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors during interaction (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -434,114 +434,114 @@ async function cutawayCheck(browser) {
   };
   const building = async label => byLabel(await cutaway(page), label);
 
-  // Casa: interior, beiral (fora do interior mas sob o telhado) e exterior.
+  // House: interior, eaves (outside the interior but under the roof) and exterior.
   await move(-12, -11);
   let house = await building('house_a');
   const mainHouseRoof = group => !group.label.startsWith('roof_house_a_porch');
   assert(house.inside && house.roofs.filter(mainHouseRoof).every(group => group.hidden),
-    'casa: interior oculta o telhado principal');
+    'house: interior hides the main roof');
   assert(house.roofs.filter(group => !mainHouseRoof(group)).every(group => !group.hidden),
-    'casa: alpendre independente fica visível quando não está por cima');
-  assert(house.walls.every(wall => wall.opacity <= 0.2 && wall.transparent && !wall.depthWrite), 'casa: paredes translúcidas no interior');
-  assert(house.furniture.every(Boolean), 'casa: mobiliário visível no interior real');
+    'house: independent porch stays visible when it is not overhead');
+  assert(house.walls.every(wall => wall.opacity <= 0.2 && wall.transparent && !wall.depthWrite), 'house: translucent walls in the interior');
+  assert(house.furniture.every(Boolean), 'house: furniture visible in the real interior');
   await move(-12, -7.1);
   house = await building('house_a');
-  assert(!house.inside && house.furniture.every(visible => !visible), 'casa: mobiliário esconde fora do interior');
-  assert(house.roofs.every(group => group.hidden), 'casa: beiral continua a ocultar o telhado acima do jogador');
-  assert(JSON.stringify(house.walls) === originalWalls, 'casa: paredes restauradas fora do interior');
+  assert(!house.inside && house.furniture.every(visible => !visible), 'house: furniture hides outside the interior');
+  assert(house.roofs.every(group => group.hidden), 'house: eaves keep hiding the roof above the player');
+  assert(JSON.stringify(house.walls) === originalWalls, 'house: walls restored outside the interior');
   await move(-12, -6.8);
   house = await building('house_a');
   assert(roof(house, 'roof_house_a_porch')?.hidden && !roof(house, 'roof_house_a_elbow')?.hidden,
-    'casa: alpendre oculta-se sozinho sem esconder o telhado principal');
+    'house: porch hides by itself without hiding the main roof');
   await move(-13.8, -6.8);
   house = await building('house_a');
-  assert(house.roofs.every(group => !group.hidden), 'casa: passeio descoberto ao lado do alpendre não esconde o telhado');
+  assert(house.roofs.every(group => !group.hidden), 'house: uncovered path beside the porch does not hide the roof');
   await move(-12, -6);
   house = await building('house_a');
-  assert(house.roofs.every(group => !group.hidden), 'casa: telhado restaurado ao sair da pegada');
+  assert(house.roofs.every(group => !group.hidden), 'house: roof restored when leaving the footprint');
 
-  // Casa B: o pórtico é uma cobertura própria fora da caixa do edifício.
+  // House B: the portico is its own cover outside the building box.
   const porticoB = group => group.label.startsWith('roof_house_b_portico');
   await move(14, -8.4);
   let houseB = await building('house_b');
   assert(!houseB.inside && houseB.roofs.filter(porticoB).every(group => group.hidden) &&
     houseB.roofs.filter(group => !porticoB(group)).every(group => !group.hidden),
-  'casa B: pórtico oculta-se sozinho sem esconder o telhado principal');
+  'house B: portico hides by itself without hiding the main roof');
   assert(JSON.stringify(houseB.walls) === JSON.stringify(byLabel(baseline, 'house_b').walls),
-    'casa B: paredes mantêm-se opacas debaixo do pórtico');
+    'house B: walls stay opaque under the portico');
   await move(14, -8);
   houseB = await building('house_b');
-  assert(houseB.roofs.every(group => !group.hidden), 'casa B: telhado restaurado fora do pórtico');
+  assert(houseB.roofs.every(group => !group.hidden), 'house B: roof restored outside the portico');
 
-  // Oclusão: atrás de uma casa/posto a linha de visão para a câmara atravessa
-  // o edifício, por isso telhados escondem-se e paredes ficam translúcidas.
+  // Occlusion: behind a house or station the line of sight to the camera crosses
+  // the building, so roofs hide and walls become translucent.
   await move(-16, -13);
   house = await building('house_a');
-  assert(house.occluding && !house.inside, 'casa: atrás do edifício marca oclusão sem estar dentro');
+  assert(house.occluding && !house.inside, 'house: behind the building marks occlusion without being inside');
   assert(house.walls.every(wall => wall.opacity <= 0.2 && wall.transparent && !wall.depthWrite),
-    'casa: paredes translúcidas quando tapa o jogador');
+    'house: translucent walls when it blocks the player');
   assert(house.roofs.filter(mainHouseRoof).every(group => group.hidden) && house.furniture.every(visible => !visible),
-    'casa: telhado principal escondido e mobiliário fechado na oclusão');
+    'house: main roof hidden and furniture closed during occlusion');
   await move(-17.5, 12.5);
   let gas = await building('gas_station');
   assert(gas.occluding && !gas.inside && gas.walls.every(wall => wall.opacity <= 0.2 && wall.transparent),
-    'posto: quiosque fica translúcido quando tapa o jogador');
+    'gas station: kiosk becomes translucent when it blocks the player');
 
-  // Celeiro: a passagem para o silo é uma cobertura própria; aqui o edifício
-  // principal também fica entre o jogador e a câmara.
+  // Barn: the passage to the silo is its own cover; here the main building
+  // is also between the player and the camera.
   await move(-28.15, -25.6);
   let barn = await building('farm_barn');
   assert(!barn.inside && barn.occluding && roof(barn, 'roof_silo_connector_roof')?.hidden,
-    'celeiro: passagem do silo oculta-se e a oclusão abre o edifício principal');
+    'barn: silo passage hides and occlusion opens the main building');
 
-  // Posto: pala exterior e interior do quiosque são independentes.
+  // Gas station: exterior canopy and kiosk interior are independent.
   await move(-15, 7.85);
   gas = await building('gas_station');
   assert(!gas.inside && roof(gas, 'roof_gas_canopy')?.hidden && !roof(gas, 'roof_gas_kiosk')?.hidden,
-    'posto: pala oculta debaixo dela sem esconder o telhado do quiosque');
+    'gas station: canopy hides under it without hiding the kiosk roof');
   assert(JSON.stringify(gas.walls) === JSON.stringify(byLabel(baseline, 'gas_station').walls),
-    'posto: paredes do quiosque mantêm-se opacas debaixo da pala');
-  assert(gas.furniture.every(visible => !visible), 'posto: mobiliário não aparece debaixo da pala');
+    'gas station: kiosk walls stay opaque under the canopy');
+  assert(gas.furniture.every(visible => !visible), 'gas station: furniture does not appear under the canopy');
   await move(-24, -2);
   gas = await building('gas_station');
-  assert(!gas.occluding && !roof(gas, 'roof_gas_canopy')?.hidden, 'posto: pala restaurada fora da pegada e da oclusão');
+  assert(!gas.occluding && !roof(gas, 'roof_gas_canopy')?.hidden, 'gas station: canopy restored outside the footprint and occlusion');
   await move(-15, 15.35);
   gas = await building('gas_station');
   assert(gas.inside && roof(gas, 'roof_gas_kiosk')?.hidden && !roof(gas, 'roof_gas_canopy')?.hidden,
-    'posto: interior oculta o quiosque e mantém a pala independente visível');
-  assert(gas.walls.every(wall => wall.opacity <= 0.2 && wall.transparent), 'posto: paredes translúcidas no interior');
-  assert(gas.furniture.every(Boolean), 'posto: mobiliário visível no interior real');
+    'gas station: interior hides the kiosk and keeps the independent canopy visible');
+  assert(gas.walls.every(wall => wall.opacity <= 0.2 && wall.transparent), 'gas station: translucent walls in the interior');
+  assert(gas.furniture.every(Boolean), 'gas station: furniture visible in the real interior');
   await move(-15, 19.5);
   gas = await building('gas_station');
   assert(gas.roofs.every(group => !group.hidden) && JSON.stringify(gas.walls) === JSON.stringify(byLabel(baseline, 'gas_station').walls),
-    'posto: estado original restaurado ao sair');
+    'gas station: original state restored on exit');
 
-  // Estação: sob a pala da plataforma, o edifício principal também abre para
-  // não tapar o jogador, mas o mobiliário só aparece no interior real.
+  // Station: under the platform canopy, the main building also opens so it does
+  // not block the player, but furniture only appears in the real interior.
   await move(13, 12.45);
   let train = await building('train_station');
   assert(!train.inside && roof(train, 'roof_station_canopy')?.hidden,
-    'estação: pala da plataforma oculta debaixo dela');
+    'train station: platform canopy hides under it');
   assert(roof(train, 'roof_station')?.hidden,
-    'estação: telhado principal abre por ficar entre o jogador e a câmara');
+    'train station: main roof opens because it is between the player and the camera');
   assert(train.walls.every(wall => wall.opacity <= 0.2 && wall.transparent && !wall.depthWrite),
-    'estação: paredes do edifício principal abrem sob a pala');
-  assert(train.furniture.every(visible => !visible), 'estação: mobiliário não aparece fora do interior');
+    'train station: main building walls open under the canopy');
+  assert(train.furniture.every(visible => !visible), 'train station: furniture does not appear outside the interior');
   await move(20, 9);
   train = await building('train_station');
   assert(!train.occluding && !roof(train, 'roof_station_canopy')?.hidden && !roof(train, 'roof_station')?.hidden,
-    'estação: pala e edifício principal restaurados fora da pala e da oclusão');
+    'train station: canopy and main building restored outside the canopy and occlusion');
   assert(JSON.stringify(train.walls) === JSON.stringify(byLabel(baseline, 'train_station').walls),
-    'estação: paredes restauradas fora da pala');
+    'train station: walls restored outside the canopy');
   await move(13, 17.2);
   train = await building('train_station');
   assert(train.inside && roof(train, 'roof_station')?.hidden && !roof(train, 'roof_station_canopy')?.hidden,
-    'estação: interior oculta o edifício e mantém a pala independente visível');
-  assert(train.walls.every(wall => wall.opacity <= 0.2 && wall.transparent), 'estação: paredes translúcidas no interior');
-  assert(train.furniture.every(Boolean), 'estação: mobiliário visível no interior real');
+    'train station: interior hides the building and keeps the independent canopy visible');
+  assert(train.walls.every(wall => wall.opacity <= 0.2 && wall.transparent), 'train station: translucent walls in the interior');
+  assert(train.furniture.every(Boolean), 'train station: furniture visible in the real interior');
   await move(13, 21);
-  assert(JSON.stringify(await cutaway(page)) === JSON.stringify(baseline), 'todos os edifícios restauram o estado original');
-  assert(errors.length === 0, `sem erros de consola no cutaway (${errors.join('; ')})`);
+  assert(JSON.stringify(await cutaway(page)) === JSON.stringify(baseline), 'all buildings restore the original state');
+  assert(errors.length === 0, `no console errors in cutaway (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -549,9 +549,9 @@ async function controlsCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
   await step(page, 1, 0);
 
-  // Espaço num tile do inventário abre o menu de opções sem saltar.
+  // Space on an inventory tile opens the options menu without jumping.
   await page.keyboard.press('Tab');
-  assert(await page.locator('#inventory').isVisible(), 'Tab abre o inventário para os controlos');
+  assert(await page.locator('#inventory').isVisible(), 'Tab opens the inventory for the controls');
   await page.locator('#safe-section .tile[role="button"]').first().focus();
   await step(page, 1);
   await page.keyboard.press('Space');
@@ -561,12 +561,12 @@ async function controlsCheck(browser) {
     menu: document.querySelector('#context-menu')?.innerText ?? '',
     hidden: document.querySelector('#context-menu')?.hidden,
   }));
-  assert(!tile.hidden && tile.menu.includes('Usar'), 'Espaço num tile abre o menu de opções');
-  assert(tile.motion.grounded && tile.motion.anim !== 'Jump', 'Espaço num tile não salta');
+  assert(!tile.hidden && tile.menu.includes('Use'), 'Space on a tile opens the options menu');
+  assert(tile.motion.grounded && tile.motion.anim !== 'Jump', 'Space on a tile does not jump');
   await page.locator('#inventory-title').click();
   await step(page, 1);
 
-  // Shift+W continua a correr com um botão do painel focado.
+  // Shift+W still runs with a panel button focused.
   await page.locator('#sort-pockets').click();
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   await page.keyboard.down('Shift');
@@ -576,9 +576,9 @@ async function controlsCheck(browser) {
   await page.keyboard.up('w');
   await page.keyboard.up('Shift');
   await step(page, 5);
-  assert(run.anim === 'Run' && run.speed > 4.1 && run.speed < 4.6, 'Shift+W corre com botão do painel focado');
+  assert(run.anim === 'Run' && run.speed > 4.1 && run.speed < 4.6, 'Shift+W runs with a panel button focused');
 
-  // Arrastar um atalho para o chão não remove o atalho nem cria item.
+  // Dragging a shortcut to the ground does not remove the shortcut or create an item.
   const before = await page.evaluate(() => ({ hotbar: window.__zm.inventory().hotbar, pickups: window.__zm.pickups().length }));
   await page.evaluate(() => {
     const src = document.querySelector('#equipment-panel [data-action="shortcut-0"]');
@@ -591,20 +591,20 @@ async function controlsCheck(browser) {
   await step(page, 1);
   const after = await page.evaluate(() => ({ hotbar: window.__zm.inventory().hotbar, pickups: window.__zm.pickups().length }));
   assert(JSON.stringify(before.hotbar) === JSON.stringify(after.hotbar) && before.pickups === after.pickups,
-    'Arrastar atalho para o chão não remove o atalho');
+    'Dragging a shortcut to the ground does not remove the shortcut');
   await page.keyboard.press('Tab');
   await step(page, 1);
 
-  // Ctrl premido, foco num campo editável e libertação não agacha.
+  // Ctrl held, focus on an editable field and release does not crouch.
   await page.evaluate(() => { const input = document.createElement('input'); input.id = 'verify-ctrl-input'; document.body.append(input); });
   await page.keyboard.down('Control');
   await page.evaluate(() => document.querySelector('#verify-ctrl-input')?.focus());
   await page.keyboard.up('Control');
   await step(page, 1);
-  assert(!(await page.evaluate(() => window.__zm.motion().crouched)), 'Soltar Ctrl com campo editável focado não agacha');
+  assert(!(await page.evaluate(() => window.__zm.motion().crouched)), 'Releasing Ctrl with an editable field focused does not crouch');
   await page.evaluate(() => document.querySelector('#verify-ctrl-input')?.remove());
 
-  assert(errors.length === 0, `sem erros de consola nos controlos (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in controls (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -612,56 +612,56 @@ async function inventoryCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
   await step(page, 1, 0);
 
-  // Roupa primeiro: dá bolsos e capacidade para o resto.
-  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `inventário: recolher ${id}`);
+  // Clothing first: gives pockets and capacity for the rest.
+  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `inventory: pick up ${id}`);
   const worn = await inventory(page);
   assert(worn.clothing.torso === 'tshirt' && worn.clothing.legs === 'jeans' && worn.clothing.backpack === 'backpack',
-    'inventário: roupa recolhida veste automaticamente');
+    'inventory: picked up clothing is worn automatically');
 
-  // Equipar arma pelo atalho.
-  assert(await pickItem(page, 'wooden_bat'), 'inventário: recolher taco');
+  // Equip weapon from the shortcut.
+  assert(await pickItem(page, 'wooden_bat'), 'inventory: pick up bat');
   const batSlot = (await inventory(page)).hotbar.indexOf('wooden_bat');
-  assert(batSlot >= 0, 'inventário: arma recolhida entra num atalho');
+  assert(batSlot >= 0, 'inventory: picked up weapon goes into a shortcut');
   await page.keyboard.press(String(batSlot + 1));
   await step(page, 1);
-  assert((await inventory(page)).equipped === 'wooden_bat', 'inventário: tecla do atalho empunha a arma');
-  assert((await page.locator('#equipped').innerText()).includes('Taco de madeira'), 'inventário: HUD mostra a arma empunhada');
+  assert((await inventory(page)).equipped === 'wooden_bat', 'inventory: shortcut key equips the weapon');
+  assert((await page.locator('#equipped').innerText()).includes('Wooden bat'), 'inventory: HUD shows the equipped weapon');
 
-  // Consumível: os vitais descem com o tempo e a água repõe a sede.
+  // Consumable: vitals drop over time and water restores thirst.
   await page.evaluate(() => { window.__zm.setPos(29, 29); window.__zm.step(0, 1); });
   await step(page, 60, 1);
   const thirsty = await vitals(page);
   assert(thirsty.thirst < 100 && thirsty.hunger < 100 && thirsty.energy < 100 && thirsty.hp === 100,
-    'inventário: vitais descem com o tempo sem morte');
+    'inventory: vitals drop over time without death');
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   const waterSlot = (await inventory(page)).hotbar.indexOf('water_bottle');
-  assert(waterSlot >= 0, 'inventário: água está num atalho');
+  assert(waterSlot >= 0, 'inventory: water is in a shortcut');
   await page.keyboard.press(String(waterSlot + 1));
   await step(page, 1);
   const hydrated = await vitals(page);
-  assert(hydrated.thirst > thirsty.thirst, 'inventário: usar consumível repõe a sede');
+  assert(hydrated.thirst > thirsty.thirst, 'inventory: using a consumable restores thirst');
   assert(!(await inventory(page)).containers.safe.some(cell => cell?.id === 'water_bottle'),
-    'inventário: consumível usado sai do contentor seguro');
+    'inventory: used consumable leaves the safe container');
 
-  // Largar pelo menu de contexto a partir do contentor seguro.
+  // Drop from the context menu starting in the safe container.
   await openPanel(page);
-  await contextAction(page, page.locator('#safe-section .tile[aria-label^="Ligadura"]').first(), 'Largar');
-  assert(!(await inventory(page)).containers.safe.some(cell => cell?.id === 'bandage'), 'inventário: largar remove a ligadura do seguro');
+  await contextAction(page, page.locator('#safe-section .tile[aria-label^="Bandage"]').first(), 'Drop');
+  assert(!(await inventory(page)).containers.safe.some(cell => cell?.id === 'bandage'), 'inventory: dropping removes the bandage from the safe');
   assert((await page.evaluate(() => window.__zm.pickups())).some(p => p.stacks.some(s => s.id === 'bandage') && Math.hypot(p.x - 2, p.z - 6) < 3),
-    'inventário: item largado aparece no chão');
+    'inventory: dropped item appears on the ground');
   await closePanel(page);
 
-  // Dividir pilha ao meio.
-  assert(await pickItem(page, 'cloth_rags'), 'inventário: recolher trapos');
+  // Split stack in half.
+  assert(await pickItem(page, 'cloth_rags'), 'inventory: pick up rags');
   await openPanel(page);
-  await contextAction(page, page.locator('#body-sections .tile[aria-label^="Trapos"]').first(), 'Dividir metade');
+  await contextAction(page, page.locator('#body-sections .tile[aria-label^="Cloth rags"]').first(), 'Split half');
   const split = await inventory(page);
   const rags = Object.values(split.containers).flat().filter(cell => cell?.id === 'cloth_rags');
-  assert(rags.length === 2 && rags.every(cell => cell.quantity === 1), 'inventário: dividir metade cria duas pilhas iguais');
+  assert(rags.length === 2 && rags.every(cell => cell.quantity === 1), 'inventory: split half creates two equal stacks');
   await closePanel(page);
 
-  // Ordenar bolsos: junta pilhas iguais e ordena por categoria.
-  assert(await pickItem(page, 'food_can'), 'inventário: recolher lata');
+  // Sort pockets: merges identical stacks and sorts by category.
+  assert(await pickItem(page, 'food_can'), 'inventory: pick up can');
   await openPanel(page);
   const safeBefore = JSON.stringify((await inventory(page)).containers.safe);
   const totalsBefore = await itemCounts(page);
@@ -671,20 +671,20 @@ async function inventoryCheck(browser) {
   const bodyOrder = ['torso', 'legs', 'vest', 'pouch', 'backpack', 'head', 'face', 'waist', 'feet'];
   const pockets = bodyOrder.flatMap(slot => sorted.containers[slot]).filter(Boolean);
   assert(pockets.length === 2 && pockets[0].id === 'food_can' && pockets[1].id === 'cloth_rags' && pockets[1].quantity === 2,
-    'inventário: ordenar bolsos junta trapos e põe consumível antes de material');
-  assert(JSON.stringify(sorted.containers.safe) === safeBefore, 'inventário: ordenar bolsos não mexe no contentor seguro');
+    'inventory: sorting pockets merges rags and puts consumable before material');
+  assert(JSON.stringify(sorted.containers.safe) === safeBefore, 'inventory: sorting pockets does not touch the safe container');
   const totalsAfter = await itemCounts(page);
   assert(JSON.stringify(Object.entries(totalsAfter).sort()) === JSON.stringify(Object.entries(totalsBefore).sort()),
-    'inventário: ordenar bolsos conserva os itens');
+    'inventory: sorting pockets keeps the items');
 
-  // Pesquisa e filtro por categoria.
-  await page.locator('#item-search').fill('trapos');
+  // Search and category filter.
+  await page.locator('#item-search').fill('rags');
   await step(page, 1);
   const search = await page.evaluate(() => [...document.querySelectorAll('#body-sections .cells .tile[role="button"]')].map(tile => ({
     label: tile.getAttribute('aria-label') ?? '', filtered: tile.classList.contains('filtered-out'),
   })));
-  assert(search.length >= 2 && search.some(tile => !tile.filtered && tile.label.startsWith('Trapos')) &&
-    search.every(tile => tile.filtered || tile.label.startsWith('Trapos')), 'inventário: pesquisa filtra itens por nome');
+  assert(search.length >= 2 && search.some(tile => !tile.filtered && tile.label.startsWith('Cloth rags')) &&
+    search.every(tile => tile.filtered || tile.label.startsWith('Cloth rags')), 'inventory: search filters items by name');
   await page.locator('#item-search').fill('');
   await page.locator('[data-action="filter-material"]').click();
   await step(page, 1);
@@ -694,28 +694,28 @@ async function inventoryCheck(browser) {
     filtered: tile.classList.contains('filtered-out'),
   })));
   assert(category.some(tile => tile.material && !tile.filtered) && category.some(tile => tile.consumable && tile.filtered),
-    'inventário: filtro de categoria esconde as outras categorias');
+    'inventory: category filter hides other categories');
   await page.locator('[data-action="filter-all"]').click();
   await step(page, 1);
 
-  // Contentor seguro: guardar e devolver aos bolsos.
-  await contextAction(page, page.locator('#body-sections .tile[aria-label^="Lata de conserva"]').first(), 'Mover para o seguro');
-  assert((await inventory(page)).containers.safe.some(cell => cell?.id === 'food_can'), 'inventário: mover para o seguro guarda a lata');
-  await contextAction(page, page.locator('#safe-section .tile[aria-label^="Lata de conserva"]').first(), 'Mover para os bolsos');
+  // Safe container: store and return to pockets.
+  await contextAction(page, page.locator('#body-sections .tile[aria-label^="Canned food"]').first(), 'Move to safe');
+  assert((await inventory(page)).containers.safe.some(cell => cell?.id === 'food_can'), 'inventory: move to safe stores the can');
+  await contextAction(page, page.locator('#safe-section .tile[aria-label^="Canned food"]').first(), 'Move to pockets');
   const returned = await inventory(page);
   assert(!returned.containers.safe.some(cell => cell?.id === 'food_can') &&
     Object.entries(returned.containers).some(([slot, cells]) => !['safe', 'holster', 'primary1', 'primary2'].includes(slot) && cells.some(cell => cell?.id === 'food_can')),
-    'inventário: mover para os bolsos devolve a lata');
+    'inventory: move to pockets returns the can');
   await closePanel(page);
 
-  assert(errors.length === 0, `sem erros de consola no inventário (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in the inventory (${errors.join('; ')})`);
   await page.close();
 }
 
 async function containersCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
   await step(page, 1, 0);
-  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `contentores: recolher ${id}`);
+  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `containers: pick up ${id}`);
 
   const fridge = await page.evaluate(() => {
     const g = window.__zm;
@@ -725,51 +725,51 @@ async function containersCheck(browser) {
     g.step(0, 1);
     return { id: entry.id, searched: entry.searched, items: entry.items.length };
   });
-  assert(fridge && !fridge.searched && fridge.items > 0, 'contentores: frigorífico começa por revistar');
+  assert(fridge && !fridge.searched && fridge.items > 0, 'containers: fridge starts unsearched');
   await step(page, 1, 0);
-  assert(await page.locator('#interaction').isVisible() && (await page.locator('#interaction').innerText()).includes('Abrir Frigorífico'),
-    'contentores: prompt anuncia o móvel ao alcance');
+  assert(await page.locator('#interaction').isVisible() && (await page.locator('#interaction').innerText()).includes('Open Fridge'),
+    'containers: prompt announces the furniture in reach');
   await page.keyboard.press('e');
   await step(page, 1);
-  assert(await page.locator('#inventory').isVisible(), 'contentores: E abre o inventário no móvel');
+  assert(await page.locator('#inventory').isVisible(), 'containers: E opens the inventory on the furniture');
   assert(await page.locator('#nearby-list [data-action="container-house_a:fridge-0"]').isVisible(),
-    'contentores: móvel aparece na coluna Ao redor');
+    'containers: furniture appears in the Around you column');
   const opened = await page.evaluate(() => window.__zm.containers().find(c => c.id === 'house_a:fridge-0'));
-  assert(opened.searched && opened.items.length > 0, 'contentores: revistar marca o móvel como visto');
+  assert(opened.searched && opened.items.length > 0, 'containers: searching marks the furniture as seen');
 
   const beforeTake = await itemCounts(page);
   await page.locator('#nearby-list [data-action="take-house_a:fridge-0"]').click();
   await step(page, 1);
   const emptied = await page.evaluate(() => window.__zm.containers().find(c => c.id === 'house_a:fridge-0'));
   const afterTake = await itemCounts(page);
-  assert(emptied.items.length === 0, 'contentores: apanhar tudo esvazia o móvel');
+  assert(emptied.items.length === 0, 'containers: take all empties the furniture');
   assert((afterTake.water_bottle ?? 0) === (beforeTake.water_bottle ?? 0) + 2 &&
     (afterTake.food_can ?? 0) === (beforeTake.food_can ?? 0) + 1 &&
     (afterTake.cooked_meal ?? 0) === (beforeTake.cooked_meal ?? 0) + 1,
-  'contentores: apanhar tudo traz o conteúdo para o inventário');
+  'containers: take all brings the contents into the inventory');
 
-  await contextAction(page, page.locator('#body-sections .tile[aria-label^="Lata de conserva"]').first(), 'Guardar em Frigorífico');
+  await contextAction(page, page.locator('#body-sections .tile[aria-label^="Canned food"]').first(), 'Store in Fridge');
   const deposited = await page.evaluate(() => window.__zm.containers().find(c => c.id === 'house_a:fridge-0').items);
   assert(deposited.length === 1 && deposited[0].id === 'food_can' && deposited[0].quantity === 1,
-    'contentores: guardar item coloca-o no móvel aberto');
-  assert(((await itemCounts(page)).food_can ?? 0) === (beforeTake.food_can ?? 0), 'contentores: guardar transfere sem duplicar');
+    'containers: storing an item places it in the open furniture');
+  assert(((await itemCounts(page)).food_can ?? 0) === (beforeTake.food_can ?? 0), 'containers: storing transfers without duplicating');
 
   await page.locator('#nearby-list .ground-bag.container .cells .tile[role="button"]').first().dblclick();
   await step(page, 1);
   const returned = await page.evaluate(() => window.__zm.containers().find(c => c.id === 'house_a:fridge-0').items);
   assert(returned.length === 0 && ((await itemCounts(page)).food_can ?? 0) === (beforeTake.food_can ?? 0) + 1,
-    'contentores: duplo clique no móvel transfere o item para os bolsos');
+    'containers: double-click on the furniture transfers the item to the pockets');
   await closePanel(page);
 
-  assert(errors.length === 0, `sem erros de consola nos contentores (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in containers (${errors.join('; ')})`);
   await page.close();
 }
 
 async function craftingSkillsCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
   await step(page, 1, 0);
-  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `crafting: recolher ${id}`);
-  assert(await pickItem(page, 'cloth_rags'), 'crafting: recolher trapos do chão');
+  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `crafting: pick up ${id}`);
+  assert(await pickItem(page, 'cloth_rags'), 'crafting: pick up rags from the ground');
   const washing = await page.evaluate(() => {
     const g = window.__zm;
     const entry = g.containers().find(c => c.kind === 'washing_machine');
@@ -778,64 +778,64 @@ async function craftingSkillsCheck(browser) {
     g.step(0, 1);
     return { id: entry.id };
   });
-  assert(!!washing, 'crafting: máquina de lavar presente');
+  assert(!!washing, 'crafting: washing machine present');
   await takeContainer(page, washing.id);
-  assert(await pickItem(page, 'laptop'), 'crafting: recolher portátil');
-  assert(await pickItem(page, 'wire_spool'), 'crafting: recolher bobina de fio');
+  assert(await pickItem(page, 'laptop'), 'crafting: pick up laptop');
+  assert(await pickItem(page, 'wire_spool'), 'crafting: pick up wire spool');
 
   const before = await itemCounts(page);
-  assert((before.cloth_rags ?? 0) >= 3 && before.laptop === 1 && (before.wire_spool ?? 0) >= 1, 'crafting: ingredientes preparados');
+  assert((before.cloth_rags ?? 0) >= 3 && before.laptop === 1 && (before.wire_spool ?? 0) >= 1, 'crafting: ingredients ready');
   const gated = await page.evaluate(() => window.__zm.craft('circuit_board'));
-  assert(gated.ok === false && gated.message === 'Aproxima-te da estação: Bancada.', 'crafting: receita de bancada recusada longe da estação');
+  assert(gated.ok === false && gated.message === 'Move closer to the station: Workbench.', 'crafting: workbench recipe refused away from the station');
   const unchanged = await itemCounts(page);
-  assert(unchanged.laptop === before.laptop && unchanged.wire_spool === before.wire_spool, 'crafting: recusa não consome ingredientes');
+  assert(unchanged.laptop === before.laptop && unchanged.wire_spool === before.wire_spool, 'crafting: refusal does not consume ingredients');
 
   const skillsBefore = await skills(page);
   const rope = await page.evaluate(() => window.__zm.craft('rope'));
-  assert(rope.ok === true && rope.message === 'Fabricado · Corda improvisada', 'crafting: receita à mão produz corda');
+  assert(rope.ok === true && rope.message === 'Crafted · Makeshift rope', 'crafting: hand recipe makes rope');
   const afterRope = await itemCounts(page);
   assert((afterRope.cloth_rags ?? 0) === (before.cloth_rags ?? 0) - 3 && (afterRope.rope ?? 0) === (before.rope ?? 0) + 1,
-    'crafting: receita à mão consome 3 trapos e dá 1 corda');
+    'crafting: hand recipe consumes 3 rags and gives 1 rope');
   const skillsAfterRope = await skills(page);
-  assert(skillsBefore['Machado'].level === 1 && skillsBefore['Machado'].xp.startsWith('0 / 50') &&
-    skillsAfterRope['Machado'].level === 1 && skillsAfterRope['Machado'].xp.startsWith('10 / 50'),
-  'crafting: XP de Machado sobe com a corda');
+  assert(skillsBefore['Woodcutting'].level === 1 && skillsBefore['Woodcutting'].xp.startsWith('0 / 50') &&
+    skillsAfterRope['Woodcutting'].level === 1 && skillsAfterRope['Woodcutting'].xp.startsWith('10 / 50'),
+  'crafting: Woodcutting XP rises with the rope');
   await closePanel(page);
 
   await page.evaluate(() => { window.__zm.setPos(-23.8, -12.3); window.__zm.step(0, 1); });
   const board = await page.evaluate(() => window.__zm.craft('circuit_board'));
-  assert(board.ok === true && board.message === 'Fabricado · Placa eletrónica', 'crafting: receita de bancada produz placa');
+  assert(board.ok === true && board.message === 'Crafted · Circuit board', 'crafting: workbench recipe produces a board');
   const afterBoard = await itemCounts(page);
   assert((afterBoard.laptop ?? 0) === 0 && (afterBoard.wire_spool ?? 0) === (before.wire_spool ?? 0) - 1 && (afterBoard.circuit_board ?? 0) === 1,
-    'crafting: bancada consome portátil e bobina e dá placa');
+    'crafting: workbench consumes laptop and spool and gives a board');
   const skillsAfterBoard = await skills(page);
-  assert(skillsAfterBoard['Eletrónica'].level === 2 && skillsAfterBoard['Eletrónica'].xp.startsWith('23 / 62'),
-    'crafting: XP de Eletrónica inclui o bónus de estudante');
+  assert(skillsAfterBoard['Electronics'].level === 2 && skillsAfterBoard['Electronics'].xp.startsWith('23 / 62'),
+    'crafting: Electronics XP includes the student bonus');
   await closePanel(page);
 
-  assert(errors.length === 0, `sem erros de consola no crafting (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in crafting (${errors.join('; ')})`);
   await page.close();
 }
 
 async function combatCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
   await step(page, 1, 0);
-  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `combate: recolher ${id}`);
-  assert(await pickItem(page, 'pistol'), 'combate: recolher pistola');
-  assert(await pickItem(page, 'ammo_box'), 'combate: recolher caixa de munições');
+  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `combat: pick up ${id}`);
+  assert(await pickItem(page, 'pistol'), 'combat: pick up pistol');
+  assert(await pickItem(page, 'ammo_box'), 'combat: pick up ammo box');
   const skillsBefore = await skills(page);
   await closePanel(page);
 
-  // Recarregar com R: abre a caixa e carrega 12 balas.
+  // Reload with R: opens the box and loads 12 rounds.
   await page.evaluate(() => { const g = window.__zm; g.equip('pistol'); g.setAmmo(0); g.step(0, 1); });
   await step(page, 1);
-  assert((await page.locator('#ammo').innerText()) === '0 balas', 'combate: HUD mostra munição da pistola');
+  assert((await page.locator('#ammo').innerText()) === '0 rounds', 'combat: HUD shows pistol ammo');
   await page.keyboard.press('r');
   await step(page, 1);
-  assert((await inventory(page)).ammo === 12 && ((await itemCounts(page)).ammo_box ?? 0) === 0, 'combate: R abre a caixa e carrega 12 balas');
-  assert((await page.locator('#ammo').innerText()) === '12 balas', 'combate: HUD atualiza após recarga');
+  assert((await inventory(page)).ammo === 12 && ((await itemCounts(page)).ammo_box ?? 0) === 0, 'combat: R opens the box and loads 12 rounds');
+  assert((await page.locator('#ammo').innerText()) === '12 rounds', 'combat: HUD updates after reload');
 
-  // Arma de fogo: dois tiros abatem o zombie_a de (17, 6) e largam saque.
+  // Firearm: two shots kill zombie_a at (17, 6) and drop loot.
   const ranged = await page.evaluate(() => {
     const g = window.__zm;
     const target = () => g.entities().find(e => e.kind === 'zombie_a' && Math.abs(e.x - 17) < 5 && Math.abs(e.z - 6) < 5 && e.mode !== 'dead');
@@ -857,22 +857,22 @@ async function combatCheck(browser) {
       loot: g.pickups().filter(p => p.stacks.some(s => s.id === 'cloth_rags') && Math.hypot(p.x - 17, p.z - 6) < 4).length,
     };
   });
-  assert(ranged.shots.length === 2 && ranged.shots[0].anim === 'PistolShoot', 'combate: pistola dispara com animação PistolShoot');
+  assert(ranged.shots.length === 2 && ranged.shots[0].anim === 'PistolShoot', 'combat: pistol fires with PistolShoot animation');
   assert(ranged.shots[0].ammoBefore === 12 && ranged.shots[0].ammoAfter === 11 && !ranged.shots[0].dead,
-    'combate: disparo gasta bala e fere sem abater');
-  assert(ranged.dead && ranged.shots[1].dead && ranged.ammo === 10, 'combate: segundo disparo abate o zombie');
-  assert(ranged.loot > 0, 'combate: zombie abatido larga saque');
+    'combat: shot spends a round and hurts without killing');
+  assert(ranged.dead && ranged.shots[1].dead && ranged.ammo === 10, 'combat: second shot kills the zombie');
+  assert(ranged.loot > 0, 'combat: killed zombie drops loot');
 
-  // Sem munição não dispara e avisa.
+  // With no ammo it does not fire and warns.
   const dry = await page.evaluate(() => {
     const g = window.__zm;
     g.setAmmo(0); g.equip('pistol'); g.step(0, 1);
     g.attack(); g.step(1 / 60, 15);
     return { ammo: g.inventory().ammo, toast: document.querySelector('#toasts')?.innerText ?? '' };
   });
-  assert(dry.ammo === 0 && dry.toast.includes('Sem balas'), 'combate: sem munição não dispara e avisa');
+  assert(dry.ammo === 0 && dry.toast.includes('No ammo'), 'combat: without ammo it does not fire and warns');
 
-  // Corpo a corpo: faca abate três zombies e sobe a competência.
+  // Melee: knife kills three zombies and raises the skill.
   const melee = await page.evaluate(() => {
     const g = window.__zm;
     g.equip('knife'); g.setAmmo(0); g.step(0, 1);
@@ -904,32 +904,32 @@ async function combatCheck(browser) {
     }
     return results;
   });
-  assert(melee.every(entry => !entry.missing && entry.dead), 'combate: corpo a corpo abate os zombies');
+  assert(melee.every(entry => !entry.missing && entry.dead), 'combat: melee kills the zombies');
   assert(melee[0].kind === 'zombie_a' && melee[0].hits === 2 && melee[0].aliveAfterFirst && melee[0].anims.includes('AttackStab'),
-    'combate: faca fere na primeira vez e abate na segunda com AttackStab');
+    'combat: knife hurts on the first hit and kills on the second with AttackStab');
   const skillsAfter = await skills(page);
-  assert(skillsBefore['Corpo a corpo'].level === 1 && skillsAfter['Corpo a corpo'].level >= 2,
-    'combate: XP de corpo a corpo sobe de nível');
+  assert(skillsBefore['Melee'].level === 1 && skillsAfter['Melee'].level >= 2,
+    'combat: Melee XP levels up');
   await closePanel(page);
 
-  assert(errors.length === 0, `sem erros de consola no combate (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in combat (${errors.join('; ')})`);
   await page.close();
 }
 
 async function vitalsDeathCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
   await step(page, 1, 0);
-  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `vitais: recolher ${id}`);
+  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `vitals: pick up ${id}`);
 
-  // Fome, sede e energia descem com o tempo.
+  // Hunger, thirst and energy drop over time.
   await page.evaluate(() => { window.__zm.setPos(29, 29); window.__zm.step(0, 1); });
   const full = await vitals(page);
   await step(page, 60, 1);
   const aged = await vitals(page);
   assert(aged.hunger < full.hunger && aged.thirst < full.thirst && aged.energy < full.energy && aged.hp === full.hp,
-    'vitais: fome, sede e energia descem com o tempo');
+    'vitals: hunger, thirst and energy drop over time');
 
-  // Sprint gasta stamina e sede; parar recupera stamina.
+  // Sprint spends stamina and thirst; stopping restores stamina.
   await page.evaluate(() => { window.__zm.setPos(25, 28); window.__zm.step(0, 1); });
   const beforeSprint = await vitals(page);
   await page.evaluate(() => window.__zm.setInput(['shift', 'w']));
@@ -937,30 +937,30 @@ async function vitalsDeathCheck(browser) {
   const sprinted = await vitals(page);
   await page.evaluate(() => window.__zm.setInput([]));
   assert(sprinted.stamina < beforeSprint.stamina - 15 && sprinted.thirst < beforeSprint.thirst,
-    'vitais: correr gasta stamina e mais sede');
+    'vitals: sprinting spends stamina and more thirst');
   await step(page, 120);
   const rested = await vitals(page);
-  assert(rested.stamina > sprinted.stamina, 'vitais: stamina recupera em repouso');
+  assert(rested.stamina > sprinted.stamina, 'vitals: stamina recovers at rest');
 
-  // Um golpe de zombie baixa a vida; a ligadura recupera.
+  // A zombie hit lowers health; the bandage restores it.
   await page.evaluate(() => { window.__zm.setPos(-7, -5); window.__zm.step(0, 1); });
   const hurt = await page.evaluate(() => {
     const g = window.__zm;
     for (let frames = 0; frames < 180 && g.vitals().hp === 100; frames += 5) g.step(1 / 60, 5);
     return { hp: g.vitals().hp };
   });
-  assert(hurt.hp < 100, 'vitais: zombie fere o jogador ao alcance');
+  assert(hurt.hp < 100, 'vitals: zombie hurts the player in reach');
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   const beforeHeal = await vitals(page);
   const bandageSlot = (await inventory(page)).hotbar.indexOf('bandage');
-  assert(bandageSlot >= 0, 'vitais: ligadura está num atalho');
+  assert(bandageSlot >= 0, 'vitals: bandage is in a shortcut');
   await page.keyboard.press(String(bandageSlot + 1));
   await step(page, 1);
   assert((await vitals(page)).hp > beforeHeal.hp && !(await inventory(page)).containers.safe.some(cell => cell?.id === 'bandage'),
-    'vitais: ligadura recupera vida e é consumida');
+    'vitals: bandage restores health and is consumed');
 
-  // Morte junto ao zombie_b: saco de saque, respawn no abrigo e seguro intacto.
-  assert(await pickItem(page, 'food_can'), 'vitais: recolher lata para o saco');
+  // Death near zombie_b: loot bag, respawn at the hideout and safe container intact.
+  assert(await pickItem(page, 'food_can'), 'vitals: pick up can for the bag');
   const death = await page.evaluate(() => {
     const g = window.__zm;
     const mob = g.entities().find(e => e.kind === 'zombie_b' && e.mode !== 'dead');
@@ -979,15 +979,15 @@ async function vitalsDeathCheck(browser) {
       containers: state.containers, equipped: state.equipped, ammo: state.ammo, pickups: g.pickups(),
     };
   });
-  assert(death.frames < 900 && Math.hypot(death.pos.x + 26, death.pos.z + 4.65) < 0.05, 'vitais: morte devolve o jogador ao abrigo');
+  assert(death.frames < 900 && Math.hypot(death.pos.x + 26, death.pos.z + 4.65) < 0.05, 'vitals: death returns the player to the hideout');
   assert(death.vitals.hp === 100 && death.vitals.hunger > 99.9 && death.vitals.thirst > 99.9 && death.vitals.energy > 99.9,
-    'vitais: respawn repõe os vitais');
+    'vitals: respawn restores vitals');
   assert(!death.clothing.torso && !death.clothing.legs && !death.clothing.backpack && death.equipped === null && death.ammo === 0,
-    'vitais: respawn esvazia roupa, armas e munição');
-  assert(JSON.stringify(death.containers.safe) === JSON.stringify(death.before.safe), 'vitais: contentor seguro sobrevive à morte');
+    'vitals: respawn clears clothing, weapons and ammo');
+  assert(JSON.stringify(death.containers.safe) === JSON.stringify(death.before.safe), 'vitals: safe container survives death');
   const bag = death.pickups.find(p => p.bag);
   assert(!!bag && ['tshirt', 'jeans', 'backpack', 'knife', 'food_can'].every(id => bag.stacks.some(s => s.id === id)),
-    'vitais: saco de saque guarda roupa, arma e itens');
+    'vitals: loot bag holds clothing, weapon and items');
   const bagPick = await page.evaluate(() => {
     const g = window.__zm;
     const entry = g.pickups().find(p => p.bag);
@@ -998,11 +998,11 @@ async function vitalsDeathCheck(browser) {
     return { ok, clothing: state.clothing, holster: state.containers.holster, stacks: state.stacks, safe: state.containers.safe };
   });
   assert(bagPick?.ok && bagPick.clothing.torso === 'tshirt' && bagPick.clothing.legs === 'jeans' && bagPick.clothing.backpack === 'backpack',
-    'vitais: apanhar o saco recupera a roupa');
+    'vitals: picking up the bag recovers clothing');
   assert(bagPick.holster.some(cell => cell?.id === 'knife') && bagPick.stacks.some(stack => stack.id === 'food_can') &&
-    bagPick.safe.some(cell => cell?.id === 'water_bottle'), 'vitais: apanhar o saco recupera arma e itens e mantém o seguro');
+    bagPick.safe.some(cell => cell?.id === 'water_bottle'), 'vitals: picking up the bag recovers weapon and items and keeps the safe container');
 
-  assert(errors.length === 0, `sem erros de consola nos vitais (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in vitals (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -1041,46 +1041,56 @@ async function saveLoadCheck(browser) {
     g.equip('pistol'); g.setAmmo(7); g.step(0, 1);
     return { picked, rope, upgrade, stacks: g.inventory().stacks.map(s => s.id + 'x' + s.quantity), ammo: g.inventory().ammo };
   });
-  assert(setup.picked.tshirt && setup.picked.jeans && setup.picked.backpack && setup.picked.pistol, 'save/load: estado preparado com roupa e pistola');
-  assert(setup.rope.ok && setup.upgrade.ok, 'save/load: corda e melhoria da horta fabricadas');
+  assert(setup.picked.tshirt && setup.picked.jeans && setup.picked.backpack && setup.picked.pistol, 'save/load: state ready with clothing and pistol');
+  assert(setup.rope.ok && setup.upgrade.ok, 'save/load: rope and garden upgrade crafted');
 
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('zona_morta_save_v1') ?? 'null'));
-  assert(saved !== null, 'save/load: gravação existe no localStorage fora de #debug');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('fallow_save_v1') ?? 'null'));
+  assert(saved !== null, 'save/load: save exists in localStorage outside #debug');
   assert(saved.inventory.equipped === 'pistol' && saved.inventory.ammo === 7 &&
     saved.inventory.clothing.torso === 'tshirt' && saved.inventory.clothing.legs === 'jeans' && saved.inventory.clothing.backpack === 'backpack',
-  'save/load: inventário, roupa e arma guardados');
+  'save/load: inventory, clothing and weapon saved');
   const savedSkills = JSON.parse(saved.skills);
-  assert(savedSkills.skills.woodcutting.xp > 0 && savedSkills.skills.farming.xp > 0, 'save/load: XP das skills guardada');
-  assert(saved.stations.levels.garden_plot === 2, 'save/load: melhoria da estação guardada');
+  assert(savedSkills.skills.woodcutting.xp > 0 && savedSkills.skills.farming.xp > 0, 'save/load: skill XP saved');
+  assert(saved.stations.levels.garden_plot === 2, 'save/load: station upgrade saved');
   const savedFridge = saved.containers.find(entry => entry.id === 'house_a:fridge-0');
-  assert(savedFridge?.searched === true && savedFridge.items.length === 0, 'save/load: estado do móvel guardado');
+  assert(savedFridge?.searched === true && savedFridge.items.length === 0, 'save/load: furniture state saved');
 
   await page.goto('file://' + html);
-  await page.waitForFunction(() => document.querySelector('#equipped')?.textContent === 'Pistola 9 mm', null, { timeout: 20000 });
-  assert((await page.locator('#ammo').innerText()) === '7 balas', 'save/load: HUD recarrega arma e munição guardadas');
+  await page.waitForFunction(() => document.querySelector('#equipped')?.textContent === '9 mm pistol', null, { timeout: 20000 });
+  assert((await page.locator('#ammo').innerText()) === '7 rounds', 'save/load: HUD reloads saved weapon and ammo');
   await page.keyboard.press('Tab');
   await page.waitForSelector('#inventory:not([hidden])');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const gear = await page.locator('#body-sections .gear-card strong').allInnerTexts();
-  assert(gear.includes('Camisola') && gear.includes('Calças de ganga') && gear.includes('Mochila'),
-    'save/load: roupa vestida recarregada no painel');
+  assert(gear.includes('T-shirt') && gear.includes('Jeans') && gear.includes('Backpack'),
+    'save/load: worn clothing reloaded in the panel');
   await page.locator('#show-skills').click();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const skillRows = await page.locator('#skill-panel .skill').evaluateAll(rows => Object.fromEntries(rows.map(row => [
     row.querySelector('strong')?.textContent ?? '', row.querySelector('small')?.textContent ?? '',
   ])));
-  assert(skillRows['Machado']?.includes('10 / 50 XP') && skillRows['Agricultura']?.includes('20 / 50 XP'),
-    'save/load: XP das skills recarregada no painel');
+  assert(skillRows['Woodcutting']?.includes('10 / 50 XP') && skillRows['Farming']?.includes('20 / 50 XP'),
+    'save/load: skill XP reloaded in the panel');
 
-  assert(errors.length === 0, `sem erros de consola no save/load (${errors.join('; ')})`);
+  // Old saves under the previous key still load and move to the new key.
+  await page.evaluate(data => {
+    localStorage.removeItem('fallow_save_v1');
+    localStorage.setItem('zona_morta_save_v1', JSON.stringify(data));
+  }, saved);
+  await page.goto('file://' + html);
+  await page.waitForFunction(() => document.querySelector('#equipped')?.textContent === '9 mm pistol', null, { timeout: 20000 });
+  assert((await page.locator('#ammo').innerText()) === '7 rounds', 'save/load: legacy save key still loads');
+  assert(await page.evaluate(() => localStorage.getItem('fallow_save_v1') !== null), 'save/load: legacy save migrates to the new key');
+
+  assert(errors.length === 0, `no console errors in save/load (${errors.join('; ')})`);
   await page.close();
 }
 
 async function uiCheck(browser) {
   const { page, errors } = await open(browser, '&x=2&z=6&zoom=6', { width: 1280, height: 900 });
   await step(page, 1, 0);
-  assert(await page.locator('#hud').isVisible(), 'UI: HUD visível no arranque');
-  assert(await page.locator('#inventory').isHidden() && await page.locator('#help').isHidden(), 'UI: painéis fechados no arranque');
+  assert(await page.locator('#hud').isVisible(), 'UI: HUD visible on start');
+  assert(await page.locator('#inventory').isHidden() && await page.locator('#help').isHidden(), 'UI: panels closed on start');
 
   const map = await page.evaluate(() => {
     const canvas = document.querySelector('#minimap-canvas');
@@ -1093,87 +1103,87 @@ async function uiCheck(browser) {
     }
     return { width: canvas.width, height: canvas.height, colors: colors.size, lit };
   });
-  assert(map.width === 132 && map.height === 132 && map.colors > 3 && map.lit > 20, 'UI: minimapa desenha o mapa e o jogador');
+  assert(map.width === 132 && map.height === 132 && map.colors > 3 && map.lit > 20, 'UI: minimap draws the map and the player');
 
   await page.keyboard.press('Tab');
   await step(page, 1);
   assert(await page.locator('#inventory').isVisible() && await page.locator('#equipment-panel').isVisible(),
-    'UI: Tab abre o painel de equipamento');
+    'UI: Tab opens the equipment panel');
   assert(await page.locator('#recipe-panel').isHidden() && await page.locator('#skill-panel').isHidden(),
-    'UI: separadores começam no inventário');
+    'UI: tabs start on the inventory');
   await page.locator('#show-crafting').click();
   await step(page, 1);
   assert(await page.locator('#recipe-panel').isVisible() && await page.locator('#equipment-panel').isHidden(),
-    'UI: separador Crafting troca o painel');
+    'UI: Crafting tab switches the panel');
   assert((await page.locator('#recipe-list .recipe').count()) > 0 && (await page.locator('#station-filters button').count()) === 5,
-    'UI: crafting lista receitas e estações');
+    'UI: crafting lists recipes and stations');
   await page.locator('[data-action="filter-workbench"]').click();
   await step(page, 1);
   assert((await page.locator('#recipe-list .recipe').count()) > 0 &&
     await page.locator('[data-action="filter-workbench"]').getAttribute('aria-pressed') === 'true',
-  'UI: filtro de bancada mostra receitas da estação');
+  'UI: workbench filter shows station recipes');
   await page.locator('#show-skills').click();
   await step(page, 1);
   assert(await page.locator('#skill-panel').isVisible() && (await page.locator('#skill-panel .skill').count()) === 13 &&
-    (await page.locator('#skill-panel .attributes > div').count()) === 4, 'UI: separador Skills lista atributos e competências');
+    (await page.locator('#skill-panel .attributes > div').count()) === 4, 'UI: Skills tab lists attributes and skills');
   await page.keyboard.press('Escape');
   await step(page, 1);
-  assert(await page.locator('#inventory').isHidden(), 'UI: Esc fecha o inventário');
+  assert(await page.locator('#inventory').isHidden(), 'UI: Esc closes the inventory');
   await page.keyboard.press('c');
   await step(page, 1);
   assert(await page.locator('#inventory').isVisible() && await page.locator('#recipe-panel').isVisible(),
-    'UI: C abre diretamente o crafting');
+    'UI: C opens crafting directly');
   await page.keyboard.press('i');
   await step(page, 1);
-  assert(await page.locator('#inventory').isHidden(), 'UI: I fecha o painel');
+  assert(await page.locator('#inventory').isHidden(), 'UI: I closes the panel');
 
   await page.keyboard.press('h');
   await step(page, 1);
   assert(await page.locator('#help').isVisible() && await page.locator('#help-toggle').getAttribute('aria-expanded') === 'true',
-    'UI: H abre ajuda e definições');
+    'UI: H opens help and settings');
   const helpText = await page.locator('#help').innerText();
-  assert(helpText.includes('Atalhos') && helpText.includes('Definições'), 'UI: ajuda mostra atalhos e definições');
+  assert(helpText.includes('Keys') && helpText.includes('Settings'), 'UI: help shows keys and settings');
   await page.locator('#setting-minimap').click();
   await step(page, 1);
   assert(await page.locator('#setting-minimap').getAttribute('aria-pressed') === 'false' &&
     await page.evaluate(() => document.documentElement.classList.contains('ui-no-minimap')),
-  'UI: definição do minimapa desliga o minimapa');
+  'UI: minimap setting turns off the minimap');
   await page.locator('#setting-sound').click();
   await step(page, 1);
   assert(await page.locator('#sound-toggle').getAttribute('aria-pressed') === 'false' &&
-    (await page.locator('#setting-sound strong').innerText()) === 'Desligado', 'UI: definição de som silencia o jogo');
+    (await page.locator('#setting-sound strong').innerText()) === 'Off', 'UI: sound setting silences the game');
   await page.locator('#settings-reset').click();
   await step(page, 1);
   assert(await page.locator('#setting-minimap').getAttribute('aria-pressed') === 'true' &&
     await page.locator('#sound-toggle').getAttribute('aria-pressed') === 'true' &&
     await page.evaluate(() => !document.documentElement.classList.contains('ui-no-minimap')),
-  'UI: repor definições restaura os valores');
+  'UI: reset settings restores the values');
   await page.keyboard.press('Escape');
   await step(page, 1);
-  assert(await page.locator('#help').isHidden(), 'UI: Esc fecha a ajuda');
+  assert(await page.locator('#help').isHidden(), 'UI: Esc closes help');
   await page.keyboard.press('h');
   await step(page, 1);
   await page.keyboard.press('h');
   await step(page, 1);
-  assert(await page.locator('#help').isHidden(), 'UI: H volta a fechar a ajuda');
+  assert(await page.locator('#help').isHidden(), 'UI: H closes help again');
 
   await page.evaluate(() => { window.__zm.setTime(22); window.__zm.setWeather('chuva'); window.__zm.step(0, 1); });
   await step(page, 1);
-  assert((await page.locator('#clock').innerText()) === '22:00', 'UI: relógio mostra a hora definida');
-  assert((await page.locator('#conditions').getAttribute('title')) === 'Noite · Chuva', 'UI: condições mostram noite e chuva');
-  assert(await page.locator('#moodles').isVisible() && (await page.locator('#moodles').innerText()).includes('Molhado'),
-    'UI: moodles avisam do estado molhado');
+  assert((await page.locator('#clock').innerText()) === '22:00', 'UI: clock shows the set time');
+  assert((await page.locator('#conditions').getAttribute('title')) === 'Night · Rain', 'UI: conditions show night and rain');
+  assert(await page.locator('#moodles').isVisible() && (await page.locator('#moodles').innerText()).includes('Wet'),
+    'UI: moodles warn about the wet state');
   await page.evaluate(() => { window.__zm.setWeather('limpo'); window.__zm.step(0, 1); });
   await step(page, 1);
-  assert(await page.locator('#moodles').isHidden(), 'UI: moodles desaparecem sem avisos');
+  assert(await page.locator('#moodles').isHidden(), 'UI: moodles disappear without warnings');
   await page.keyboard.press('f');
   await step(page, 1);
-  assert(await page.locator('#flashlight-toggle').getAttribute('aria-pressed') === 'true', 'UI: F liga a lanterna');
+  assert(await page.locator('#flashlight-toggle').getAttribute('aria-pressed') === 'true', 'UI: F turns the flashlight on');
   await page.keyboard.press('f');
   await step(page, 1);
-  assert(await page.locator('#flashlight-toggle').getAttribute('aria-pressed') === 'false', 'UI: F desliga a lanterna');
+  assert(await page.locator('#flashlight-toggle').getAttribute('aria-pressed') === 'false', 'UI: F turns the flashlight off');
 
-  assert(errors.length === 0, `sem erros de consola na UI (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in the UI (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -1183,54 +1193,54 @@ async function marketQuestsCheck(browser) {
 
   const first = await page.evaluate(() => window.__zm.quests());
   assert(first.completed.includes('estacao') && first.active === 'primeiro_saque',
-    'objetivos: proximidade da estação conclui o primeiro objetivo');
-  assert(await pickItem(page, 'tshirt'), 'objetivos: recolher um item para o primeiro saque');
+    'quests: station proximity completes the first objective');
+  assert(await pickItem(page, 'tshirt'), 'quests: pick up an item for the first loot');
   const second = await page.evaluate(() => window.__zm.quests());
-  assert(second.active === 'refeicao_quente', 'objetivos: primeiro saque avança a cadeia');
-  assert(await pickItem(page, 'food_can'), 'objetivos: recolher comida para a refeição');
+  assert(second.active === 'refeicao_quente', 'quests: first loot advances the chain');
+  assert(await pickItem(page, 'food_can'), 'quests: pick up food for the meal');
   await page.evaluate(() => { window.__zm.setPos(-29.8, -9.5); window.__zm.step(0, 1); });
   await step(page, 1);
   const meal = await page.evaluate(() => window.__zm.craft('cooked_meal'));
-  assert(meal.ok === true, 'objetivos: cozinhar refeição na fogueira');
-  assert(await pickItem(page, 'cloth_rags'), 'objetivos: recolher trapos para a ligadura');
-  assert(await pickItem(page, 'alcohol_bottle'), 'objetivos: recolher álcool para a ligadura');
+  assert(meal.ok === true, 'quests: cook a meal at the campfire');
+  assert(await pickItem(page, 'cloth_rags'), 'quests: pick up rags for the bandage');
+  assert(await pickItem(page, 'alcohol_bottle'), 'quests: pick up alcohol for the bandage');
   const bandage = await page.evaluate(() => window.__zm.craft('bandage'));
-  assert(bandage.ok === true, 'objetivos: fabricar ligadura à mão');
+  assert(bandage.ok === true, 'quests: craft a bandage by hand');
   const fourth = await page.evaluate(() => window.__zm.quests());
   assert(fourth.active === 'mercado_negro' && fourth.completed.length === 4,
-    'objetivos: refeição e ligadura concluem os objetivos intermédios');
+    'quests: meal and bandage complete the middle objectives');
   await page.keyboard.press('j');
   await step(page, 1);
-  assert(await page.locator('#quests').isVisible(), 'objetivos: J abre o diário');
-  assert((await page.locator('#quests-list .quest-card').count()) === 5, 'objetivos: diário lista os cinco objetivos');
+  assert(await page.locator('#quests').isVisible(), 'quests: J opens the journal');
+  assert((await page.locator('#quests-list .quest-card').count()) === 5, 'quests: journal lists the five objectives');
   await page.keyboard.press('Escape');
   await step(page, 1);
-  assert(await page.locator('#quests').isHidden(), 'objetivos: Esc fecha o diário');
+  assert(await page.locator('#quests').isHidden(), 'quests: Esc closes the journal');
 
   await page.evaluate(() => { window.__zm.setPos(-18.5, -11.7); window.__zm.step(0, 1); });
   await step(page, 1);
-  assert((await page.locator('#interaction').innerText()).includes('Abrir Mercado Negro'),
-    'mercado: rádio mostra o prompt de interação');
+  assert((await page.locator('#interaction').innerText()).includes('Open Black Market'),
+    'market: radio shows the interaction prompt');
   await page.keyboard.press('e');
   await step(page, 1);
-  assert(await page.locator('#market').isVisible(), 'mercado: E abre o Mercado Negro');
+  assert(await page.locator('#market').isVisible(), 'market: E opens the Black Market');
   await page.keyboard.press('h');
   await step(page, 1);
   assert(await page.locator('#help').isVisible() && await page.locator('#market').isHidden(),
-    'mercado: H fecha o mercado e abre a ajuda');
+    'market: H closes the market and opens help');
   await page.keyboard.press('Escape');
   await step(page, 1);
   await page.keyboard.press('e');
   await step(page, 1);
-  assert(await page.locator('#market').isVisible(), 'mercado: E reabre o mercado');
+  assert(await page.locator('#market').isVisible(), 'market: E reopens the market');
 
   await page.locator('#market-tab-sell').click();
   await step(page, 1);
   assert(await page.locator('[data-action="market-sell-tshirt"]').count() === 0,
-    'mercado: roupa vestida não aparece na lista de venda');
+    'market: worn clothing does not appear in the sell list');
   await page.keyboard.press('Escape');
   await step(page, 1);
-  assert(await pickItem(page, 'water_bottle'), 'mercado: recolher água para vender');
+  assert(await pickItem(page, 'water_bottle'), 'market: pick up water to sell');
   await page.evaluate(() => { window.__zm.setPos(-18.5, -11.7); window.__zm.step(0, 1); });
   await step(page, 1);
   await page.keyboard.press('e');
@@ -1243,9 +1253,9 @@ async function marketQuestsCheck(browser) {
   await step(page, 1);
   let state = await page.evaluate(() => ({ inv: window.__zm.inventory(), market: window.__zm.market(), quests: window.__zm.quests() }));
   const coinsAfterSell = state.inv.stacks.find(stack => stack.id === 'crypto_coin')?.quantity ?? 0;
-  assert(coinsAfterSell === 12 && state.market.traded === 12, 'mercado: vender itens credita moedas e valor negociado');
+  assert(coinsAfterSell === 12 && state.market.traded === 12, 'market: selling items credits coins and traded value');
   assert(state.quests.completed.includes('mercado_negro') && state.quests.active === null,
-    'objetivos: primeira troca no mercado conclui a cadeia');
+    'quests: first trade on the market completes the chain');
 
   await page.locator('#market-tab-buy').click();
   await step(page, 1);
@@ -1254,10 +1264,10 @@ async function marketQuestsCheck(browser) {
   state = await page.evaluate(() => ({ inv: window.__zm.inventory(), market: window.__zm.market() }));
   const coinsAfterBuy = state.inv.stacks.find(stack => stack.id === 'crypto_coin')?.quantity ?? 0;
   assert(coinsAfterBuy === 6 && state.market.stock.bandage === 5,
-    'mercado: comprar debita moedas e reduz o stock');
+    'market: buying debits coins and reduces stock');
   await page.keyboard.press('Escape');
   await step(page, 1);
-  assert(await page.locator('#market').isHidden(), 'mercado: Esc fecha o mercado');
+  assert(await page.locator('#market').isHidden(), 'market: Esc closes the market');
 
   await page.evaluate(() => { window.__zm.setPos(-23.8, -12.3); window.__zm.step(0, 1); });
   await step(page, 1);
@@ -1267,9 +1277,9 @@ async function marketQuestsCheck(browser) {
   await step(page, 1);
   assert(await page.locator('#recipe-list [data-action="workbench_stage_1"]').count() === 0 &&
     await page.locator('#recipe-list [data-action="gpu_rig"]').count() === 1,
-  'estacoes: bancada sem receita redundante e com estrutura do rig');
+  'stations: workbench without redundant recipe and with rig frame');
   assert(await page.evaluate(() => window.__zm.stations().extras.base === false),
-    'estacoes: rig de GPUs começa sem estrutura base');
+    'stations: GPU rig starts without base frame');
   await closePanel(page);
 
   await page.evaluate(() => { window.__zm.setPos(-28.8, -12.3); window.__zm.step(0, 1); });
@@ -1279,9 +1289,9 @@ async function marketQuestsCheck(browser) {
   await page.locator('[data-action="filter-workbench"]').click();
   await step(page, 1);
   assert(await page.locator('#recipe-list .station-note').count() === 0,
-    'estacoes: melhorias ficam alcançáveis junto da estação-alvo');
+    'stations: upgrades stay reachable next to the target station');
 
-  assert(errors.length === 0, `sem erros de consola no mercado e objetivos (${errors.join('; ')})`);
+  assert(errors.length === 0, `no console errors in the market and quests (${errors.join('; ')})`);
   await page.close();
 }
 
@@ -1300,7 +1310,7 @@ try {
   await uiCheck(browser);
   await marketQuestsCheck(browser);
   await cutawayCheck(browser);
-  console.log('VERIFICAÇÃO OK');
+  console.log('VERIFICATION OK');
 } finally {
   await browser.close();
 }
