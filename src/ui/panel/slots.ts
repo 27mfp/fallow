@@ -3,6 +3,7 @@ import { HOTBAR_SIZE, isQuickItem, type Inventory } from '../../inventory';
 import { ITEMS } from '../../items';
 import type { ContainerId } from '../../inventory';
 import { canTransfer, safeToggle, wearTarget, type ItemSource, type ItemTarget } from '../../transfer';
+import { effectiveRange, isWeaponMod, WEAPON_MOD_INFO } from '../../weaponMods';
 import { icon as svgIcon, type UiIcon } from '../icons/ui-glyphs';
 import { weaponDamage } from './format';
 import type { PanelState } from './state';
@@ -81,10 +82,20 @@ export class SlotBuilder {
   itemTip(source: ItemSource) {
     const item = ITEMS[source.id];
     const lines: string[] = [];
-    if (item.weapon) lines.push(`Dano ${weaponDamage(item.weapon)} · Alcance ${formatNumber(item.weapon.range)} m`);
+    const mods = item.weapon ? this.inventory.installedMods(source.id) : [];
+    if (item.weapon) lines.push(`Dano ${weaponDamage(item.weapon)} · Alcance ${formatNumber(effectiveRange(item.weapon, mods))} m`);
+    if (isWeaponMod(source.id)) {
+      lines.push(WEAPON_MOD_INFO[source.id].effect);
+      lines.push('Install on the equipped firearm.');
+    }
+    if (mods.length) {
+      lines.push(`Installed mods: ${mods.map(mod => WEAPON_MOD_INFO[mod].name).join(', ')}`);
+      for (const mod of mods) lines.push(`${WEAPON_MOD_INFO[mod].name}: ${WEAPON_MOD_INFO[mod].effect}`);
+    }
     const equipped = this.inventory.equipped;
     if (item.weapon && equipped && equipped !== source.id && ITEMS[equipped].weapon) {
       const other = ITEMS[equipped].weapon!;
+      const otherMods = this.inventory.installedMods(equipped);
       const delta = (label: string, from: number, to: number, suffix = '') => {
         const diff = to - from;
         const sign = diff > 0 ? '+' : diff < 0 ? '−' : '';
@@ -92,7 +103,7 @@ export class SlotBuilder {
       };
       lines.push(`Equipado: ${ITEMS[equipped].name}`);
       delta('Dano', other.damage, item.weapon.damage);
-      delta('Alcance', other.range, item.weapon.range, ' m');
+      delta('Alcance', effectiveRange(other, otherMods), effectiveRange(item.weapon, mods), ' m');
     }
     if (item.containerSlots) lines.push(`${item.containerSlots} slots`);
     if (item.damageReduction) lines.push(`−${Math.round(item.damageReduction * 100)}% de dano recebido`);
@@ -142,6 +153,13 @@ export class SlotBuilder {
       return hands?.container === source.ref.container && hands.index === source.ref.index
         ? { label: 'Guardar', icon: 'holster', run: this.actions.stow }
         : send('Pôr nas mãos', { kind: 'hands' }, 'hand');
+    }
+    if (isWeaponMod(id)) {
+      return {
+        label: `Install ${WEAPON_MOD_INFO[id].name.toLowerCase()}`,
+        icon: 'use',
+        run: () => this.actions.use(id, source.ref),
+      };
     }
     if (ITEMS[id].consume || id === 'ammo_box') {
       return { label: id === 'ammo_box' ? 'Abrir caixa' : 'Usar', icon: 'use', run: () => this.actions.use(id, source.ref) };

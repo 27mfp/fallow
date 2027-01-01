@@ -50,7 +50,7 @@ export function createMob(
   const mob: Mob = {
     kind, group, pos: { x, z }, home: { x, z }, facing, anim,
     speed: spec.speed, aggro: spec.aggro, attackRange: spec.attackRange,
-    cooldownMax: spec.cooldown, cooldown: 0, attackTimer: 0,
+    cooldownMax: spec.cooldown, cooldown: 0, attackTimer: 0, alertTimer: 0,
     wanderTarget: null, wanderTimer: 0, patrol: null, moving: false,
     mode: spec.wander ? 'idle' : kind === 'raider' ? 'patrol' : 'idle',
     rng: makeRng(seed), hp: spec.hp, maxHp: spec.hp,

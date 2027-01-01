@@ -1,5 +1,6 @@
 import { ITEMS, isItemId, type BodySlot, type ItemId } from '../items';
 import type { ItemQuantity } from '../recipes';
+import { isWeaponMod, normalizeWeaponMods, WEAPON_MOD_INFO, type WeaponModId } from '../weaponMods';
 import { planClothingChange, planExchange } from './clothing';
 import { carriedOnDeath } from './respawn';
 import { changeVital as applyVitalChange, tickVitals, useInventoryItem } from './vitals';
@@ -18,6 +19,8 @@ export class Inventory {
   private hotbar: (ItemId | null)[] = Array(HOTBAR_SIZE).fill(null);
   /** Itens já vistos, para o atalho automático não repor o que o jogador retirou. */
   private known = new Set<ItemId>();
+  /** Installed mods per firearm id. Kept while the firearm stays in the inventory. */
+  private mods: Partial<Record<ItemId, WeaponModId[]>> = {};
   readonly migratedOverflow: Stack[] = [];
   equipped: ItemId | null = null;
   vitals = { ...FULL_VITALS };
@@ -64,13 +67,24 @@ export class Inventory {
       if (typeof value === 'number' && Number.isFinite(value)) this.vitals[key] = clamp(value);
     }
     if (Number.isSafeInteger(saved.ammo) && saved.ammo! >= 0) this.ammo = saved.ammo!;
+    if (saved.weaponMods && typeof saved.weaponMods === 'object') {
+      for (const [id, value] of Object.entries(saved.weaponMods)) {
+        if (!isItemId(id) || ITEMS[id].weapon?.kind !== 'ranged' || !this.countStored(id)) continue;
+        const mods = normalizeWeaponMods(value);
+        if (mods.length) this.mods[id] = mods;
+      }
+    }
   }
 
   snapshot(): InventoryState {
     const containers = copyContainers(this.containers);
+    const weaponMods: Partial<Record<ItemId, WeaponModId[]>> = {};
+    for (const [id, mods] of Object.entries(this.mods) as [ItemId, WeaponModId[]][]) {
+      weaponMods[id] = [...mods];
+    }
     return {
       stacks: stackList(containers), containers, clothing: { ...this.clothing }, hotbar: [...this.hotbar],
-      equipped: this.equipped, vitals: { ...this.vitals }, ammo: this.ammo,
+      equipped: this.equipped, vitals: { ...this.vitals }, ammo: this.ammo, weaponMods,
     };
   }
 
@@ -238,6 +252,9 @@ export class Inventory {
     this.containers = containers;
     this.hotbar = this.hotbar.map(id => id && this.countStored(id) ? id : null);
     if (this.equipped && !this.countStored(this.equipped)) this.equipped = null;
+    for (const id of Object.keys(this.mods) as ItemId[]) {
+      if (!this.countStored(id)) delete this.mods[id];
+    }
     for (const { id } of stackList(containers)) {
       const free = this.hotbar.indexOf(null);
       if (free !== -1 && !this.known.has(id) && !this.hotbar.includes(id) && isQuickItem(id)) this.hotbar[free] = id;
@@ -331,9 +348,30 @@ export class Inventory {
     return true;
   }
 
+  installedMods(id: ItemId | null): WeaponModId[] {
+    return id && this.mods[id] ? [...this.mods[id]!] : [];
+  }
+
+  /** Use one mod item to install it on the equipped firearm. */
+  installMod(mod: WeaponModId, ref = this.firstSlot(mod)): string {
+    if (!ref || this.stackAt(ref)?.id !== mod) return 'Item unavailable.';
+    const equipped = this.equipped;
+    if (!equipped) return 'Equip a firearm first.';
+    const weapon = ITEMS[equipped].weapon;
+    if (!weapon) return 'Equip a firearm first.';
+    if (weapon.kind !== 'ranged') return 'This mod only fits firearms.';
+    const mods = this.mods[equipped] ?? [];
+    if (mods.includes(mod)) return `${WEAPON_MOD_INFO[mod].name} is already installed.`;
+    if (!this.takeOne(ref)) return 'Item unavailable.';
+    this.mods[equipped] = [...mods, mod];
+    this.revision++;
+    return `${WEAPON_MOD_INFO[mod].name} installed.`;
+  }
+
   useItem(id: ItemId, ref = this.firstSlot(id)): string {
     if (!ref || this.stackAt(ref)?.id !== id) return 'Item indisponível.';
     const target = ref;
+    if (isWeaponMod(id)) return this.installMod(id, target);
     return useInventoryItem(id, this.vitals, () => { this.takeOne(target); }, amount => { this.ammo += amount; });
   }
 

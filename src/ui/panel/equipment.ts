@@ -1,8 +1,9 @@
 import { FISTS } from '../../combat';
-import { button, el, formatNumber, get, replaceContents } from '../../dom';
+import { button, el, formatNumber, get, image, replaceContents } from '../../dom';
 import { HOTBAR_SIZE } from '../../inventory';
 import { ITEMS, WEAPON_SLOTS, type WeaponSlot } from '../../items';
 import type { ItemTarget } from '../../transfer';
+import { effectiveRange, WEAPON_MOD_INFO } from '../../weaponMods';
 import type { PanelRenderContext } from './context';
 import { heading, weaponDamage } from './format';
 import { WEAPON_ICONS } from './types';
@@ -53,6 +54,7 @@ function handsCard(ctx: PanelRenderContext) {
   const id = inventory.equipped;
   const ref = inventory.handsRef();
   const weapon = (id && ITEMS[id].weapon) || FISTS;
+  const mods = inventory.installedMods(id);
   const card = el('section', '', 'hands-card');
   const targets: ItemTarget[] = [{ kind: 'hands' }];
   ctx.slots.mark(card, { targets });
@@ -69,10 +71,21 @@ function handsCard(ctx: PanelRenderContext) {
     stats.append(row);
   };
   stat('Dano', weaponDamage(weapon));
-  stat('Alcance', `${formatNumber(weapon.range)} m`);
+  stat('Alcance', `${formatNumber(effectiveRange(weapon, mods))} m`);
   if (weapon.kind === 'ranged') stat('Balas', String(inventory.ammo));
   else stat('Arco', `${weapon.arcDeg}°`);
   info.append(stats);
+  if (mods.length) {
+    const list = el('div', '', 'weapon-mods');
+    list.setAttribute('aria-label', 'Installed mods');
+    for (const mod of mods) {
+      const chip = el('span', '', 'weapon-mod');
+      chip.title = WEAPON_MOD_INFO[mod].effect;
+      chip.append(image(ctx.icon(mod)), el('span', WEAPON_MOD_INFO[mod].name));
+      list.append(chip);
+    }
+    info.append(list);
+  }
   card.append(info);
   if (id) {
     const controls = el('div', '', 'hands-actions');

@@ -6,6 +6,7 @@ import { audio } from './audio';
 import type { SkillId } from './skills';
 import { ITEMS, type ItemId, type WeaponDef } from './items';
 import { scene } from './scene';
+import { effectiveRange, gunshotNoise, shotSpread } from './weaponMods';
 import { WORLD_LIMIT, type World } from './world';
 
 type Point = { x: number; z: number };
@@ -17,6 +18,11 @@ const FLASH = new THREE.MeshBasicMaterial({ color: 0xffbc60 });
 const TRACE_GEOMETRY = new THREE.CylinderGeometry(0.018, 0.018, 1, 5);
 const FLASH_GEOMETRY = new THREE.OctahedronGeometry(0.115);
 const UP = new THREE.Vector3(0, 1, 0);
+const ZOMBIE_ALERT_SECONDS = 6;
+
+function isZombie(kind: Mob['kind']) {
+  return kind === 'zombie_a' || kind === 'zombie_b' || kind === 'zombie_c' || kind === 'boss';
+}
 
 const MOB_LOOT: Partial<Record<Mob['kind'], Stack>> = {
   zombie_a: { id: 'cloth_rags', quantity: 2 },
@@ -30,6 +36,7 @@ export class Combat {
   private cooldown = 0;
   private effects: { object: THREE.Object3D; time: number }[] = [];
   private pending: { delay: number; run: () => void }[] = [];
+  private spreadSeed = 1;
 
   update(dt: number) {
     this.cooldown = Math.max(0, this.cooldown - dt);
@@ -122,9 +129,16 @@ export class Combat {
     inventory.ammo -= weapon.ammoCost;
     const origin = { x: pos.x, z: pos.z };
     const direction = { x: aim.x, z: aim.z };
+    const firearm = equipped!;
+    const mods = inventory.installedMods(firearm);
+    const stats = {
+      range: effectiveRange(weapon, mods),
+      spread: shotSpread(firearm, weapon, mods),
+      noise: gunshotNoise(firearm, mods),
+    };
     this.pending.push({
       delay: alreadyShouldered ? 0.04 : (equipped === 'shotgun' ? 0.28 : 0.22),
-      run: () => this.fireRanged(world, equipped, weapon, origin, direction, angle, toast, reward),
+      run: () => this.fireRanged(world, equipped, weapon, origin, direction, angle, toast, reward, stats),
     });
     return true;
   }
@@ -132,8 +146,10 @@ export class Combat {
   private fireRanged(
     world: World, equipped: ItemId | null, weapon: RangedWeapon, pos: Point, aim: Point, angle: number,
     toast: (message: string) => void, reward: (id: SkillId, xp: number) => void,
+    stats: { range: number; spread: number; noise: number },
   ) {
     if (equipped === 'pistol' || equipped === 'rifle' || equipped === 'shotgun') audio.playGunshot(equipped);
+    this.alertZombies(world, pos, stats.noise);
     const muzzle = new THREE.Vector3(pos.x, 1, pos.z);
     world.player.muzzle?.getWorldPosition(muzzle);
     const flash = new THREE.Mesh(FLASH_GEOMETRY, FLASH);
@@ -141,10 +157,11 @@ export class Combat {
     this.addEffect(flash, 0.095);
     const hits = new Map<Mob, number>();
     const pellets = weapon.pellets ?? 1;
+    const baseAngle = angle + (this.nextSpread() * 2 - 1) * stats.spread;
     for (let i = 0; i < pellets; i++) {
-      const shotAngle = angle + (i - (pellets - 1) / 2) * 0.055;
+      const shotAngle = baseAngle + (i - (pellets - 1) / 2) * (pellets > 1 ? stats.spread : 0);
       const direction = { x: Math.sin(shotAngle), z: Math.cos(shotAngle) };
-      let distance = rayColliderDistance(pos, direction, weapon.range, world.colliders);
+      let distance = rayColliderDistance(pos, direction, stats.range, world.colliders);
       let hit: Mob | null = null;
       for (const target of world.mobs) {
         if (!target.maxHp || target.dead) continue;
@@ -158,6 +175,19 @@ export class Combat {
     }
     if (hits.size) reward(equipped === 'pistol' ? 'pistols' : 'rifles', 5 + hits.size * 3);
     this.applyHits(world, hits, aim, 0.14, toast, pos);
+  }
+
+  private alertZombies(world: World, pos: Point, radius: number) {
+    for (const mob of world.mobs) {
+      if (mob.dead || !mob.maxHp || !isZombie(mob.kind)) continue;
+      if (Math.hypot(mob.pos.x - pos.x, mob.pos.z - pos.z) > radius) continue;
+      mob.alertTimer = Math.max(mob.alertTimer, ZOMBIE_ALERT_SECONDS);
+    }
+  }
+
+  private nextSpread() {
+    this.spreadSeed = (this.spreadSeed * 1664525 + 1013904223) >>> 0;
+    return this.spreadSeed / 4294967296;
   }
 
   private applyHits(

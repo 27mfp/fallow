@@ -150,6 +150,9 @@ button.gear-text[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
 .hands-info dl div { display: flex; justify-content: space-between; gap: 8px; }
 .hands-info dt { color: var(--muted); }
 .hands-info dd { font-weight: 700; }
+.weapon-mods { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.weapon-mod { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 3px; background: var(--slot); border: 1px solid var(--border); border-radius: 2px; font-size: 10px; color: var(--text); }
+.weapon-mod .item-icon { width: 18px; height: 18px; }
 .hands-actions { grid-column: 1 / -1; display: flex; gap: 6px; }
 .hands-actions button { flex: 1; }
 .weapon-slots, .shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

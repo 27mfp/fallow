@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AtmosphereController, Weather } from '../atmosphere';
+import { FISTS } from '../combat';
 import { visibleOutfit, type Gender } from '../entities';
 import type { Inventory } from '../inventory';
 import { ITEMS, type ItemId } from '../items';
@@ -11,6 +12,7 @@ import type { cam, setZoom } from '../scene';
 import type { Stations } from '../stations';
 import type { Hud } from '../ui/hud';
 import type { PanelTab } from '../ui/panel/types';
+import { effectiveRange, gunshotNoise, shotSpread, type WeaponModId } from '../weaponMods';
 import type { World } from '../world';
 import type { MotionState } from './simulation';
 import type { Vec2 } from './types';
@@ -22,7 +24,7 @@ interface DebugApi {
   setZoom: (z: number) => void;
   layout: string[];
   footprints: World['footprints'];
-  entities: () => Array<{ kind: string; x: number; z: number; mode: string; anim: string }>;
+  entities: () => Array<{ kind: string; x: number; z: number; mode: string; anim: string; alert: number }>;
   pause: () => void;
   resume: () => void;
   step: (dt?: number, frames?: number) => void;
@@ -31,6 +33,10 @@ interface DebugApi {
   setPos: (x: number, z: number) => void;
   equip: (id: ItemId | null) => void;
   setAmmo: (amount: number) => void;
+  give: (id: ItemId, quantity?: number) => boolean;
+  weapon: () => {
+    id: ItemId | null; kind: string; range: number; spread: number; noise: number; mods: WeaponModId[];
+  };
   screenOf: (x: number, z: number, y?: number) => { x: number; y: number };
   inventory: () => ReturnType<Inventory['snapshot']> & { weight: number; maxWeight: number };
   vitals: () => Readonly<Inventory['vitals']>;
@@ -108,6 +114,7 @@ export function installDebug(deps: DebugDeps) {
     footprints: world().footprints,
     entities: () => world().mobs.map(m => ({
       kind: m.kind, x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), mode: m.mode, anim: m.anim?.current ?? '',
+      alert: +m.alertTimer.toFixed(2),
     })),
     pause: () => deps.setPaused(true),
     resume: () => { deps.setPaused(false); deps.clock.lastFrame = performance.now(); },
@@ -163,6 +170,23 @@ export function installDebug(deps: DebugDeps) {
       deps.refresh();
     },
     setAmmo: amount => { inventory.ammo = Math.max(0, Math.floor(amount)); deps.refresh(); },
+    give: (id, quantity = 1) => {
+      const added = inventory.addItems([{ id, quantity }]);
+      deps.refresh();
+      return added;
+    },
+    weapon: () => {
+      const id = inventory.equipped;
+      const weapon = (id && ITEMS[id].weapon) || FISTS;
+      const mods = inventory.installedMods(id);
+      const ranged = weapon.kind === 'ranged';
+      return {
+        id, kind: weapon.kind, range: effectiveRange(weapon, mods),
+        spread: ranged ? shotSpread(id!, weapon, mods) : 0,
+        noise: ranged ? gunshotNoise(id!, mods) : 0,
+        mods,
+      };
+    },
     screenOf: (x, z, y = 0.2) => {
       const v = new THREE.Vector3(x, y, z).project(camera);
       return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };

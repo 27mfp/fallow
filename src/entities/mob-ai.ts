@@ -60,6 +60,7 @@ export function updateMobs(
     updateHitVisuals(mob, dt);
     mob.moving = false;
     mob.cooldown = Math.max(0, mob.cooldown - dt);
+    mob.alertTimer = Math.max(0, mob.alertTimer - dt);
 
     if (mob.attackTimer > 0) {
       mob.attackTimer -= dt;
@@ -80,7 +81,7 @@ export function updateMobs(
     const aggro = mob.aggro * (variant ? danger?.zombieAggroMul ?? 1 : 1) * (variant && playerCrouched ? 0.65 : 1);
     const speed = mob.speed * (variant ? danger?.zombieSpeedMul ?? 1 : 1);
 
-    if (aggro > 0 && distPlayer < aggro) {
+    if (aggro > 0 && (distPlayer < aggro || mob.alertTimer > 0)) {
       // Perseguição (zombies e chefe)
       mob.wanderTarget = null;
       if (distPlayer < mob.attackRange && hasClearPath(mob.pos, player, colliders)) {

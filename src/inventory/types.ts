@@ -1,6 +1,7 @@
 import { BODY_SLOTS, WEAPON_SLOTS, type BodySlot, type ItemId, type WeaponSlot } from '../items';
 import type { Gender } from '../entities';
 import type { ItemQuantity } from '../recipes';
+import type { WeaponModId } from '../weaponMods';
 
 export interface Stack { id: ItemId; quantity: number }
 export interface Vitals { hp: number; stamina: number; hunger: number; thirst: number; energy: number }
@@ -29,6 +30,7 @@ export interface InventoryState {
   equipped: ItemId | null;
   vitals: Vitals;
   ammo: number;
+  weaponMods?: Partial<Record<ItemId, WeaponModId[]>>;
 }
 
 export type { Gender, ItemQuantity };
