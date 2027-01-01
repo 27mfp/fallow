@@ -55,12 +55,13 @@ Run the commands below at the repo root, inside the active worktree.
 ## Development
 
 ```sh
-npm ci
-npm run dev
+bun install
+bun run dev
 ```
 
 The build produces `dist/index.html` with the assets inlined. The capture
-script opens that file, so rebuild before running it.
+script opens that file, so rebuild before running it. Vite 8, TypeScript 7 and
+Bun are the project tools; `bun.lock` is the lockfile.
 
 ## Selective generation
 
@@ -90,9 +91,9 @@ review every affected model before choosing what to regenerate.
 ## Required validation before commit
 
 ```sh
-npm run build
-node scripts/capture.mjs all
-node scripts/verify.mjs
+bun run build
+bun run capture
+bun run verify
 python3 blender/chars/validate_rig.py
 blender --background --python blender/chars/validate_rig.py
 git diff --cached --check
