@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../scene';
 import { RAIL_Z } from './types';
 
@@ -14,14 +15,32 @@ const MAT = {
   curb: new THREE.MeshLambertMaterial({ color: 0x595952 }),
 };
 
-function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  scene.add(m);
-  return m;
+function createBoxes() {
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  return {
+    box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
+      const geometry = new THREE.BoxGeometry(w, h, d);
+      geometry.translate(x, y, z);
+      const list = buckets.get(mat);
+      if (list) list.push(geometry);
+      else buckets.set(mat, [geometry]);
+    },
+    finish() {
+      for (const [material, geometries] of buckets) {
+        const merged = mergeGeometries(geometries, false);
+        for (const geometry of geometries) geometry.dispose();
+        if (!merged) continue;
+        merged.computeBoundingSphere();
+        const mesh = new THREE.Mesh(merged, material);
+        mesh.matrixAutoUpdate = false;
+        scene.add(mesh);
+      }
+    },
+  };
 }
 
 export function buildGround() {
+  const { box, finish } = createBoxes();
   // 64×64 ground
   box(64, 0.2, 64, MAT.grass, 0, -0.1, 0);
 
@@ -42,10 +61,12 @@ export function buildGround() {
   }
   box(64, 0.26, 0.14, MAT.rail, 0, 0.04, RAIL_Z - 0.7);
   box(64, 0.26, 0.14, MAT.rail, 0, 0.04, RAIL_Z + 0.7);
+  finish();
 }
 
 /** 88 × 88 town ground for the raid zone, with the road cross and the railway to the south. */
 export function buildRaidGround() {
+  const { box, finish } = createBoxes();
   box(88, 0.2, 88, MAT.grass, 0, -0.1, 0);
   box(88, 0.22, 7, MAT.asphalt, 0, 0.02, 0);
   box(7, 0.22, 88, MAT.asphalt, 0, 0.021, 0);
@@ -92,4 +113,5 @@ export function buildRaidGround() {
   }
   box(88, 0.26, 0.14, MAT.rail, 0, 0.04, 39 - 0.7);
   box(88, 0.26, 0.14, MAT.rail, 0, 0.04, 39 + 0.7);
+  finish();
 }

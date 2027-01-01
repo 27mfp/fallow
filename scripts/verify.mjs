@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { availableParallelism } from 'node:os';
 import { dirname } from 'node:path';
 import { serveDirectory } from './static-server.mjs';
+import { chromiumOptions } from './browser.mjs';
 
 // Use the local Playwright package first, then fall back to the global install on this machine.
 function loadPlaywright() {
@@ -1637,7 +1638,7 @@ const workers = Number.isFinite(requestedWorkers) && requestedWorkers > 0
   ? Math.floor(requestedWorkers)
   : Math.min(4, availableParallelism());
 const timings = process.env.VERIFY_TIMINGS === '1';
-const browser = await chromium.launch({ executablePath: findChromium() });
+const browser = await chromium.launch(chromiumOptions(findChromium()));
 try {
   let next = 0;
   const failures = [];

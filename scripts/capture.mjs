@@ -6,6 +6,7 @@ import { mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { serveDirectory } from './static-server.mjs';
+import { chromiumOptions } from './browser.mjs';
 
 // Use the local Playwright package first, then fall back to the global install on this machine.
 function loadPlaywright() {
@@ -207,7 +208,7 @@ async function motion(browser) {
   await page.close();
 }
 
-const browser = await chromium.launch({ executablePath: findChromium() });
+const browser = await chromium.launch(chromiumOptions(findChromium()));
 try {
   if (mode === 'layout' || mode === 'all') await layout(browser);
   if (mode === 'walk' || mode === 'all') await walk(browser);

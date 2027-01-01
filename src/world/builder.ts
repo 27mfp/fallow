@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { scene, render } from '../scene';
 import { instantiate, getModel, type ModelAsset, type Models } from '../assets';
 import { Containers, type ContainerKind } from '../containers';
-import { STATION_ACTIONS, type Stations, type StationPoint, type StationProp } from '../stations';
+import { STATION_ACTIONS, STATION_MODEL_PARTS, type Stations, type StationPoint, type StationProp } from '../stations';
 import type { Stack } from '../inventory';
 import type { KeyTier } from '../raid/loot';
 import type { RectCollider } from '../collision';
@@ -10,6 +10,7 @@ import {
   BUILDING_SPECS, DOOR_CLEARANCE, EXTERNAL_ROOF_GROUPS, INTERIORS, WALL_GAP, WALL_ROTATION,
 } from './data';
 import { rectsOverlap } from './layout';
+import { mergeStaticGroup, mergeStaticMeshes } from './merge';
 import type { Building, BuildingSpec, Footprint, LockedDoor, RoofGroup, RoofGroupDef } from './types';
 
 const INTERIOR_WALL = new THREE.MeshLambertMaterial({ color: 0x675e50 });
@@ -17,6 +18,16 @@ const INTERIOR_SKIRTING = new THREE.MeshLambertMaterial({ color: 0x3b3026 });
 const INTERIOR_TRIM = new THREE.MeshLambertMaterial({ color: 0x4c4135 });
 
 const containerPulses = new WeakMap<Containers, Map<string, () => void>>();
+
+// Nodes looked up by paintBoard/tintPart or by placeLamps/Stations must stay separate.
+const KEEP_BUILDING_PARTS = new Set([
+  'roof_shop_small_sign_board', 'roof_shop_small_sign_band',
+  'wall_ext_awning_body', 'wall_ext_awning_valance', 'wall_ext_door_leaf',
+]);
+const KEEP_PROP_PARTS = new Set(['diffuser', 'plinth']);
+function keepPropPart(mesh: THREE.Mesh) {
+  return KEEP_PROP_PARTS.has(mesh.name) || STATION_MODEL_PARTS.has(mesh.name);
+}
 
 function prefersReducedMotion() {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -294,9 +305,14 @@ export function createWorldBuilder(
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const names = nodes.map(node => node.name).sort();
+      const nonMesh = nodes.filter(node => !(node instanceof THREE.Mesh));
+      const keep = nodes.filter(node => node instanceof THREE.Mesh && KEEP_BUILDING_PARTS.has(node.name));
+      const mergeable = nodes.filter(node => node instanceof THREE.Mesh && !KEEP_BUILDING_PARTS.has(node.name)) as THREE.Mesh[];
+      const merged = mergeStaticMeshes(group, mergeable, names[0]);
+      const active = [...nonMesh, ...keep, ...merged.filter(node => !keep.includes(node) && !nonMesh.includes(node))];
       return {
-        nodes,
-        originalVisible: nodes.map(node => node.visible),
+        nodes: active,
+        originalVisible: active.map(node => node.visible),
         footprint: transformBounds(x, z, ry, center.x, center.z, size.x / 2, size.z / 2, `${name}:${names[0]}`),
         top: box.max.y,
         label: names[0],
@@ -309,6 +325,18 @@ export function createWorldBuilder(
 
     const floorNode = group.children.find(node => node.name.startsWith('floor_'));
     const floor = floorNode ? localBox(floorNode).max.y : 0;
+
+    // Merge the remaining building meshes by material: exterior walls (cloned materials)
+    // and the static rest. Roof nodes are already grouped and merged above.
+    const wallMeshes: THREE.Mesh[] = [];
+    const staticMeshes: THREE.Mesh[] = [];
+    for (const node of [...group.children]) {
+      if (!(node instanceof THREE.Mesh) || node.name.startsWith('roof') || KEEP_BUILDING_PARTS.has(node.name)) continue;
+      if (node.name.startsWith('wall_ext_')) wallMeshes.push(node);
+      else staticMeshes.push(node);
+    }
+    mergeStaticMeshes(group, wallMeshes, `${name}:walls`);
+    mergeStaticMeshes(group, staticMeshes, `${name}:static`);
     const pieces: THREE.Object3D[] = [];
     const doorway = transformBounds(
       x, z, ry, 0, front + (thickness + DOOR_CLEARANCE) / 2, gap / 2, DOOR_CLEARANCE / 2, `${name}:entrance`,
@@ -316,6 +344,7 @@ export function createWorldBuilder(
     if (options.interior !== false) INTERIORS[name].forEach(([kind, wall, along], index) => {
       const piece = instantiate(getModel(models, kind));
       const box = localBox(piece);
+      mergeStaticGroup(piece, keepPropPart);
       const inset = thickness + WALL_GAP + box.max.z;
       const [lx, lz] = wall === 'fundo' ? [along, centerZ + depth / 2 - inset]
         : [(width / 2 - inset) * (wall === 'esquerda' ? -1 : 1), along];
@@ -495,6 +524,7 @@ export function createWorldBuilder(
     ) => {
       const piece = instantiate(getModel(models, kind));
       const box = localBox(piece);
+      mergeStaticGroup(piece);
       const spot = localToWorld(lx, lz);
       const id = containerOpts.id ?? `${name}:${kind}-${building.furniture.length}`;
       piece.name = id;
@@ -632,6 +662,7 @@ export function createWorldBuilder(
       const base = plinth ? fromBox(localBox(plinth), x, z, ry, name, scale) : bounds;
       colliders.push({ ...base, halfW: base.halfW * k, halfD: base.halfD * k });
     }
+    mergeStaticGroup(g, keepPropPart);
     footprints.push({ ...bounds, kind });
     g.position.set(x, 0, z);
     g.rotation.y = ry;
