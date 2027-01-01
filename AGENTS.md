@@ -59,9 +59,11 @@ bun install
 bun run dev
 ```
 
-The build produces `dist/index.html` with the assets inlined. The capture
-script opens that file, so rebuild before running it. Vite 8, TypeScript 7 and
-Bun are the project tools; `bun.lock` is the lockfile.
+The default build writes `dist/index.html` with split assets in `dist/assets`.
+`capture.mjs` and `verify.mjs` serve `dist/` on a local HTTP server, so rebuild
+before running them. `bun run build:single` still produces one inlined HTML file
+for offline use. Vite 8, TypeScript 7 and Bun are the project tools; `bun.lock`
+is the lockfile.
 
 ## Selective generation
 

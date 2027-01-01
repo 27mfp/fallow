@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "verify": "node scripts/verify.mjs",
     "capture": "node scripts/capture.mjs all",
-    "build:gallery": "node scripts/build-gallery.mjs"
+    "build:gallery": "node scripts/build-gallery.mjs",
+    "build:single": "tsc --noEmit && SINGLE_FILE=1 vite build"
   },
   "dependencies": {
     "three": "^0.180.0"
