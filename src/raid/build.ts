@@ -101,7 +101,7 @@ export function placeRaidTown(
   builder.place('dumpster', -14, 6, Math.PI, { collider: 'full' });
   builder.place('street_sign', 5.2, 5.2, Math.PI / 4, { collider: 'shrink' });
   builder.place('fire_hydrant', -5.2, 5.4, 0, { collider: 'shrink' });
-  for (const [x, z] of [[-12, 4.6], [12, 4.6], [-12, -4.6], [12, -4.6], [4.6, 20], [-4.6, -18], [-30, 4.6], [30, -4.6]]) {
+  for (const [x, z] of [[-10, 4.6], [10, 4.6], [-10, -4.6], [10, -4.6], [4.6, 20], [-4.6, -18], [-18, 4.6], [18, -4.6]]) {
     const post = builder.place('lamp_post', x, z, faceTo(x, z, 0, 0), { collider: 'shrink' });
     const diffuser = post.getObjectByName('diffuser');
     if (diffuser instanceof THREE.Mesh && diffuser.material instanceof THREE.MeshStandardMaterial) {

@@ -107,6 +107,7 @@ const modelUrls = import.meta.glob([
   '../assets/models/tire.glb',
   '../assets/models/tool_cabinet.glb',
   '../assets/models/trader.glb',
+  '../assets/models/scavenger.glb',
   '../assets/models/train_station.glb',
   '../assets/models/train_wagon.glb',
   '../assets/models/tshirt.glb',

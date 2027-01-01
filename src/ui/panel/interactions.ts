@@ -84,7 +84,9 @@ export class PanelInteractions {
     this.root.addEventListener('focusin', event => {
       if (event.target instanceof Element && event.target.matches(':focus-visible')) this.hover(event.target);
     });
-    this.root.addEventListener('scroll', () => { this.hideTip(); this.closeMenu(); }, true);
+    this.root.addEventListener('scroll', () => this.hideTip(), true);
+    // A user wheel scroll dismisses the menu; focus-driven scrolling must not close it.
+    this.root.addEventListener('wheel', () => this.closeMenu(), { capture: true, passive: true });
     addEventListener('pointerdown', event => {
       if (!(event.target instanceof Node && this.menu.contains(event.target))) this.closeMenu();
     }, true);

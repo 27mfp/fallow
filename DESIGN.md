@@ -14,7 +14,8 @@ Modern survival in the style of DayZ + extraction in the style of Tarkov/Zero Si
 - Moodles on the HUD (health, hunger, thirst, energy, temperature, weight).
 
 ## World
-> State: the game now has a start menu with 3 local save slots, a safe rural **hub** (no enemies or raid loot) and a seeded 88×88 **raid town** with 8 buildings (4 shops and 4 houses), a station, roads and an extraction car. Loot and enemies reset on each raid while the town layout stays fixed for a save seed. The city districts below are the long-term plan.
+> State: the game now has a start menu with 3 local save slots, three starting outfits and a pause menu, plus an extraction summary on return to the hub. The hub has a trader stall by the radio and a scavenger at the station. Raid streets have sidewalks, crosswalks, role signs and awnings, and locked rooms have framed doors that swing open.
+> Start menu with 3 local save slots, a safe rural **hub** (no enemies or raid loot) and a seeded 88×88 **raid town** with 8 buildings (4 shops and 4 houses), a station, roads and an extraction car. Loot and enemies reset on each raid while the town layout stays fixed for a save seed. The city districts below are the long-term plan.
 - **Two 64×64 maps** linked by train:
   - **Rural Zone (hub)**: starting clearing (spawn), farm, gas station, train station, hideout.
   - **City (raid)**: 8 POIs — market (T1), pharmacy (T2), residential neighborhood (T2), electronics shop (T2), gun shop (T3), hospital (T3), factory (T3), shopping mall (T4, dungeon with boss).

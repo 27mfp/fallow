@@ -111,8 +111,8 @@ const ENEMY_SPOTS: readonly { x: number; z: number; kind: RaidEnemyPlacement['ki
 /** Fixed props placed by placeRaidTown; keep new props clear of them. */
 const FIXED_OBSTACLES: readonly (readonly [number, number])[] = [
   [14, -6], [-14, 6], [4.8, 8], [5.2, 5.2], [-5.2, 5.4],
-  [-12, 4.6], [12, 4.6], [-12, -4.6], [12, -4.6],
-  [4.6, 20], [-4.6, -18], [-30, 4.6], [30, -4.6],
+  [-10, 4.6], [10, 4.6], [-10, -4.6], [10, -4.6],
+  [4.6, 20], [-4.6, -18], [-18, 4.6], [18, -4.6],
 ];
 
 const PROP_PLAN: readonly { kind: RaidPropKind; count: number; spacing: number; scale?: [number, number] }[] = [

@@ -1,5 +1,3 @@
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import scavengerUrl from '../../assets/models/scavenger.glb?url';
 import { scene } from '../scene';
 import { loadModels, getModel } from '../assets';
 import { ACCESSORY_IDS, ITEM_IDS, ITEMS, type ItemId } from '../items';
@@ -42,10 +40,6 @@ export async function buildWorld(
     loaded => loaded.forEach((asset, name) => models.set(name, asset)),
     () => undefined, // The accessory has no model yet.
   )));
-  if (zone === 'hub' && !models.has('scavenger')) {
-    const gltf = await new GLTFLoader().loadAsync(scavengerUrl);
-    models.set('scavenger', { scene: gltf.scene, animations: gltf.animations });
-  }
 
   const raidLayout = zone === 'raid' ? generateRaidLayout(seed) : null;
   if (zone === 'raid') buildRaidGround(); else buildGround();

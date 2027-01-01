@@ -79,7 +79,7 @@ export const MODELS_USED = [
   'safe', 'chest', 'loot_bag', 'street_sign', 'campfire', 'bed', 'drug_lab',
   'vending_machine', 'fire_hydrant', 'road_barrier', 'cardboard_boxes',
   // Characters
-  'survivor_male', 'survivor_female', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
+  'survivor_male', 'survivor_female', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader', 'scavenger',
   // Loot furniture
   ...CONTAINER_KINDS,
 ];
