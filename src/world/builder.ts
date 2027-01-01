@@ -1,19 +1,28 @@
 import * as THREE from 'three';
 import { scene } from '../scene';
 import { instantiate, getModel, type Models } from '../assets';
-import { Containers } from '../containers';
+import { Containers, type ContainerKind } from '../containers';
 import { STATION_ACTIONS, type Stations, type StationPoint, type StationProp } from '../stations';
+import type { Stack } from '../inventory';
+import type { KeyTier } from '../raid/loot';
 import type { RectCollider } from '../collision';
 import {
   BUILDING_SPECS, DOOR_CLEARANCE, EXTERNAL_ROOF_GROUPS, INTERIORS, WALL_GAP, WALL_ROTATION,
 } from './data';
 import { rectsOverlap } from './layout';
-import type { Building, BuildingSpec, Footprint, RoofGroup, RoofGroupDef } from './types';
+import type { Building, BuildingSpec, Footprint, LockedDoor, RoofGroup, RoofGroupDef } from './types';
 
-export function createWorldBuilder(models: Models, stations: Stations, savedContainers?: unknown) {
+export function createWorldBuilder(
+  models: Models, stations: Stations, savedContainers?: unknown,
+  opts: { zone?: 'hub' | 'raid' | 'legacy'; lootOverride?: (id: string, kind: ContainerKind, nth: number) => Stack[] } = {},
+) {
   const colliders: RectCollider[] = [];
   const footprints: Footprint[] = [];
-  const containers = new Containers(colliders, savedContainers);
+  const doors: LockedDoor[] = [];
+  const containers = new Containers(
+    colliders, savedContainers,
+    opts.lootOverride ?? (opts.zone === 'hub' ? () => [] : undefined),
+  );
   const interiorIssues: string[] = [];
   const buildings: Building[] = [];
   const platforms: (RectCollider & { floor: number })[] = [];
@@ -52,7 +61,7 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
     return transformBounds(x, z, ry, center.x, center.z, size.x, size.z, label);
   }
 
-  function placeBuilding(name: keyof typeof BUILDING_SPECS, x: number, z: number, ry: number) {
+  function placeBuilding(name: keyof typeof BUILDING_SPECS, x: number, z: number, ry: number, options: { interior?: boolean } = {}) {
     const group = instantiate(getModel(models, name));
     const bounds = localBox(group, true);
     const spec: BuildingSpec = BUILDING_SPECS[name];
@@ -141,7 +150,7 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
     const doorway = transformBounds(
       x, z, ry, 0, front + (thickness + DOOR_CLEARANCE) / 2, gap / 2, DOOR_CLEARANCE / 2, `${name}:entrance`,
     );
-    INTERIORS[name].forEach(([kind, wall, along], index) => {
+    if (options.interior !== false) INTERIORS[name].forEach(([kind, wall, along], index) => {
       const piece = instantiate(getModel(models, kind));
       const box = localBox(piece);
       const inset = thickness + WALL_GAP + box.max.z;
@@ -170,6 +179,61 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
     group.position.set(x, 0, z);
     group.rotation.y = ry;
     scene.add(group);
+    const building = buildings[buildings.length - 1];
+    const localToWorld = (lx: number, lz: number) => {
+      const cos = Math.cos(ry), sin = Math.sin(ry);
+      return { x: x + lx * cos + lz * sin, z: z - lx * sin + lz * cos };
+    };
+    const roomMaterial = new THREE.MeshLambertMaterial({ color: 0x4d473c });
+    const addWall = (lx: number, lz: number, halfW: number, halfD: number, label: string) => {
+      const spot = localToWorld(lx, lz);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 2.5, halfD * 2), roomMaterial);
+      wall.position.set(spot.x, floor + 1.25, spot.z);
+      wall.rotation.y = ry;
+      wall.visible = false;
+      scene.add(wall);
+      building.furniture.push(wall);
+      colliders.push(transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${label}`));
+    };
+    const addDoor = (lx: number, lz: number, halfW: number, halfD: number, tier: KeyTier, label: string, id?: string) => {
+      const spot = localToWorld(lx, lz);
+      const color = tier === 'green' ? 0x5f8f4e : tier === 'purple' ? 0x7a5aa6 : 0xd4a24c;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(halfW * 2, 2.35, halfD * 2),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.7 }),
+      );
+      mesh.position.set(spot.x, floor + 1.175, spot.z);
+      mesh.rotation.y = ry;
+      mesh.visible = false;
+      scene.add(mesh);
+      building.furniture.push(mesh);
+      const doorId = id ?? `${name}:${label}`;
+      const collider = transformBounds(x, z, ry, lx, lz, halfW, halfD, `${name}:${doorId}`);
+      colliders.push(collider);
+      const door: LockedDoor = {
+        id: doorId, label, tier, locked: true, x: spot.x, z: spot.z, ry, mesh, collider, building,
+      };
+      doors.push(door);
+      return door;
+    };
+    const addContainer = (
+      kind: ContainerKind, lx: number, lz: number, localRy: number,
+      containerOpts: { id?: string; lock?: KeyTier; loot?: Stack[] } = {},
+    ) => {
+      const piece = instantiate(getModel(models, kind));
+      const box = localBox(piece);
+      const spot = localToWorld(lx, lz);
+      const id = containerOpts.id ?? `${name}:${kind}-${building.furniture.length}`;
+      piece.position.set(spot.x, floor, spot.z);
+      piece.rotation.y = ry + localRy;
+      piece.visible = false;
+      scene.add(piece);
+      building.furniture.push(piece);
+      colliders.push(fromBox(box, spot.x, spot.z, piece.rotation.y, id));
+      containers.add(id, kind, piece, -box.min.z, { lock: containerOpts.lock, loot: containerOpts.loot });
+      return id;
+    };
+    return { building, floor, width, depth, thickness, centerZ, front, localToWorld, addWall, addDoor, addContainer };
   }
 
   function place(
@@ -202,9 +266,13 @@ export function createWorldBuilder(models: Models, stations: Stations, savedCont
     return g;
   }
 
+  function addStationPoint(kind: StationProp, x: number, z: number) {
+    stationPoints.push({ kind, x, z });
+  }
+
   return {
     models, colliders, footprints, containers, interiorIssues, buildings, platforms, stationPoints, lamps, lampMaterials,
-    placeBuilding, place,
+    doors, placeBuilding, place, addStationPoint,
   };
 }
 

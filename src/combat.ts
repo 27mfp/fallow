@@ -7,7 +7,7 @@ import type { SkillId } from './skills';
 import { ITEMS, type ItemId, type WeaponDef } from './items';
 import { scene } from './scene';
 import { effectiveRange, gunshotNoise, shotSpread } from './weaponMods';
-import { WORLD_LIMIT, type World } from './world';
+import type { World } from './world';
 
 type Point = { x: number; z: number };
 type RangedWeapon = Extract<WeaponDef, { kind: 'ranged' }>;
@@ -195,7 +195,7 @@ export class Combat {
     toast: (message: string) => void, pos: Point,
   ) {
     for (const [mob, damage] of hits) {
-      const dead = hurtMob(mob, damage, aim, knockback, world.colliders, WORLD_LIMIT);
+      const dead = hurtMob(mob, damage, aim, knockback, world.colliders, world.limit);
       if (dead) {
         const drop = MOB_LOOT[mob.kind];
         if (drop) world.pickups.spawn({ ...mob.pos, stacks: [{ ...drop }] }, { fallback: pos });

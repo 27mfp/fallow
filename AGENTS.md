@@ -20,8 +20,10 @@ Run the commands below at the repo root, inside the active worktree.
 | [src/world/](src/world/) | Rural map, footprints, collisions, cutaway and layout validation; `data.ts` stores `INTERIORS` and the map data. |
 | [src/containers.ts](src/containers.ts) | Furniture with loot: catalogue by type, reach, transfers and saved state. Each piece of furniture is positioned in `INTERIORS`, in `src/world/data.ts`. |
 | [src/cityMap/](src/cityMap/) | City data and layout validation, POIs, loot, enemies and extractions. |
-| [src/ui/](src/ui/) and [src/styles/](src/styles/) | HUD, inventory, help, minimap and styles in partials by responsibility. |
-| [src/game/](src/game/) | Actions, simulation, input, movement, interaction and diagnosis tools. |
+| [src/ui/](src/ui/) and [src/styles/](src/styles/) | HUD, inventory, help, minimap, start menu, journal, market and styles in partials by responsibility. |
+| [src/game/](src/game/) | Actions, simulation, input, movement, interaction, raid clock and diagnosis tools. |
+| [src/raid/](src/raid/) | Seeded raid town layout, building loot profiles and raid world placement. |
+| [src/save/](src/save/) | Local save slots, session and legacy save migration. |
 | [src/entities/](src/entities/), [src/inventory/](src/inventory/) and [src/handPose/](src/handPose/) | Characters and AI, inventory and vitals, and hand grips/IK. |
 | [src/recipes/](src/recipes/), [src/skills/](src/skills/) and [src/atmosphere/](src/atmosphere/) | Recipes and crafting, skills and attributes, weather and lighting. |
 | [blender/world/](blender/world/) | Headless Blender generators for buildings, vehicles and props, with a shared library. |

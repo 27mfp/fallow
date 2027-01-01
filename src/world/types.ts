@@ -5,6 +5,8 @@ import type { Containers } from '../containers';
 import type { RectCollider } from '../collision';
 import type { StationPoint } from '../stations';
 import type { Gender, Mob, PlayerEntity } from '../entities';
+import type { KeyTier } from '../raid/loot';
+import type { RaidLayout } from '../raid/layout';
 
 export const WORLD_HALF = 32;
 export const WORLD_LIMIT = WORLD_HALF - 1;
@@ -48,6 +50,27 @@ export interface Building extends RectCollider {
   opened: boolean;
 }
 
+export type Zone = 'hub' | 'raid' | 'legacy';
+
+export interface LockedDoor {
+  id: string;
+  label: string;
+  tier: KeyTier;
+  locked: boolean;
+  x: number;
+  z: number;
+  ry: number;
+  mesh: THREE.Object3D;
+  collider: RectCollider;
+  building: Building;
+}
+
+export interface RaidInfo {
+  layout: RaidLayout;
+  raidNumber: number;
+  seed: number;
+}
+
 export interface CutawayState {
   label: string;
   inside: boolean;
@@ -84,6 +107,10 @@ export interface World {
   colliders: RectCollider[];
   footprints: Footprint[];
   layoutIssues: string[];
+  zone: Zone;
+  limit: number;
+  doors: LockedDoor[];
+  raid?: RaidInfo;
   updateCutaway: (px: number, pz: number) => void;
   cutawayState: () => CutawayState[];
 }

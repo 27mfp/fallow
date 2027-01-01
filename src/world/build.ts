@@ -6,17 +6,33 @@ import { hasClearPath } from '../collision';
 import type { Stations } from '../stations';
 import { createPlayer, attachWeapon, replacePlayerModel } from '../entities';
 import { createWorldBuilder } from './builder';
-import { buildGround } from './ground';
+import { buildGround, buildRaidGround } from './ground';
 import { placeBuildingsAndVehicles, placeLamps, placeProps, spawnMobs } from './content';
+import { generateRaidLayout, placeRaidTown, raidPickupSpawns, spawnRaidMobs } from '../raid';
+
 import { contains } from './geometry';
 import { validateLayout } from './layout';
 import { cutawayState, updateCutaway } from './cutaway';
 import { MODELS_USED } from './data';
-import { RAIL_Z, WORLD_LIMIT, type World } from './types';
+import { RAIL_Z, WORLD_LIMIT, type World, type Zone } from './types';
+
+export interface BuildWorldOptions {
+  zone?: Zone;
+  seed?: number;
+  raidNumber?: number;
+  /** Saved raid state for the current raid, if it was already running. */
+  raidContainers?: unknown;
+  raidPickups?: unknown;
+  unlockedDoors?: readonly string[];
+}
 
 export async function buildWorld(
   stations: Stations, savedPickups?: unknown, seedStations = true, seededAccessories?: unknown, savedContainers?: unknown,
+  options: BuildWorldOptions = {},
 ): Promise<World> {
+  const zone: Zone = options.zone ?? 'legacy';
+  const seed = Number.isFinite(options.seed) ? Number(options.seed) : 1;
+  const raidNumber = Number.isFinite(options.raidNumber) ? Number(options.raidNumber) : 0;
   const accessories: readonly ItemId[] = ACCESSORY_IDS;
   const required = ITEM_IDS.filter(id => !accessories.includes(id)).map(id => ITEMS[id].model);
   const models = await loadModels([...new Set([...MODELS_USED, ...required])]);
@@ -25,26 +41,41 @@ export async function buildWorld(
     () => undefined, // The accessory has no model yet.
   )));
 
-  buildGround();
-  const builder = createWorldBuilder(models, stations, savedContainers);
-  placeBuildingsAndVehicles(builder);
-  placeLamps(builder);
-  placeProps(builder);
+  const raidLayout = zone === 'raid' ? generateRaidLayout(seed) : null;
+  if (zone === 'raid') buildRaidGround(); else buildGround();
+  const builder = createWorldBuilder(
+    models, stations,
+    zone === 'raid' ? (options.raidContainers ?? savedContainers) : savedContainers,
+    { zone },
+  );
+  if (zone === 'raid' && raidLayout) {
+    placeRaidTown(builder, raidLayout, seed, raidNumber, options.unlockedDoors ?? []);
+  } else {
+    placeBuildingsAndVehicles(builder);
+    placeLamps(builder);
+    placeProps(builder);
+    if (zone === 'hub') builder.addStationPoint('train_depart', 10, 14);
+  }
   const {
-    colliders, footprints, containers, buildings, platforms, stationPoints, lamps, lampMaterials, interiorIssues,
+    colliders, footprints, containers, buildings, platforms, stationPoints, lamps, lampMaterials, interiorIssues, doors,
   } = builder;
 
   // Characters: player + mobs
   const player = createPlayer(getModel(models, 'survivor_male'));
   scene.add(player.group);
-  const mobs = spawnMobs(models);
+  const mobs = zone === 'hub' ? [] : zone === 'raid' && raidLayout ? spawnRaidMobs(models, raidLayout) : spawnMobs(models);
 
-  const layoutIssues = [...validateLayout(footprints), ...interiorIssues];
+  const layoutIssues = [
+    ...validateLayout(footprints, zone === 'raid' ? { half: 44, railZ: 39 } : {}),
+    ...interiorIssues,
+  ];
   const floors = [...buildings, ...platforms];
+  const limit = zone === 'raid' ? 43 : WORLD_LIMIT;
+  const railZ = zone === 'raid' ? 39 : RAIL_Z;
   function heightAt(x: number, z: number) {
     const floor = floors.find(bounds => contains(bounds, x, z))?.floor;
     if (floor) return floor;
-    if (Math.abs(z - RAIL_Z) < 1.3) return 0.15;
+    if (Math.abs(z - railZ) < 1.3) return 0.15;
     if (Math.abs(x) < 3.5 || Math.abs(z) < 3.5) return 0.131;
     if (Math.abs(x) < 7 && Math.abs(z) < 7) return 0.11;
     return 0;
@@ -53,10 +84,19 @@ export async function buildWorld(
   const approach = stationPoints.map(point => ({
     point, obstacles: colliders.filter(collider => collider.label !== point.kind),
   }));
-  const pickups = new Pickups(models, colliders, WORLD_LIMIT, heightAt, savedPickups, seedStations, seededAccessories);
+  const pickupSaved = zone === 'raid' ? options.raidPickups : zone === 'legacy' ? savedPickups : undefined;
+  const pickupOptions = zone === 'raid' && raidLayout
+    ? { spawns: raidPickupSpawns(raidLayout, seed, raidNumber), includeDefaults: false }
+    : zone === 'hub' ? { includeDefaults: false, spawns: [] } : {};
+  const pickups = new Pickups(
+    models, colliders, limit, heightAt, pickupSaved, zone === 'legacy' ? seedStations : false,
+    zone === 'legacy' ? seededAccessories : undefined, pickupOptions,
+  );
 
   return {
     models, player, mobs, pickups, containers, lamps, heightAt, stationPoints,
+    zone, limit, doors,
+    ...(raidLayout ? { raid: { layout: raidLayout, raidNumber, seed } } : {}),
     setLamps: intensity => {
       for (const material of lampMaterials) material.emissiveIntensity = intensity;
     },

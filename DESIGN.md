@@ -14,6 +14,7 @@ Modern survival in the style of DayZ + extraction in the style of Tarkov/Zero Si
 - Moodles on the HUD (health, hunger, thirst, energy, temperature, weight).
 
 ## World
+> State: the game now has a start menu with 3 local save slots, a safe rural **hub** (no enemies or raid loot) and a seeded 88×88 **raid town** with 8 buildings (4 shops and 4 houses), a station, roads and an extraction car. Loot and enemies reset on each raid while the town layout stays fixed for a save seed. The city districts below are the long-term plan.
 - **Two 64×64 maps** linked by train:
   - **Rural Zone (hub)**: starting clearing (spawn), farm, gas station, train station, hideout.
   - **City (raid)**: 8 POIs — market (T1), pharmacy (T2), residential neighborhood (T2), electronics shop (T2), gun shop (T3), hospital (T3), factory (T3), shopping mall (T4, dungeon with boss).
@@ -64,7 +65,11 @@ The POI list is decided. The split by district, loot and risk are a first propos
 - Furniture also stores items, each type with its own number of slots.
 - Placement: never on built-in furniture or in the free metre behind the door, with room for the player in front. The map layout validation checks this.
 
+## Keys, safes and locked rooms
+> State: every raid building has a **safe** (Green Key), a **special room** with a locked door (Purple Key) and an **inner vault** inside it (Legendary Key). Keys are generic and consumed on use; they drop from containers and map pickups with per-building percentages. Each shop/house has its own loot profile, and locked areas roll better tables. Lockpick sets are not used on these locks yet.
+
 ## Raid and extraction
+> State: the first playable raid loop is in — travel by train from the hub station, extract on the train (every 12 minutes with a 90-second window) or by car (battery, tire and fuel can), with an on-screen raid timer. The tunnel, optional raid objectives and the full city districts are still in the roadmap.
 - **Single-player PvE** with AI (zombies + raiders); no server in the MVP.
 - **Train every 12 min**, **90 s** window to board; raid of ~10–12 min; loot and enemies refill on each raid.
 - **Alternative extraction**: car (battery/tires/fuel), tunnel (lockpick/key), last train (more dangerous).
@@ -72,7 +77,7 @@ The POI list is decided. The split by district, loot and risk are a first propos
 - Missing the train: you stay in the city until the next one or pay for an alternative extraction.
 
 ## Death and risk — "hard but fair"
-- Dying: you lose the loot you are carrying (a **bag** stays on the spot, recoverable in a next raid); you return to the hideout.
+- Dying: you lose everything you are carrying and return to the hideout; the secure container is kept. There is no death bag (decision changed for the first raid version).
 - **Secure container**: 2 slots (upgrade to 4).
 - **Insurance**: you pay ~20% of the kit value; you get ~50% back after 30 real minutes.
 - **Scav run**: free random kit every 20 min.
@@ -132,7 +137,7 @@ The POI list is decided. The split by district, loot and risk are a first propos
 - Single-player PvE in the MVP; optional co-op/PvP with Colyseus later.
 
 ## Roadmap
-1. **Phase 1 — Re-theme + extraction**: modern world (asphalt, houses, shops, zombies, weapons), station + train + timer, city with POIs, extraction, death/bag/secure container, fixed isometric camera.
+1. **Phase 1 — Re-theme + extraction**: modern world (asphalt, houses, shops, zombies, weapons), station + train + timer, city with POIs, extraction, death/secure container, fixed isometric camera.
 2. **Phase 2 — Character**: backgrounds + traits, 13 skills by use, derived attributes, vitals (hunger/thirst/energy/temperature/weight), milestones and books.
 3. **Phase 3 — Hideout + idle**: generator, workbench, chests, bed, garden, collector; craft/blueprints; crypto rig; offline production; expeditions.
 4. **Phase 4 — Black economy**: black market, contracts, drug lab, vehicle, T3/T4 POIs, dungeon with boss.

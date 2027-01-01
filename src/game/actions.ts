@@ -6,6 +6,8 @@ import type { Inventory, SlotRef, Stack } from '../inventory';
 import { ITEMS, type BodySlot, type ItemId } from '../items';
 import type { BlackMarket } from '../market';
 import { pickupLabel, type Pickup } from '../pickups';
+import { KEY_ITEMS, KEY_TIER_NAMES, type KeyTier } from '../raid/loot';
+import type { RaidClock } from './raidTimer';
 import { RECIPES } from '../recipes';
 import type { QuestEvent } from '../quests';
 import { STATION_TAB, type StationProp } from '../stations';
@@ -29,6 +31,9 @@ export interface ActionDeps {
   persist(): void;
   updateHud(dt: number): void;
   questEvent?(event: QuestEvent): void;
+  departToRaid?: () => void;
+  extractToHub?: (method: 'train' | 'car') => void;
+  raidClock?: RaidClock;
 }
 
 /** Inventory, container, crafting and world interaction actions. */
@@ -96,9 +101,39 @@ export function createActions(deps: ActionDeps) {
     deps.persist();
   }
 
+  function unlockWithKey(tier: KeyTier, label: string): boolean {
+    const keyItem = KEY_ITEMS[tier];
+    if (inventory.countItem(keyItem) < 1) {
+      return reject(`Locked. Needs ${KEY_TIER_NAMES[tier]}.`);
+    }
+    if (!inventory.exchange([{ itemId: keyItem, qty: 1 }], null)) return reject('Could not use the key.');
+    audio.playUiClick();
+    deps.hud.toast(`${label} unlocked with ${KEY_TIER_NAMES[tier]}.`);
+    return true;
+  }
+
   function openContainer(entry: Container) {
+    if (entry.locked) {
+      if (!entry.lock || !unlockWithKey(entry.lock, entry.label)) return;
+      const world = deps.getWorld();
+      world?.containers.unlock(entry.id);
+      deps.refresh();
+    }
     deps.hud.openContainer(entry.id);
     search(entry.id);
+  }
+
+  function openDoor(door: import('../world').LockedDoor): boolean {
+    const world = deps.getWorld();
+    if (!world || !door.locked) return false;
+    if (!unlockWithKey(door.tier, door.label)) return false;
+    door.locked = false;
+    const index = world.colliders.indexOf(door.collider);
+    if (index >= 0) world.colliders.splice(index, 1);
+    door.mesh.removeFromParent();
+    door.building.furniture = door.building.furniture.filter(piece => piece !== door.mesh);
+    deps.refresh();
+    return true;
   }
 
   function openNearestContainer() {
@@ -111,7 +146,7 @@ export function createActions(deps: ActionDeps) {
   function takeAll(id: string) {
     const world = deps.getWorld();
     const entry = containerInReach(id);
-    if (!world || !entry) return;
+    if (!world || !entry || entry.locked) return;
     const taken = world.containers.takeAll(id, inventory);
     if (!taken.length) {
       reject('No free slots or over the weight limit.');
@@ -124,7 +159,8 @@ export function createActions(deps: ActionDeps) {
 
   function storeIn(id: string, ...stacks: Stack[]) {
     const world = deps.getWorld();
-    if (!world || !containerInReach(id) || !world.containers.deposit(id, ...stacks)) return false;
+    const entry = containerInReach(id);
+    if (!world || !entry || entry.locked || !world.containers.deposit(id, ...stacks)) return false;
     world.containers.markSearched(id);
     return true;
   }
@@ -298,6 +334,17 @@ export function createActions(deps: ActionDeps) {
     } else if (kind === 'radio') {
       deps.hud.openMarket();
       deps.updateHud(0);
+    } else if (kind === 'train_depart') {
+      deps.departToRaid?.();
+    } else if (kind === 'train_extract') {
+      if (deps.raidClock?.windowOpen) deps.extractToHub?.('train');
+      else reject(`No train yet. ${deps.raidClock?.label() ?? 'Wait for the next train.'}`);
+    } else if (kind === 'car_extract') {
+      const missing = (['battery', 'tire', 'fuel_can'] as const).filter(id => inventory.countItem(id) < 1);
+      if (missing.length) reject(`Car needs ${missing.map(id => ITEMS[id].name).join(', ')}.`);
+      else if (inventory.exchange([{ itemId: 'battery', qty: 1 }, { itemId: 'tire', qty: 1 }, { itemId: 'fuel_can', qty: 1 }], null)) {
+        deps.extractToHub?.('car');
+      } else reject('Could not start the car.');
     } else {
       if (isProductionStation(kind)) {
         const result = deps.production.claim(kind, inventory);
@@ -338,6 +385,7 @@ export function createActions(deps: ActionDeps) {
     if (!target) return;
     if (target.kind === 'pickup') pickup(target.at);
     else if (target.kind === 'container') openContainer(target.at);
+    else if (target.kind === 'door') openDoor(target.at);
     else useStation(target.at.kind);
   }
 
@@ -355,6 +403,7 @@ export function createActions(deps: ActionDeps) {
   return {
     reject, pickup, pickupNearest, search, openContainer, openNearestContainer, takeAll, dropStacks,
     transfer, dropOne, assign, stow, reload, useItem, reward, craft, interact, useStation, selectSlot, sort, split,
+    openDoor,
     marketBuy: (id: ItemId, qty: number) => marketTrade('buy', id, qty),
     marketSell: (id: ItemId, qty: number) => marketTrade('sell', id, qty),
   };

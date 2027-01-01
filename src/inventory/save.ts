@@ -2,16 +2,30 @@ import type { Gender } from '../entities';
 import type { ItemId } from '../items';
 import { GENDER_KEY, LEGACY_GENDER_KEY, LEGACY_SAVE_KEY, SAVE_KEY, type InventoryState } from './types';
 
+export type SaveZone = 'hub' | 'raid';
+
+export interface SaveMeta {
+  createdAt: number;
+  updatedAt: number;
+  playTimeMs?: number;
+}
+
 export interface SaveData {
   inventory: InventoryState;
-  pickups: unknown[];
+  pickups?: unknown[];
   skills: string;
   stations: unknown;
   accessories: ItemId[];
-  containers: unknown[];
+  containers?: unknown[];
   quests?: unknown;
   market?: unknown;
   production?: unknown;
+  meta?: SaveMeta;
+  seed?: number;
+  zone?: SaveZone;
+  raidNumber?: number;
+  unlockedDoors?: string[];
+  raidElapsed?: number;
 }
 
 export function loadSave(): Partial<SaveData> {

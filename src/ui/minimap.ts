@@ -1,17 +1,21 @@
 import { RAIL_Z, WORLD_HALF, type World } from '../world';
 
 const SIZE = 132;
-const SCALE = SIZE / (WORLD_HALF * 2 + 4);
 const CENTER = SIZE / 2;
 
-function toMap(x: number, z: number): [number, number] {
-  return [CENTER + x * SCALE, CENTER - z * SCALE];
+function scaleFor(world: World) {
+  const half = world.zone === 'raid' ? 44 : WORLD_HALF;
+  return SIZE / (half * 2 + 4);
 }
 
-function rect(ctx: CanvasRenderingContext2D, x: number, z: number, w: number, d: number, fill: string) {
-  const [mx, my] = toMap(x, z);
+function toMap(x: number, z: number, scale: number): [number, number] {
+  return [CENTER + x * scale, CENTER - z * scale];
+}
+
+function rect(ctx: CanvasRenderingContext2D, x: number, z: number, w: number, d: number, fill: string, scale: number) {
+  const [mx, my] = toMap(x, z, scale);
   ctx.fillStyle = fill;
-  ctx.fillRect(mx - (w * SCALE) / 2, my - (d * SCALE) / 2, w * SCALE, d * SCALE);
+  ctx.fillRect(mx - (w * scale) / 2, my - (d * scale) / 2, w * scale, d * scale);
 }
 
 function polygon(ctx: CanvasRenderingContext2D, points: [number, number][], fill: string, stroke?: string) {
@@ -27,10 +31,10 @@ function polygon(ctx: CanvasRenderingContext2D, points: [number, number][], fill
   }
 }
 
-function footprintPoints(x: number, z: number, ry: number, halfW: number, halfD: number): [number, number][] {
+function footprintPoints(x: number, z: number, ry: number, halfW: number, halfD: number, scale: number): [number, number][] {
   const cos = Math.cos(ry), sin = Math.sin(ry);
   return [[-halfW, -halfD], [halfW, -halfD], [halfW, halfD], [-halfW, halfD]].map(([lx, lz]) =>
-    toMap(x + lx * cos + lz * sin, z - lx * sin + lz * cos));
+    toMap(x + lx * cos + lz * sin, z - lx * sin + lz * cos, scale));
 }
 
 /** Compact minimap of the rural world, with north up (+z). */
@@ -49,6 +53,8 @@ export class Minimap {
     const ctx = this.ctx;
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
+    const scale = scaleFor(world);
+    const raid = world.zone === 'raid';
     ctx.fillStyle = '#121711';
     ctx.fillRect(0, 0, SIZE, SIZE);
 
@@ -56,8 +62,8 @@ export class Minimap {
     ctx.strokeStyle = 'rgba(169, 187, 104, 0.08)';
     ctx.lineWidth = 1;
     for (let v = -24; v <= 24; v += 8) {
-      const [x] = toMap(v, 0);
-      const [, y] = toMap(0, v);
+      const [x] = toMap(v, 0, scale);
+      const [, y] = toMap(0, v, scale);
       ctx.beginPath();
       ctx.moveTo(Math.round(x) + 0.5, 0);
       ctx.lineTo(Math.round(x) + 0.5, SIZE);
@@ -68,40 +74,42 @@ export class Minimap {
       ctx.stroke();
     }
 
-    rect(ctx, 0, 0, 14, 14, '#3d3525');
-    rect(ctx, 0, 0, 64, 7, '#34383b');
-    rect(ctx, 0, 0, 7, 64, '#34383b');
-    rect(ctx, 0, RAIL_Z, 64, 2.8, '#4a4033');
-    rect(ctx, 0, RAIL_Z - 0.7, 64, 0.3, '#6c7174');
-    rect(ctx, 0, RAIL_Z + 0.7, 64, 0.3, '#6c7174');
+    const span = raid ? 88 : 64;
+    const railZ = raid ? 39 : RAIL_Z;
+    rect(ctx, 0, 0, 14, 14, '#3d3525', scale);
+    rect(ctx, 0, 0, span, 7, '#34383b', scale);
+    rect(ctx, 0, 0, 7, span, '#34383b', scale);
+    rect(ctx, 0, railZ, span, 2.8, '#4a4033', scale);
+    rect(ctx, 0, railZ - 0.7, span, 0.3, '#6c7174', scale);
+    rect(ctx, 0, railZ + 0.7, span, 0.3, '#6c7174', scale);
 
     for (const footprint of world.footprints) {
-      const points = footprintPoints(footprint.x, footprint.z, footprint.ry, footprint.halfW, footprint.halfD);
+      const points = footprintPoints(footprint.x, footprint.z, footprint.ry, footprint.halfW, footprint.halfD, scale);
       const fill = footprint.kind === 'building' ? '#697452' : footprint.kind === 'vehicle' ? '#59636a' : '#444c3c';
       polygon(ctx, points, fill, footprint.kind === 'building' ? '#b3c47a' : 'rgba(20, 25, 20, 0.7)');
     }
 
     for (const point of world.stationPoints) {
-      const [x, y] = toMap(point.x, point.z);
+      const [x, y] = toMap(point.x, point.z, scale);
       ctx.fillStyle = '#dda94c';
       ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
     }
 
     ctx.fillStyle = 'rgba(221, 169, 76, 0.55)';
     for (const pickup of world.pickups.snapshot()) {
-      const [x, y] = toMap(pickup.x, pickup.z);
+      const [x, y] = toMap(pickup.x, pickup.z, scale);
       ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
     }
 
     for (const mob of world.mobs) {
       if (mob.dead) continue;
-      const [x, y] = toMap(mob.pos.x, mob.pos.z);
+      const [x, y] = toMap(mob.pos.x, mob.pos.z, scale);
       ctx.fillStyle = mob.kind === 'boss' ? '#ff7a58' : mob.aggro > 0 ? '#d3694a' : '#98a288';
       const size = mob.kind === 'boss' ? 3 : 2;
       ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, size, size);
     }
 
-    const [px, py] = toMap(pos.x, pos.z);
+    const [px, py] = toMap(pos.x, pos.z, scale);
     const facing = Math.atan2(aim.x, aim.z);
     ctx.save();
     ctx.translate(px, py);

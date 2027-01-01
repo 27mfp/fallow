@@ -1351,6 +1351,134 @@ async function featuresCheck(browser) {
   await page.close();
 }
 
+
+async function gameplayFlowCheck(browser) {
+  const { page, errors } = await open(browser, '&zone=hub&seed=123');
+  await step(page, 1, 0);
+  const hub = await page.evaluate(() => ({
+    zone: window.__zm.zone(), mobs: window.__zm.entities().length, pickups: window.__zm.pickups().length,
+    loot: window.__zm.containers().reduce((total, container) => total + container.items.length, 0),
+    layout: window.__zm.layout, clothing: window.__zm.inventory().clothing,
+  }));
+  assert(hub.zone === 'hub' && hub.mobs === 0 && hub.pickups === 0 && hub.loot === 0 && hub.layout.length === 0,
+    'hub: safe zone with no enemies, pickups or raid loot');
+  assert(hub.clothing.torso === 'tshirt' && hub.clothing.backpack === 'backpack', 'hub: new game starts with starter clothing');
+  await page.evaluate(() => { window.__zm.setPos(10, 14); window.__zm.step(0, 1); });
+  await step(page, 1);
+  assert((await page.locator('#interaction').innerText()).includes('Travel to the raid'),
+    'hub: train station offers travel to the raid');
+
+  await Promise.all([page.waitForNavigation({ timeout: 20000 }), page.keyboard.press('e')]);
+  await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
+  await step(page, 1, 0);
+  const raid = await page.evaluate(() => ({
+    zone: window.__zm.zone(), info: window.__zm.raid(), pos: { ...window.__zm.pos }, layout: window.__zm.layout,
+    doors: window.__zm.doors(), containers: window.__zm.containers(), mobs: window.__zm.entities().length,
+    pickups: window.__zm.pickups().length,
+  }));
+  assert(raid.zone === 'raid' && raid.info?.seed === 123 && raid.info?.raidNumber === 1,
+    'raid: train travel enters a seeded raid');
+  assert(raid.layout.length === 0 && raid.doors.length === 16 && raid.containers.length === 40 && raid.mobs === 9,
+    'raid: town layout has 8 buildings with rooms, containers and enemies');
+  assert(Math.abs(raid.pos.x + 24) < 0.01 && Math.abs(raid.pos.z - 34) < 0.01, 'raid: player arrives at the station');
+  assert(raid.containers.filter(container => container.locked && container.lock === 'green').length === 8,
+    'raid: every building has a locked safe');
+  assert(raid.pickups > 0, 'raid: map pickups spawn with the new raid');
+  assert(raid.doors.filter(door => door.tier === 'purple').length === 8 &&
+    raid.doors.filter(door => door.tier === 'legendary').length === 8,
+  'raid: every building has a special room and inner vault door');
+
+  const safe = raid.containers.find(container => container.locked && container.lock === 'green');
+  await page.evaluate(entry => { window.__zm.setPos(entry.front.x, entry.front.z); window.__zm.step(0, 1); }, safe);
+  await step(page, 1);
+  await page.keyboard.press('e');
+  await step(page, 1);
+  assert((await page.locator('#toasts').innerText()).includes('Needs Green Key'), 'keys: locked safe refuses without a key');
+  await page.evaluate(() => { window.__zm.give('green_key'); });
+  await page.keyboard.press('e');
+  await step(page, 1);
+  const opened = await page.evaluate(id => ({
+    container: window.__zm.containers().find(container => container.id === id),
+    keys: window.__zm.inventory().stacks.filter(stack => stack.id === 'green_key').length,
+  }), safe.id);
+  assert(opened.container.locked === false && opened.container.searched === true && opened.keys === 0,
+    'keys: green key unlocks the safe and is consumed');
+  await closePanel(page);
+
+  const purple = raid.doors.find(door => door.tier === 'purple');
+  await page.evaluate(door => { window.__zm.give('purple_key'); window.__zm.setPos(door.x, door.z + 0.9); window.__zm.step(0, 1); }, purple);
+  await step(page, 1);
+  await page.keyboard.press('e');
+  await step(page, 1);
+  assert((await page.evaluate(id => window.__zm.doors().find(door => door.id === id).locked, purple.id)) === false,
+    'keys: purple key opens the special room door');
+  const gold = raid.doors.find(door => door.tier === 'legendary');
+  await page.evaluate(door => { window.__zm.give('legendary_key'); window.__zm.setPos(door.x, door.z + 0.9); window.__zm.step(0, 1); }, gold);
+  await step(page, 1);
+  await page.keyboard.press('e');
+  await step(page, 1);
+  assert((await page.evaluate(id => window.__zm.doors().find(door => door.id === id).locked, gold.id)) === false,
+    'keys: legendary key opens the inner vault door');
+
+  await page.evaluate(() => { window.__zm.setPos(34, 4.4); window.__zm.step(0, 1); });
+  await step(page, 1);
+  await page.keyboard.press('e');
+  await step(page, 1);
+  assert((await page.locator('#toasts').innerText()).includes('Car needs Battery, Tire, Fuel can'),
+    'extraction: car lists the missing parts');
+
+  await page.evaluate(() => { window.__zm.setPos(-24, 34.5); window.__zm.step(0, 1); window.__zm.raidAdvance(630); window.__zm.step(0, 1); });
+  await step(page, 1);
+  const clock = await page.evaluate(() => window.__zm.raid());
+  assert(clock.trainWindow === true && (await page.locator('#raid-status').innerText()).includes('Train here'),
+    'extraction: train window opens after 10:30 of raid time');
+  await Promise.all([page.waitForNavigation({ timeout: 20000 }), page.keyboard.press('e')]);
+  await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
+  await step(page, 1, 0);
+  assert((await page.evaluate(() => window.__zm.zone())) === 'hub', 'extraction: train returns the player to the hub');
+
+  await page.evaluate(() => { window.__zm.setPos(10, 14); window.__zm.step(0, 1); });
+  await step(page, 1);
+  await Promise.all([page.waitForNavigation({ timeout: 20000 }), page.keyboard.press('e')]);
+  await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
+  await step(page, 1, 0);
+  await Promise.all([
+    page.waitForNavigation({ timeout: 20000 }),
+    page.evaluate(() => { window.__zm.kill(); window.__zm.step(1 / 60, 1); }),
+  ]);
+  await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
+  await step(page, 1, 0);
+  assert((await page.evaluate(() => window.__zm.zone())) === 'hub' &&
+    (await page.locator('#toasts').innerText()).includes('You died in the raid'),
+  'death: dying in a raid returns to the hub with a message');
+
+  assert(errors.length === 0, `no console errors in the gameplay flow (${errors.join('; ')})`);
+  await page.close();
+}
+
+async function menuCheck(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto('file://' + html);
+  assert(await page.locator('#menu').isVisible() && await page.locator('#hud').isHidden(), 'menu: shown before a game starts');
+  await page.locator('#menu-new').click();
+  await page.locator('#menu-seed').fill('42');
+  await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.locator('#menu-start').click()]);
+  await page.waitForSelector('#hud:not([hidden])', { timeout: 30000 });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('fallow_slot_1') ?? 'null'));
+  assert(saved?.seed === 42 && saved?.zone === 'hub' && saved?.inventory, 'menu: New Game creates slot 1 and enters the hub');
+  await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.locator('#quit-menu').click()]);
+  await page.waitForSelector('#menu:not([hidden])', { timeout: 30000 });
+  assert(await page.locator('#menu-continue').isEnabled(), 'menu: Save & quit returns to the menu with Continue enabled');
+  await Promise.all([page.waitForNavigation({ timeout: 30000 }), page.locator('#menu-continue').click()]);
+  await page.waitForSelector('#hud:not([hidden])', { timeout: 30000 });
+  assert(await page.locator('#menu').isHidden(), 'menu: Continue reloads the saved slot');
+  assert(errors.length === 0, `no console errors in the menu (${errors.join('; ')})`);
+  await page.close();
+}
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   await movement(browser);
@@ -1366,6 +1494,8 @@ try {
   await uiCheck(browser);
   await marketQuestsCheck(browser);
   await featuresCheck(browser);
+  await gameplayFlowCheck(browser);
+  await menuCheck(browser);
   await cutawayCheck(browser);
   console.log('VERIFICATION OK');
 } finally {

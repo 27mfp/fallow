@@ -53,8 +53,14 @@ interface DebugApi {
   };
   market: () => ReturnType<BlackMarket['snapshot']>;
   marketDay: (day: number) => void;
+
   production: () => ReturnType<HideoutProduction['debugState']>;
   productionAdvance: (ms: number) => void;
+  zone: () => string;
+  raid: () => { seed: number; raidNumber: number; trainWindow: boolean; nextTrainIn: number; windowLeft: number } | null;
+  raidAdvance: (seconds: number) => void;
+  kill: () => void;
+  doors: () => Array<{ id: string; label: string; tier: string; locked: boolean; x: number; z: number }>;
   craft: (id: string) => unknown;
   setTime: (hour: number) => void;
   setWeather: (weather: Weather) => void;
@@ -87,6 +93,9 @@ export interface DebugDeps {
   atmosphere: AtmosphereController;
   market: BlackMarket;
   production: HideoutProduction;
+  zone?: () => string;
+  raidInfo?: () => { seed: number; raidNumber: number; trainWindow: boolean; nextTrainIn: number; windowLeft: number } | null;
+  raidAdvance?: (seconds: number) => void;
   craft: (id: string) => unknown;
   pickupNearest(): boolean;
   openNearestContainer(): boolean;
@@ -142,6 +151,11 @@ export function installDebug(deps: DebugDeps) {
     marketDay: day => { deps.market.advanceToDay(day); deps.updateHud(0); },
     production: () => deps.production.debugState(),
     productionAdvance: ms => { deps.production.advance(ms); deps.refresh(); },
+    zone: () => deps.zone?.() ?? 'legacy',
+    raid: () => deps.raidInfo?.() ?? null,
+    raidAdvance: (seconds: number) => { deps.raidAdvance?.(seconds); deps.updateHud(0); },
+    kill: () => { inventory.changeVital('hp', -1000); },
+    doors: () => world().doors.map(door => ({ id: door.id, label: door.label, tier: door.tier, locked: door.locked, x: door.x, z: door.z })),
     craft: deps.craft,
     setTime: hour => { deps.atmosphere.setTimeOfDay(hour); deps.updateAtmosphere(0); deps.updateHud(0); },
     setWeather: weather => { deps.atmosphere.setWeather(weather); deps.updateAtmosphere(0); deps.updateHud(0); },

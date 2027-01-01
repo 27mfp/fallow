@@ -2,6 +2,7 @@ import type { Object3D } from 'three';
 import { hasClearPath, type RectCollider } from './collision';
 import { readStacks, type Inventory, type Stack } from './inventory';
 import { ITEMS } from './items';
+import { KEY_TIER_NAMES, type KeyTier } from './raid/loot';
 
 type Point = { x: number; z: number };
 
@@ -84,11 +85,14 @@ export interface Container extends Point {
   ry: number;
   items: Stack[];
   searched: boolean;
+  /** Key tier required to unlock this container, when locked. */
+  lock?: KeyTier;
+  locked?: boolean;
   /** Middle of the front face, where the contents can be reached from. */
   front: Point;
 }
 
-interface SavedContainer { id: string; items: Stack[]; searched: boolean }
+interface SavedContainer { id: string; items: Stack[]; searched: boolean; lock?: KeyTier; locked?: boolean }
 
 /** Distance at which [E] opens a piece of furniture, in metres. */
 const REACH = 2.4;
@@ -101,7 +105,11 @@ export class Containers {
   private saved = new Map<string, Partial<SavedContainer>>();
   private placed = new Map<ContainerKind, number>();
 
-  constructor(private colliders: RectCollider[], saved?: unknown) {
+  constructor(
+    private colliders: RectCollider[],
+    saved?: unknown,
+    private lootOverride?: (id: string, kind: ContainerKind, nth: number) => Stack[],
+  ) {
     if (!Array.isArray(saved)) return;
     for (const data of saved as (Partial<SavedContainer> | null)[]) {
       if (typeof data?.id === 'string') this.saved.set(data.id, data);
@@ -109,20 +117,32 @@ export class Containers {
   }
 
   /** Registers a placed piece of furniture. Without a save for it, it gets the initial loot. */
-  add(id: string, kind: ContainerKind, model: Object3D, depth: number) {
+  add(id: string, kind: ContainerKind, model: Object3D, depth: number, opts: { lock?: KeyTier; loot?: Stack[] } = {}) {
     const { label, slots, loot }: ContainerDef = CATALOG[kind];
     const nth = this.placed.get(kind) ?? 0;
     this.placed.set(kind, nth + 1);
     const { x, z } = model.position;
     const ry = model.rotation.y;
     const saved = this.saved.get(id);
-    const items = Array.isArray(saved?.items) ? readStacks(saved.items).slice(0, slots) : loot[nth % loot.length];
+    const fallback = opts.loot ?? this.lootOverride?.(id, kind, nth) ?? loot[nth % loot.length];
+    const items = (Array.isArray(saved?.items) ? readStacks(saved.items) : fallback).slice(0, slots);
+    const lock = opts.lock ?? saved?.lock;
+    const locked = saved?.locked ?? Boolean(lock);
     this.entries.set(id, {
       id, kind, label, slots, x, z, ry,
       items: items.map(stack => ({ ...stack })),
       searched: saved?.searched === true,
+      ...(lock ? { lock, locked } : {}),
       front: { x: x - Math.sin(ry) * depth, z: z - Math.cos(ry) * depth },
     });
+  }
+
+  /** Unlocks a locked container once the matching key has been used. */
+  unlock(containerId: string) {
+    const entry = this.entries.get(containerId);
+    if (!entry || !entry.locked) return false;
+    entry.locked = false;
+    return true;
   }
 
   get(id: string) { return this.entries.get(id); }
@@ -197,7 +217,9 @@ export class Containers {
 
   /** Data for the game save. */
   save(): SavedContainer[] {
-    return this.state().map(({ id, items, searched }) => ({ id, items, searched }));
+    return this.state().map(({ id, items, searched, lock, locked }) => ({
+      id, items, searched, ...(lock ? { lock, locked } : {}),
+    }));
   }
 
   /** Copy of the full state, for inspection. */
@@ -208,6 +230,7 @@ export class Containers {
   }
 }
 
-export function containerPrompt({ label, items }: Container) {
+export function containerPrompt({ label, items, locked, lock }: Container) {
+  if (locked && lock) return `Unlock ${label} · ${KEY_TIER_NAMES[lock]}`;
   return items.length ? `Open ${label}` : `${label} (empty)`;
 }

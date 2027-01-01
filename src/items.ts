@@ -71,6 +71,9 @@ const CATALOG = {
   drug_pack: ['Drug pack', 'loot', 0.25, 8, 'Goods for the Black Market.'],
   book: ['Book', 'loot', 0.42, 4, 'Technical reading for the hideout.'],
   key: ['Key', 'loot', 0.03, 6, 'Salvaged metal key.'],
+  green_key: ['Green Key', 'loot', 0.05, 5, 'Opens a building safe.'],
+  purple_key: ['Purple Key', 'loot', 0.05, 3, 'Opens a special room.'],
+  legendary_key: ['Legendary Key', 'loot', 0.05, 1, 'Opens the inner vault of a special room.'],
   flashlight: ['Flashlight', 'loot', 0.31, 2, 'Portable flashlight.'],
   tshirt: ['T-shirt', 'clothing', 0.18, 1, 'Light shirt with two pockets.', { equipSlot: 'torso', containerSlots: 2 }],
   tactical_jacket: ['Tactical jacket', 'clothing', 0.9, 1, 'Reinforced jacket with six pockets.', { equipSlot: 'torso', containerSlots: 6 }],
@@ -107,7 +110,8 @@ export type ItemId = keyof typeof CATALOG;
 export const ITEM_IDS = Object.keys(CATALOG) as ItemId[];
 export const ITEMS = Object.fromEntries(ITEM_IDS.map(id => {
   const [name, category, weight, maxStack, description, effects] = CATALOG[id];
-  return [id, { id, name, category, model: id, weight, maxStack, description, ...effects } satisfies ItemDef];
+  const model = id === 'green_key' || id === 'purple_key' || id === 'legendary_key' ? 'key' : id;
+  return [id, { id, name, category, model, weight, maxStack, description, ...effects } satisfies ItemDef];
 })) as Record<ItemId, ItemDef>;
 
 /** Accessories whose .glb may not exist yet. Without a model, they use the SVG icon and do not appear on the map. */
