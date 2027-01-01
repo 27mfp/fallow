@@ -56,6 +56,7 @@ export class QuestJournal {
     const progressRow = el('div', '', 'quest-progress-row');
     this.trackerBar = el('div', '', 'quest-progress');
     this.trackerBar.setAttribute('role', 'progressbar');
+    this.trackerBar.setAttribute('aria-label', 'Active objective progress');
     this.trackerBar.setAttribute('aria-valuemin', '0');
     this.trackerBar.setAttribute('aria-valuemax', '100');
     this.trackerBar.append(el('span', '', 'quest-progress-fill'));
@@ -216,6 +217,7 @@ export class QuestJournal {
       const row = el('div', '', 'quest-card-progress');
       const bar = el('div', '', 'quest-progress');
       bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-label', `${entry.title} progress`);
       bar.setAttribute('aria-valuemin', '0');
       bar.setAttribute('aria-valuemax', '100');
       bar.append(el('span', '', 'quest-progress-fill'));

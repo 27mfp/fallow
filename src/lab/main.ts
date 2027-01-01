@@ -387,10 +387,13 @@ function buildComponentsSection() {
   const chipRow = el('div', 'filter-chips lab-static-chips');
   chipRow.setAttribute('role', 'group');
   chipRow.setAttribute('aria-label', 'Category filter sample');
-  for (const [label, pressed] of [['All', true], ['Weapon', false], ['Consumable', false], ['Material', false]] as const) {
-    const button = el('button', '', label);
+  for (const [name, label, pressed] of [['grid', 'All', true], ['blade', 'Weapon', false], ['food', 'Consumable', false], ['wrench', 'Material', false]] as const) {
+    const button = el('button');
     button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
     button.setAttribute('aria-pressed', String(pressed));
+    button.append(icon(name));
     chipRow.append(button);
   }
   const filteredRow = el('div', 'lab-tile-row');
@@ -437,6 +440,8 @@ function buildComponentsSection() {
   const tileWith = (id: ItemId, options: { quantity?: number; active?: boolean; caption: string }) => {
     const tile = el('div', `tile item-${ITEMS[id].category}${options.active ? ' active' : ''}`);
     tile.setAttribute('role', 'button');
+    tile.setAttribute('aria-label', `${ITEMS[id].name} · ${options.caption}`);
+    tile.title = `${ITEMS[id].name} · ${options.caption}`;
     tile.tabIndex = 0;
     tile.append(itemImage(id));
     if (options.quantity && options.quantity > 1) tile.append(el('span', 'quantity', `×${options.quantity}`));

@@ -22,10 +22,6 @@ import type { StationPoint } from '../stations';
 import { formatCountdown, formatElapsed, type RaidClock } from '../game/raidTimer';
 
 const CAR_PARTS: readonly ItemId[] = ['battery', 'tire', 'fuel_can'];
-const TRAIN_GLYPH = '<path d="M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM4.5 10.5h15M8 7.5h2.5M13.5 7.5H16M8 13.5h2M14 13.5h2M7.5 16.5v2.5M16.5 16.5v2.5M5.5 20h13"/>';
-const CAR_GLYPH = '<path d="M4 15.5v-3.2l2.2-4.3h11.6L20 12.3v3.2M4 15.5a2 2 0 1 0 4 0M16 15.5a2 2 0 1 0 4 0M8 15.5h8M6.2 12.3h11.6M8 8v4.3M16 8v4.3"/>';
-const PAUSE_GLYPH = '<path d="M8 5v14M16 5v14"/>';
-
 export interface ExtractionSummary {
   method: 'train' | 'car';
   raidNumber: number;
@@ -50,14 +46,6 @@ export function parseExtractionSummary(value: unknown): ExtractionSummary | null
   };
 }
 
-function glyph(markup: string) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'icon');
-  svg.innerHTML = markup;
-  return svg;
-}
 
 const VITALS: Record<keyof Vitals, [string, UiIcon]> = {
   hp: ['Health', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Hunger', 'food'], thirst: ['Thirst', 'drop'], energy: ['Energy', 'moon'],
@@ -183,7 +171,7 @@ export class Hud {
     get('flashlight-toggle').addEventListener('click', actions.flashlight);
     get('sound-toggle').addEventListener('click', actions.mute);
     const pauseButton = get('pause-toggle');
-    pauseButton.prepend(glyph(PAUSE_GLYPH));
+    pauseButton.prepend(icon('pause'));
     pauseButton.addEventListener('click', actions.pause);
     this.help = new HelpPanel({ toggleHelp: () => this.toggleHelp(), toggleMute: actions.mute, isMuted: () => this.muted });
     this.quests = new QuestJournal(questLog, this.root, () => this.toggleQuests());
@@ -217,12 +205,12 @@ export class Hud {
     this.raidStatus.id = 'raid-status';
     this.raidStatus.setAttribute('aria-label', 'Raid status');
     this.raidStatus.hidden = true;
-    const icon = el('span', '', 'raid-icon');
-    icon.append(glyph(TRAIN_GLYPH));
+    const badge = el('span', '', 'raid-icon');
+    badge.append(icon('train'));
     const copy = el('div', '', 'raid-copy');
     copy.append(this.raidKicker, this.raidState);
     const head = el('div', '', 'raid-head');
-    head.append(icon, copy);
+    head.append(badge, copy);
     const progress = el('div', '', 'raid-progress');
     progress.setAttribute('aria-hidden', 'true');
     progress.append(this.raidFill);
@@ -234,7 +222,7 @@ export class Hud {
       pips.append(pip);
       this.raidPips.push(pip);
     }
-    this.raidCar.append(glyph(CAR_GLYPH), this.raidCarText, pips);
+    this.raidCar.append(icon('car'), this.raidCarText, pips);
     const foot = el('div', '', 'raid-foot');
     foot.append(this.raidCar);
     this.raidLive.setAttribute('role', 'status');

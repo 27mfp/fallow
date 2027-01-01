@@ -18,6 +18,7 @@
 }
 #minimap canvas { display: block; width: 132px; height: 132px; image-rendering: pixelated; border: 1px solid rgba(0, 0, 0, 0.55); }
 .inventory-open #minimap { display: none; }
+#hud.inventory-open #raid-status { display: none; }
 #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 #moodles:empty { display: none; }
 .moodle {
