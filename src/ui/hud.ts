@@ -6,18 +6,22 @@ import { button, el, formatNumber, get, image, kg, setPressed, setText } from '.
 import { getItemIcon } from './icons/item-thumbnails';
 import { icon, setIcon, type UiIcon } from './icons/ui-glyphs';
 import { HOTBAR_SIZE, type Inventory, type Vitals } from '../inventory';
-import { ITEMS } from '../items';
+import { ITEMS, type ItemId } from '../items';
 import type { Container } from '../containers';
 import { InventoryPanel } from './panel';
 import type { GroundEntry, PanelActions, PanelTab } from './panel/types';
+import { MarketPanel } from './market';
 import { Minimap } from './minimap';
 import { HelpPanel } from './help';
+import type { BlackMarket } from '../market';
+import { QuestJournal } from './quests';
+import type { QuestLog } from '../quests';
 import type { World } from '../world';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
 
 const VITALS: Record<keyof Vitals, [string, UiIcon]> = {
-  hp: ['Vida', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Fome', 'food'], thirst: ['Sede', 'drop'], energy: ['Energia', 'moon'],
+  hp: ['Health', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Hunger', 'food'], thirst: ['Thirst', 'drop'], energy: ['Energy', 'moon'],
 };
 const LOW_VITAL = 25;
 interface Moodle { id: string; label: string; icon: UiIcon; severity: 'warn' | 'bad' }
@@ -25,25 +29,25 @@ function computeMoodles(inventory: Inventory, atmosphere: AtmosphereState, weigh
   const v = inventory.vitals;
   const list: Moodle[] = [];
   const add = (id: string, label: string, name: UiIcon, severity: Moodle['severity']) => list.push({ id, label, icon: name, severity });
-  if (v.hp <= 35) add('hp', v.hp <= 15 ? 'Em risco' : 'Ferido', 'heart', v.hp <= 15 ? 'bad' : 'warn');
-  if (v.hunger <= 35) add('hunger', v.hunger <= 15 ? 'Esfomeado' : 'Com fome', 'food', v.hunger <= 15 ? 'bad' : 'warn');
-  if (v.thirst <= 35) add('thirst', v.thirst <= 15 ? 'Desidratado' : 'Com sede', 'drop', v.thirst <= 15 ? 'bad' : 'warn');
-  if (v.stamina <= 25) add('stamina', 'Exausto', 'bolt', 'warn');
-  if (v.energy <= 25) add('energy', 'Sonolento', 'moon', 'warn');
-  if (weight > maxWeight * 0.85) add('weight', 'Sobrecarregado', 'weight', weight > maxWeight ? 'bad' : 'warn');
+  if (v.hp <= 35) add('hp', v.hp <= 15 ? 'At risk' : 'Injured', 'heart', v.hp <= 15 ? 'bad' : 'warn');
+  if (v.hunger <= 35) add('hunger', v.hunger <= 15 ? 'Starving' : 'Hungry', 'food', v.hunger <= 15 ? 'bad' : 'warn');
+  if (v.thirst <= 35) add('thirst', v.thirst <= 15 ? 'Dehydrated' : 'Thirsty', 'drop', v.thirst <= 15 ? 'bad' : 'warn');
+  if (v.stamina <= 25) add('stamina', 'Exhausted', 'bolt', 'warn');
+  if (v.energy <= 25) add('energy', 'Sleepy', 'moon', 'warn');
+  if (weight > maxWeight * 0.85) add('weight', 'Overloaded', 'weight', weight > maxWeight ? 'bad' : 'warn');
   if ((atmosphere.weather === 'chuva' || atmosphere.weather === 'tempestade') && atmosphere.rainIntensity > 0.35) {
-    add('rain', 'Molhado', 'rain', 'warn');
+    add('rain', 'Wet', 'rain', 'warn');
   }
   return list;
 }
 const PHASES: Record<DayPhase, string> = {
-  madrugada: 'Madrugada', manha: 'Manhã', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
+  madrugada: 'Dawn', manha: 'Morning', dia: 'Day', entardecer: 'Dusk', noite: 'Night',
 };
 const WEATHER: Record<Weather, [string, UiIcon]> = {
-  limpo: ['Limpo', 'sun'], nublado: ['Nublado', 'cloud'], chuva: ['Chuva', 'rain'], tempestade: ['Tempestade', 'storm'],
+  limpo: ['Clear', 'sun'], nublado: ['Cloudy', 'cloud'], chuva: ['Rain', 'rain'], tempestade: ['Storm', 'storm'],
 };
 
-/** Interação disponível. `icon` é o identificador do item ou da estação. */
+/** Available interaction. `icon` is the item or station identifier. */
 export interface Prompt { label: string; icon: string }
 
 export interface HudActions extends PanelActions {
@@ -51,11 +55,14 @@ export interface HudActions extends PanelActions {
   toggle: (tab?: PanelTab) => void;
   flashlight: () => void;
   mute: () => void;
+  marketBuy: (id: ItemId, qty: number) => void;
+  marketSell: (id: ItemId, qty: number) => void;
 }
 
 export class Hud {
   private root = get('hud');
   private panel: InventoryPanel;
+  private marketPanel: MarketPanel;
   private prompt = get('interaction');
   private messages = get('toasts');
   private slots: { control: HTMLButtonElement; picture: HTMLImageElement; quantity: HTMLElement }[] = [];
@@ -69,11 +76,15 @@ export class Hud {
   private damageDirection = get('damage-direction');
   private minimap = new Minimap(get<HTMLCanvasElement>('minimap-canvas'));
   private help: HelpPanel;
+  private quests: QuestJournal;
   private muted = false;
   private lastMuted: boolean | null = null;
 
-  constructor(private inventory: Inventory, crafting: Crafting, actions: HudActions) {
+  constructor(
+    private inventory: Inventory, crafting: Crafting, market: BlackMarket, actions: HudActions, questLog: QuestLog,
+  ) {
     this.panel = new InventoryPanel(inventory, crafting, actions);
+    this.marketPanel = new MarketPanel(inventory, market, { buy: actions.marketBuy, sell: actions.marketSell });
     for (const [id, [label, name]] of Object.entries(VITALS) as [keyof Vitals, [string, UiIcon]][]) {
       const row = el('div', '', `vital vital-${id}`);
       const value = el('span', '', 'vital-value');
@@ -95,7 +106,7 @@ export class Hud {
       this.slots.push({ control, picture, quantity });
     }
     for (const [id, name, title] of [
-      ['armor-badge', 'shield', 'Armadura'], ['weight-badge', 'weight', 'Peso transportado'], ['slots-badge', 'backpack', 'Slots ocupados'],
+      ['armor-badge', 'shield', 'Armor'], ['weight-badge', 'weight', 'Carried weight'], ['slots-badge', 'backpack', 'Slots used'],
     ] as const) {
       setIcon(get(id), name);
       get(id).title = title;
@@ -108,40 +119,76 @@ export class Hud {
     get('inventory-close').addEventListener('click', () => actions.toggle());
     get('flashlight-toggle').addEventListener('click', actions.flashlight);
     get('sound-toggle').addEventListener('click', actions.mute);
-    this.help = new HelpPanel({ toggleMute: actions.mute, isMuted: () => this.muted });
+    this.help = new HelpPanel({ toggleHelp: () => this.toggleHelp(), toggleMute: actions.mute, isMuted: () => this.muted });
+    this.quests = new QuestJournal(questLog, this.root, () => this.toggleQuests());
     this.root.hidden = false;
   }
 
   get isOpen() { return this.panel.isOpen; }
   get isHelpOpen() { return this.help.isOpen; }
-  get isModalOpen() { return this.panel.isOpen || this.help.isOpen; }
+  get isQuestsOpen() { return this.quests.isOpen; }
+  get isMarketOpen() { return this.marketPanel.isOpen; }
+  get isModalOpen() { return this.panel.isOpen || this.help.isOpen || this.quests.isOpen || this.marketPanel.isOpen; }
 
-  toggleHelp() { this.help.toggleOpen(); }
+  openMarket() {
+    if (this.panel.isOpen) {
+      this.panel.close();
+      this.updateExpanded();
+    }
+    this.quests.close();
+    this.help.close();
+    this.marketPanel.open();
+  }
+  closeMarket() {
+    this.marketPanel.close();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  toggleHelp() {
+    if (this.marketPanel.isOpen) this.marketPanel.close();
+    this.help.toggleOpen();
+  }
   closeHelp() { this.help.close(); }
+  toggleQuests() {
+    if (this.help.isOpen) return false;
+    if (this.quests.isOpen) {
+      this.quests.close();
+      return false;
+    }
+    if (this.panel.isOpen || this.marketPanel.isOpen) return false;
+    this.quests.open();
+    return true;
+  }
+  closeQuests() { this.quests.close(); }
 
   setModels(models: Models) {
     this.models = models;
     this.panel.models = models;
+    this.marketPanel.models = models;
   }
 
   open(tab: PanelTab, station?: StationKind) {
+    this.quests.close();
+    if (this.marketPanel.isOpen) this.marketPanel.close();
     this.panel.open(tab, station);
     this.updateExpanded();
     return true;
   }
 
-  /** Abre o inventário com um móvel do mapa em destaque na coluna central. */
+  /** Opens the inventory with a map furniture item highlighted in the middle column. */
   openContainer(id: string) {
+    this.quests.close();
     this.panel.openContainer(id);
     this.updateExpanded();
   }
 
-  /** Sem separador, alterna o painel. Com separador, muda para ele ou fecha se já estiver visível. */
+  /** Without a tab, toggles the panel. With a tab, switches to it or closes if already visible. */
   toggle(tab?: PanelTab) {
+    if (this.marketPanel.isOpen) this.marketPanel.close();
     if (!this.isOpen || (tab && tab !== this.panel.tab)) return this.open(tab ?? 'inventory');
     this.panel.close();
     this.updateExpanded();
-    // O jogo volta a receber o teclado sem deixar um botão focado.
+    // The game gets keyboard input back without leaving a button focused.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return false;
   }
@@ -157,7 +204,8 @@ export class Hud {
   }
 
   update(prompt: Prompt | null, damage: number, atmosphere: AtmosphereState, muted: boolean) {
-    this.prompt.hidden = !prompt || this.isOpen;
+    this.prompt.hidden = !prompt || this.isModalOpen;
+    this.marketPanel.refresh();
     if (prompt) {
       setText(this.prompt.lastElementChild!, prompt.label);
       setSource(this.prompt.querySelector('img')!, getItemIcon(prompt.icon, this.models));
@@ -180,6 +228,7 @@ export class Hud {
     }
     this.updateMoodles(atmosphere);
     this.updateAmmo();
+    this.quests.update();
     if (this.revision === this.inventory.revision) return;
     this.revision = this.inventory.revision;
     this.updateCarry();
@@ -200,7 +249,7 @@ export class Hud {
     }));
   }
 
-  /** Indicador direcional de dano; o ângulo é medido a partir do topo do ecrã. */
+  /** Directional damage indicator; the angle is measured from the top of the screen. */
   damageFrom(angle: number) {
     this.damageDirection.style.setProperty('--angle', `${angle}rad`);
     this.damageDirection.classList.remove('flash');
@@ -225,7 +274,7 @@ export class Hud {
   private updateAmmo() {
     const { equipped, ammo } = this.inventory;
     const ranged = !!equipped && ITEMS[equipped].weapon?.kind === 'ranged';
-    setText(get('ammo'), ranged ? `${ammo} balas` : '');
+    setText(get('ammo'), ranged ? `${ammo} rounds` : '');
     for (const [index, { control, quantity }] of this.slots.entries()) {
       const id = this.inventory.slot(index);
       const armed = ranged && id === equipped;
@@ -247,14 +296,14 @@ export class Hud {
 
   private updateHotbar() {
     const { equipped } = this.inventory;
-    setText(get('equipped'), equipped ? ITEMS[equipped].name : 'Punhos');
+    setText(get('equipped'), equipped ? ITEMS[equipped].name : 'Fists');
     for (const [index, { control, picture }] of this.slots.entries()) {
       const id = this.inventory.slot(index);
-      const label = id ? ITEMS[id].name : 'Vazio';
+      const label = id ? ITEMS[id].name : 'Empty';
       setPressed(control, Boolean(id && id === equipped));
       control.disabled = !id;
       control.title = label;
-      control.setAttribute('aria-label', `Atalho ${index + 1}, ${label}`);
+      control.setAttribute('aria-label', `Shortcut ${index + 1}, ${label}`);
       picture.hidden = !id;
       if (id) setSource(picture, getItemIcon(id, this.models));
     }
@@ -272,7 +321,7 @@ export class Hud {
     setTimeout(() => element.remove(), 3300);
   }
 
-  /** Dica de um item no chão quando o rato passa por cima. */
+  /** Tip for an item on the ground when the mouse hovers over it. */
   showWorldTip(key: string, title: string, meta: string, body: string, x: number, y: number) {
     if (this.isOpen) {
       this.worldTipKey = '';

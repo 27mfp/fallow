@@ -23,7 +23,7 @@ function renderSection(ctx: PanelRenderContext, slots: BodySlot[]) {
   const containers = slots.filter(slot => inventory.cells(slot).length);
   const section = el('section', '', 'body-section');
   section.classList.toggle('vacant', slots.every(slot => !inventory.equippedClothing(slot)));
-  section.setAttribute('aria-label', slots.map(slot => BODY_SLOTS[slot]).join(' e '));
+  section.setAttribute('aria-label', slots.map(slot => BODY_SLOTS[slot]).join(' and '));
   builder.mark(section, {
     targets: [
       ...slots.map(slot => ({ kind: 'body', slot }) satisfies ItemTarget),
@@ -47,7 +47,7 @@ function gearCard(ctx: PanelRenderContext, slot: BodySlot) {
     ? builder.itemTile(source, { key: `gear-${slot}`, targets, className: 'gear' })
     : builder.tile({ key: `gear-${slot}`, label: BODY_SLOTS[slot], targets, placeholder: BODY_ICONS[slot], className: 'gear' }));
 
-  const text = [el('small', BODY_SLOTS[slot]), el('strong', id ? ITEMS[id].name : 'Vazio')];
+  const text = [el('small', BODY_SLOTS[slot]), el('strong', id ? ITEMS[id].name : 'Empty')];
   if (cells.length) {
     const toggle = collapseToggle(ctx, slot, text);
     toggle.append(el('span', `${kg(inventory.weightIn([slot]))} · ${cells.filter(Boolean).length}/${cells.length}`, 'gear-meta'));
@@ -60,8 +60,8 @@ function gearCard(ctx: PanelRenderContext, slot: BodySlot) {
   if (id) {
     const remove = button('', () => { actions.transfer(source!, { kind: 'pockets' }); }, `unequip-${slot}`);
     remove.className = 'icon-button';
-    remove.title = 'Desequipar';
-    remove.setAttribute('aria-label', `Desequipar · ${ITEMS[id].name}`);
+    remove.title = 'Unequip';
+    remove.setAttribute('aria-label', `Unequip · ${ITEMS[id].name}`);
     remove.append(icon('close'));
     card.append(remove);
   }
@@ -86,12 +86,12 @@ function grid(ctx: PanelRenderContext, container: ContainerId) {
 function renderSafe(ctx: PanelRenderContext) {
   const cells = ctx.inventory.cells('safe');
   const section = el('section', '', 'body-section safe');
-  section.setAttribute('aria-label', 'Contentor seguro');
+  section.setAttribute('aria-label', 'Safe container');
   ctx.slots.mark(section, { targets: [{ kind: 'container', container: 'safe' }] });
   const card = el('div', '', 'gear-card');
   const emblem = el('span', '', 'emblem');
   emblem.append(icon('safe'));
-  const toggle = collapseToggle(ctx, 'safe', [el('small', 'Protegido na morte'), el('strong', 'Contentor seguro')]);
+  const toggle = collapseToggle(ctx, 'safe', [el('small', 'Safe on death'), el('strong', 'Safe container')]);
   toggle.append(el('span', `${kg(ctx.inventory.weightIn(['safe']))} · ${cells.filter(Boolean).length}/${cells.length}`, 'gear-meta'));
   card.append(emblem, toggle);
   section.append(card);

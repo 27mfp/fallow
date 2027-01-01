@@ -1,4 +1,4 @@
-"""Mobiliário urbano. Blender em segundo plano com -- [nomes dos props]."""
+"""Street furniture. Run Blender in the background with -- [prop names]."""
 
 import math
 import os
@@ -203,7 +203,7 @@ def bus_stop():
         box("anchor", (0.156, 0.166, 0.074), (x, -0.69, 0.037), steel)
     for z in (0.178, 1.14, 2.151):
         box("rail", (2.83, 0.061, 0.055), (-0.1, -0.69, z), steel)
-    # O terceiro vão perdeu o vidro.
+    # The third bay has lost its glass.
     for x in (-1.02, -0.1):
         box("pane", (0.844, 0.015, 1.931), (x, -0.69, 1.161), pane)
         box("safety", (0.843, 0.024, 0.052), (x, -0.69, 1.32), white)

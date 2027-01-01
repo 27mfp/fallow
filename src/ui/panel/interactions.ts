@@ -8,7 +8,7 @@ import type { SlotBuilder } from './slots';
 import type { PanelState } from './state';
 import type { MenuEntry, PanelActions } from './types';
 
-/** Arrasto, clique, teclado, dica e menu de opções do painel. */
+/** Drag, click, keyboard, tooltip and options menu for the panel. */
 export class PanelInteractions {
   private drag: import('../../transfer').ItemSource | null = null;
   private dropElement: Element | null = null;
@@ -68,7 +68,7 @@ export class PanelInteractions {
     });
     this.root.addEventListener('dblclick', event => {
       const hit = this.slots.find(event.target, node => node.source);
-      // Nos slots de arma e atalhos o primeiro clique já atuou.
+      // In weapon and shortcut slots the first click already acted.
       if (!hit || this.slots.nodeOf(hit.element)?.click || (event.target as Element).closest('button')) return;
       this.hideTip();
       this.slots.primary(hit.value)?.run();
@@ -114,7 +114,7 @@ export class PanelInteractions {
     }
   }
 
-  /** Enter ou Espaço abre as opções. As setas procuram o controlo mais próximo nessa direção. */
+  /** Enter or Space opens the options. Arrow keys find the nearest control in that direction. */
   private navigate(event: KeyboardEvent, scope: HTMLElement) {
     const current = event.target instanceof HTMLElement ? event.target : scope;
     if ((event.key === 'Enter' || event.key === ' ') && current.matches('.tile')) {
@@ -164,7 +164,7 @@ export class PanelInteractions {
     this.tooltip.replaceChildren(...parts);
     this.tooltip.hidden = false;
     const anchor = hit.element.getBoundingClientRect();
-    // Fora do painel, para não tapar os slots vizinhos.
+    // Outside the panel, so it does not cover neighbouring slots.
     const zone = (hit.element.closest('.side-panel, #ground-panel') ?? hit.element).getBoundingClientRect();
     const right = zone.right + 8 + this.tooltip.offsetWidth < innerWidth;
     place(this.tooltip, right ? zone.right + 8 : zone.left - 8 - this.tooltip.offsetWidth, anchor.top);
@@ -192,7 +192,7 @@ export class PanelInteractions {
       control.append(el('span', entry.label));
       return control;
     });
-    this.menu.replaceChildren(...controls.length ? controls : [el('p', 'Sem armas nem consumíveis para atribuir.')]);
+    this.menu.replaceChildren(...controls.length ? controls : [el('p', 'No weapons or consumables to assign.')]);
     this.menu.hidden = false;
     place(this.menu, x, y);
     if (focus) controls[0]?.focus();

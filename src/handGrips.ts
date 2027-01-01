@@ -4,43 +4,43 @@ export type CarryMode = 'one_hand' | 'two_hand_gun' | 'two_hand_melee' | 'two_ha
 
 export interface TwoHandCarrySpec {
   mode: CarryMode;
-  /** Ponto de contacto da mão esquerda no espaço local do `grip` (em metros). */
+  /** Left-hand contact point in `grip` local space (in metres). */
   leftHand?: readonly [number, number, number];
-  /** Ponto da mão esquerda no recuo máximo da telha da bomba (caçadeira). */
+  /** Left-hand point at the shotgun pump's full rear position. */
   leftHandPump?: readonly [number, number, number];
-  /** Posição da palma direita [x, y, z] relativa ao `Chest` (+X esq, +Y cima, +Z frente), escalada pelo braço. */
+  /** Right palm position [x, y, z] relative to `Chest` (+X left, +Y up, +Z forward), scaled by the arm. */
   carryRight?: readonly [number, number, number];
-  /** Orientação Euler XYZ [rx, ry, rz] em graus do `grip` relativa ao `Chest` durante o transporte. */
+  /** `grip` Euler XYZ orientation [rx, ry, rz] in degrees relative to `Chest` while carrying. */
   carryRot?: readonly [number, number, number];
 }
 
-/** Transformação local de um item preso ao grupo `grip` do osso `Arm.R`. */
+/** Local transform of an item attached to the `Arm.R` bone's `grip` group. */
 export interface HandGrip {
-  /** Deslocamento [x, y, z] em metros no espaço do `grip` (+X = para dentro, +Y = cima, +Z = frente). */
+  /** Offset [x, y, z] in metres in `grip` space (+X = inward, +Y = up, +Z = forward). */
   pos: readonly [number, number, number];
-  /** Rotação Euler XYZ em graus no espaço do `grip`. */
+  /** Euler XYZ rotation in degrees in `grip` space. */
   rot: readonly [number, number, number];
-  /** Escala uniforme aplicada ao modelo na mão. */
+  /** Uniform scale applied to the model in the hand. */
   scale: number;
-  /** Postura de transporte e apoio a duas mãos, quando aplicável. */
+  /** Carry pose and two-hand support, when applicable. */
   carry?: TwoHandCarrySpec;
 }
 
-/** Posição e orientação do grupo `grip` no espaço local do osso `Arm.R` (centro da palma direita). */
+/** Position and orientation of the `grip` group in `Arm.R` bone local space (centre of the right palm). */
 export const GRIP_NODE_POS: readonly [number, number, number] = [0, 0.57, 0];
 export const GRIP_NODE_ROT: readonly [number, number, number] = [Math.PI, 0, 0.12];
 
 const DEFAULT_GRIP: HandGrip = { pos: [0.002, -0.05, 0.02], rot: [0, 0, 0], scale: 0.95 };
 
 /**
- * Pegas calibradas por modelo para o jogo e o Laboratório de Animação.
+ * Grips calibrated per model for the game and the Animation Lab.
  *
- * Referência geométrica da mão direita em espaço `grip`:
- *   centro oco da palma/dedos: (x = +0.002, y = -0.004, z = +0.005)
- *   dorso da mão: x = -0.042 · ponta dos dedos: x = +0.038 · base dos dedos: y = -0.045
+ * Geometric reference of the right hand in `grip` space:
+ *   hollow centre of palm/fingers: (x = +0.002, y = -0.004, z = +0.005)
+ *   back of the hand: x = -0.042 · fingertips: x = +0.038 · base of the fingers: y = -0.045
  */
 export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
-  // --- Armas de uma mão (com apoio a duas mãos ao disparar na pistola) ---
+  // --- One-handed weapons (with two-hand support when firing the pistol) ---
   knife: {
     pos: [0.002, -0.004, 0.045], rot: [0, 0, 0], scale: 1.15,
   },
@@ -49,7 +49,7 @@ export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
     carry: { mode: 'one_hand', leftHand: [0.024, -0.010, 0.034] },
   },
 
-  // --- Armas longas (transporte tático e disparo sempre a duas mãos) ---
+  // --- Long weapons (tactical carry and always two-handed when firing) ---
   rifle: {
     pos: [0.002, 0.056, 0.048], rot: [0, 0, 0], scale: 1.0,
     carry: {
@@ -70,7 +70,7 @@ export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
     },
   },
 
-  // --- Armas corpo a corpo pesadas (guarda natural a duas mãos no cabo) ---
+  // --- Heavy melee weapons (natural two-handed guard on the handle) ---
   melee_axe: {
     pos: [0.002, -0.004, 0.085], rot: [0, 0, 180], scale: 1.05,
     carry: {
@@ -99,7 +99,7 @@ export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
     },
   },
 
-  // --- Ferramentas e cilindros apontados para a frente (uma mão) ---
+  // --- Tools and cylinders pointed forward (one hand) ---
   flashlight: { pos: [0.002, -0.038, 0.020], rot: [0, 0, 0], scale: 1.0 },
   hammer: { pos: [0.002, 0.002, 0.110], rot: [90, 0, 90], scale: 1.05 },
   wrench: { pos: [0.002, -0.012, 0.050], rot: [0, 90, 0], scale: 1.0 },
@@ -108,14 +108,14 @@ export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
   weapon_scope: { pos: [0.002, -0.050, 0.010], rot: [0, 0, 0], scale: 1.0 },
   weapon_silencer: { pos: [0.002, -0.028, 0.030], rot: [0, 0, 0], scale: 1.0 },
 
-  // --- Malas, bidões e sacos pegados pela alça superior (pendem abaixo dos dedos) ---
+  // --- Bags, cans and sacks held by the top handle (hang below the fingers) ---
   medkit: { pos: [0.002, -0.258, 0.0], rot: [0, 90, 0], scale: 0.95 },
   ammo_box: { pos: [0.002, -0.194, 0.0], rot: [0, 90, 0], scale: 0.95 },
   fuel_can: { pos: [0.002, -0.425, 0.038], rot: [0, 0, 0], scale: 0.90 },
   small_bag: { pos: [-0.018, -0.362, 0.0], rot: [0, 90, 0], scale: 0.90 },
   tactical_pouch: { pos: [-0.022, -0.195, 0.0], rot: [0, 90, 0], scale: 0.95 },
 
-  // --- Garrafas (pegadas pelo gargalo estreito) e latas/rolos ---
+  // --- Bottles (held by the narrow neck) and cans/reels ---
   water_bottle: { pos: [0.002, -0.196, 0.010], rot: [10, 0, 0], scale: 0.95 },
   alcohol_bottle: { pos: [0.002, -0.180, 0.010], rot: [10, 0, 0], scale: 0.95 },
   molotov: { pos: [0.002, -0.172, 0.010], rot: [10, 0, 0], scale: 0.95 },
@@ -125,7 +125,7 @@ export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
   duct_tape: { pos: [-0.020, -0.038, 0.020], rot: [0, 0, 0], scale: 0.92 },
   wire_spool: { pos: [-0.038, -0.088, 0.012], rot: [0, 0, 0], scale: 0.90 },
 
-  // --- Itens planos, eletrónica e materiais leves (uma mão, sem furar o dorso/dedos) ---
+  // --- Flat items, electronics and light materials (one hand, without clipping through the back/fingers) ---
   book: { pos: [-0.024, -0.102, 0.020], rot: [0, 0, -85], scale: 0.92 },
   gpu: { pos: [-0.038, -0.082, 0.020], rot: [0, 90, -85], scale: 0.92 },
   circuit_board: { pos: [-0.024, -0.082, 0.020], rot: [0, 90, -85], scale: 0.92 },
@@ -140,7 +140,7 @@ export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
   rope: { pos: [-0.054, -0.128, 0.020], rot: [0, 90, -85], scale: 0.88 },
   barbed_wire: { pos: [-0.058, -0.125, 0.020], rot: [0, 90, -85], scale: 0.86 },
 
-  // --- Vestuário e acessórios leves (uma mão, limpos dos dedos e dorso) ---
+  // --- Clothing and light accessories (one hand, clear of the fingers and back) ---
   tshirt: { pos: [-0.048, -0.158, 0.020], rot: [0, 90, -85], scale: 0.84 },
   tactical_jacket: { pos: [-0.072, -0.172, 0.020], rot: [0, 90, -85], scale: 0.82 },
   jeans: { pos: [-0.058, -0.162, 0.020], rot: [0, 90, -85], scale: 0.84 },
@@ -154,7 +154,7 @@ export const HAND_GRIPS: Readonly<Record<string, HandGrip>> = {
   balaclava: { pos: [-0.030, -0.108, 0.025], rot: [0, 0, -75], scale: 0.88 },
   sunglasses: { pos: [0.002, -0.028, 0.020], rot: [0, 90, 0], scale: 0.95 },
 
-  // --- Itens volumosos, pesados e carga (transportados à frente com as DUAS mãos nos lados) ---
+  // --- Bulky, heavy items and cargo (carried in front with BOTH hands on the sides) ---
   battery: {
     pos: [0.148, -0.125, 0.0], rot: [0, 0, 0], scale: 0.92,
     carry: { mode: 'two_hand_carry', carryRight: [-0.148, -0.09, 0.26], carryRot: [6, 0, 0], leftHand: [0.296, 0.0, 0.0] },

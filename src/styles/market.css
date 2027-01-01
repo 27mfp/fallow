@@ -1,0 +1,109 @@
+/* ── Black Market by radio ────────────────────────────────────────────── */
+
+#market {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  padding: var(--edge);
+  background:
+    repeating-linear-gradient(0deg, var(--scanline) 0 1px, transparent 1px 3px),
+    rgba(5, 8, 6, 0.76);
+  pointer-events: auto;
+}
+#market[hidden] { display: none !important; }
+.market-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--glass-deep);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  box-shadow: 0 4px 0 var(--shadow), 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.market-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 14px;
+  background: rgba(169, 187, 104, 0.09);
+  border-bottom: 1px solid var(--border);
+}
+.market-header h2 { margin: 0; font-size: 18px; letter-spacing: 0.04em; }
+#market-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+#hud #market-close { flex: none; width: 34px; margin-left: auto; padding: 0; }
+.market-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  background: rgba(169, 187, 104, 0.05);
+  border-bottom: 1px solid var(--border);
+}
+#hud .market-tabs button {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+#hud .market-tabs button:hover { color: var(--text); background: var(--slot); }
+#hud .market-tabs button[aria-pressed="true"] {
+  color: #e3efb5;
+  background: rgba(169, 187, 104, 0.2);
+  border-color: rgba(169, 187, 104, 0.5);
+  box-shadow: inset 0 -2px var(--olive);
+}
+#market-list {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(196, 208, 204, 0.3) transparent;
+}
+.market-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--slot);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.market-row.sold-out, .market-row.unsellable { opacity: 0.6; }
+.market-row .item-icon { width: 44px; height: 44px; }
+.market-info { display: grid; gap: 2px; min-width: 0; }
+.market-info strong { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.market-info small { color: var(--muted); font-family: var(--font-mono); font-size: 10px; }
+.market-info .market-price { color: var(--amber); }
+.market-actions { display: flex; gap: 6px; }
+#hud .market-actions button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+
+@media (max-width: 700px) {
+  .market-header h2 { font-size: 16px; }
+  .market-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .market-row .item-icon { width: 36px; height: 36px; }
+  .market-actions { grid-column: 1 / -1; }
+  .market-actions button { flex: 1 1 0; }
+}

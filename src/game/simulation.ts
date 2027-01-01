@@ -82,7 +82,7 @@ export function createSimulation(deps: SimulationDeps) {
     const world = deps.getWorld();
     if (!world || !motion.grounded) return;
     motion.crouched = !motion.crouched;
-    hud.toast(motion.crouched ? 'Agachado' : 'De pé');
+    hud.toast(motion.crouched ? 'Crouched' : 'Standing');
     deps.updateHud(0);
     if (deps.isPaused()) deps.render();
   }
@@ -112,7 +112,7 @@ export function createSimulation(deps: SimulationDeps) {
     else if (inventory.vitals.stamina >= STAMINA_RECOVERED) motion.exhausted = false;
     const wantsSprint = keys.has('shift') && !motion.crouched && control.shiftHeldTime >= SPRINT_MIN_HOLD;
     const sprint = wantsSprint && !motion.exhausted && inventory.vitals.energy > 0;
-    // Stamina esgotada a meio do sprint: cai ao trote até recuperar (histerese evita oscilar).
+    // Stamina runs out mid-sprint: drops to a jog until recovered (hysteresis prevents flicker).
     const jog = !motion.crouched && !sprint && (control.jogLatch || motion.exhausted || (wantsSprint && !sprint));
     const maxSpeed = (motion.crouched ? CROUCH_SPEED : sprint ? RUN_SPEED : jog ? JOG_SPEED : WALK_SPEED)
       * inventory.speedMultiplier;
@@ -165,13 +165,13 @@ export function createSimulation(deps: SimulationDeps) {
     }
     const attackingFull = player.attackTimer > 0 && !player.attackUpperOnly;
     const attackingUpper = player.attackTimer > 0 && player.attackUpperOnly;
-    // Com pistola equipada (personagens UAL), a postura de mira substitui o Idle e o tronco em marcha.
+    // With the pistol equipped (UAL characters), the aiming stance replaces Idle and the moving torso.
     const pistol = !motion.crouched && inventory.equipped === 'pistol' && Boolean(player.anim?.actions.has('PistolIdle'));
     if (!pistol && player.anim?.upper === 'PistolIdle') stopUpperAnim(player.anim, 0.12);
     const lowerOnly = attackingUpper || pistol;
 
     if (attackingFull) {
-      // Ataque parado: o clip de corpo inteiro controla tronco e pernas.
+      // Standing attack: the full-body clip controls torso and legs.
     } else if (!motion.grounded) {
       if (player.anim?.current !== 'Jump') playAnim(player.anim, 'Jump', { once: true, fade: 0.05 });
     } else if (motion.landTimer > 0 && !attackingUpper) {
@@ -271,7 +271,7 @@ export function createSimulation(deps: SimulationDeps) {
       deps.cam.initialized = false;
       motion.graceTimer = 2;
       if (hud.isOpen) deps.toggleInventory();
-      hud.toast('Voltaste ao abrigo. Recupera o saco no local da morte.');
+      hud.toast('You are back at the hideout. Recover the bag where you died.');
       deps.refresh();
     }
     deps.updateHud(dt);

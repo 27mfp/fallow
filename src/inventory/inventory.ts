@@ -1,5 +1,6 @@
 import { ITEMS, isItemId, type BodySlot, type ItemId } from '../items';
 import type { ItemQuantity } from '../recipes';
+import { isWeaponMod, normalizeWeaponMods, WEAPON_MOD_INFO, type WeaponModId } from '../weaponMods';
 import { planClothingChange, planExchange } from './clothing';
 import { carriedOnDeath } from './respawn';
 import { changeVital as applyVitalChange, tickVitals, useInventoryItem } from './vitals';
@@ -16,8 +17,10 @@ export class Inventory {
   private clothing: Clothing = {};
   private containers = containersFor(this.clothing);
   private hotbar: (ItemId | null)[] = Array(HOTBAR_SIZE).fill(null);
-  /** Itens já vistos, para o atalho automático não repor o que o jogador retirou. */
+  /** Items already seen, so the automatic shortcut does not restore what the player removed. */
   private known = new Set<ItemId>();
+  /** Installed mods per firearm id. Kept while the firearm stays in the inventory. */
+  private mods: Partial<Record<ItemId, WeaponModId[]>> = {};
   readonly migratedOverflow: Stack[] = [];
   equipped: ItemId | null = null;
   vitals = { ...FULL_VITALS };
@@ -64,13 +67,24 @@ export class Inventory {
       if (typeof value === 'number' && Number.isFinite(value)) this.vitals[key] = clamp(value);
     }
     if (Number.isSafeInteger(saved.ammo) && saved.ammo! >= 0) this.ammo = saved.ammo!;
+    if (saved.weaponMods && typeof saved.weaponMods === 'object') {
+      for (const [id, value] of Object.entries(saved.weaponMods)) {
+        if (!isItemId(id) || ITEMS[id].weapon?.kind !== 'ranged' || !this.countStored(id)) continue;
+        const mods = normalizeWeaponMods(value);
+        if (mods.length) this.mods[id] = mods;
+      }
+    }
   }
 
   snapshot(): InventoryState {
     const containers = copyContainers(this.containers);
+    const weaponMods: Partial<Record<ItemId, WeaponModId[]>> = {};
+    for (const [id, mods] of Object.entries(this.mods) as [ItemId, WeaponModId[]][]) {
+      weaponMods[id] = [...mods];
+    }
     return {
       stacks: stackList(containers), containers, clothing: { ...this.clothing }, hotbar: [...this.hotbar],
-      equipped: this.equipped, vitals: { ...this.vitals }, ammo: this.ammo,
+      equipped: this.equipped, vitals: { ...this.vitals }, ammo: this.ammo, weaponMods,
     };
   }
 
@@ -84,7 +98,7 @@ export class Inventory {
   wornItems() { return Object.values(this.clothing); }
   cells(slot: ContainerId): readonly (Readonly<Stack> | null)[] { return this.containers[slot]; }
   stackAt(ref: SlotRef): Readonly<Stack> | null { return this.containers[ref.container][ref.index] ?? null; }
-  /** Peças vestidas nestes slots, com o respetivo conteúdo. */
+  /** Worn pieces in these slots, with their contents. */
   weightIn(slots: readonly ContainerId[]) {
     return slots.reduce((total, slot) => {
       const garment = isBodySlot(slot) ? this.clothing[slot] : undefined;
@@ -103,6 +117,11 @@ export class Inventory {
     return this.countStored(id) + (Object.values(this.clothing).includes(id) ? 1 : 0);
   }
 
+  /** Units stored in containers, not counting worn clothing. */
+  storedCount(id: ItemId) {
+    return this.countStored(id);
+  }
+
   addItems(items: readonly Stack[]) {
     if (items.some(({ quantity }) => !Number.isSafeInteger(quantity) || quantity <= 0)) return false;
     const containers = copyContainers(this.containers);
@@ -110,7 +129,7 @@ export class Inventory {
     return this.commitWithin(containers);
   }
 
-  /** Apanha tudo ou nada. Veste as peças cujo slot do corpo está livre e guarda o resto. */
+  /** Picks up all or nothing. Wears pieces whose body slot is free and stores the rest. */
   collect(items: readonly Stack[]) {
     const clothing = { ...this.clothing };
     const containers = copyContainers(this.containers);
@@ -128,7 +147,7 @@ export class Inventory {
     return true;
   }
 
-  /** Guarda um item vindo de fora num contentor, de preferência na célula indicada. */
+  /** Stores an item from outside in a container, preferably in the given cell. */
   addTo(stack: Stack, container: ContainerId, index?: number) {
     const containers = copyContainers(this.containers);
     if (index !== undefined && containers[container][index] === null && accepts(container, stack.id)) {
@@ -151,7 +170,7 @@ export class Inventory {
     return null;
   }
 
-  /** Célula da arma empunhada. Prefere o slot de arma quando há duas iguais. */
+  /** Cell of the held weapon. Prefers the weapon slot when there are two identical ones. */
   handsRef(): SlotRef | null {
     if (!this.equipped) return null;
     const container = WEAPONS.find(slot => this.containers[slot][0]?.id === this.equipped);
@@ -173,7 +192,7 @@ export class Inventory {
     return true;
   }
 
-  /** Move, junta pilhas iguais ou troca o conteúdo de duas células. */
+  /** Moves, merges identical stacks or swaps the contents of two cells. */
   move(from: SlotRef, to: SlotRef) {
     if (from.container === to.container && from.index === to.index) return false;
     const containers = copyContainers(this.containers);
@@ -195,7 +214,7 @@ export class Inventory {
     return true;
   }
 
-  /** Sem destino, guarda nos bolsos da roupa vestida. */
+  /** With no destination, stores in the worn clothing's pockets. */
   moveTo(ref: SlotRef, destination?: ContainerId) {
     const containers = copyContainers(this.containers);
     const stack = containers[ref.container][ref.index];
@@ -208,8 +227,8 @@ export class Inventory {
   }
 
   /**
-   * Veste a peça indicada em `from` (inventário) ou `item` (chão), ou despe o slot.
-   * A peça anterior vai para `into`, para os bolsos ou, com `discard`, para o chão com o seu conteúdo.
+   * Wears the piece given in `from` (inventory) or `item` (ground), or removes the slot.
+   * The previous piece goes to `into`, to the pockets or, with `discard`, to the ground with its contents.
    */
   changeClothing(slot: BodySlot, { from, item, into, discard, drop }: {
     from?: SlotRef; item?: ItemId; into?: ContainerId; discard?: boolean; drop?: (stacks: Stack[]) => boolean;
@@ -233,6 +252,9 @@ export class Inventory {
     this.containers = containers;
     this.hotbar = this.hotbar.map(id => id && this.countStored(id) ? id : null);
     if (this.equipped && !this.countStored(this.equipped)) this.equipped = null;
+    for (const id of Object.keys(this.mods) as ItemId[]) {
+      if (!this.countStored(id)) delete this.mods[id];
+    }
     for (const { id } of stackList(containers)) {
       const free = this.hotbar.indexOf(null);
       if (free !== -1 && !this.known.has(id) && !this.hotbar.includes(id) && isQuickItem(id)) this.hotbar[free] = id;
@@ -257,7 +279,7 @@ export class Inventory {
     return true;
   }
 
-  /** Atribui um atalho. Se o item já tiver outro, os dois trocam de lugar. */
+  /** Assigns a shortcut. If the item already has another, the two swap places. */
   assignSlot(index: number, id: ItemId | null) {
     if (index < 0 || index >= HOTBAR_SIZE || (id && (!isQuickItem(id) || !this.countStored(id)))) return false;
     const previous = id ? this.hotbar.indexOf(id) : -1;
@@ -267,12 +289,12 @@ export class Inventory {
     return true;
   }
 
-  /** Itens transportados que podem ocupar um atalho. */
+  /** Carried items that can occupy a shortcut. */
   quickItems() {
     return [...new Set(stackList(this.containers).map(stack => stack.id))].filter(isQuickItem);
   }
 
-  /** Junta pilhas iguais e arruma os bolsos por categoria e nome, sem tocar no contentor seguro. */
+  /** Merges identical stacks and sorts the pockets by category and name, without touching the safe container. */
   sortPockets() {
     const containers = copyContainers(this.containers);
     const stacks: Stack[] = [];
@@ -283,7 +305,7 @@ export class Inventory {
     if (!stacks.length) return false;
     const rank = { weapon: 0, clothing: 1, consumable: 2, material: 3, loot: 4 } as const;
     stacks.sort((a, b) => rank[ITEMS[a.id].category] - rank[ITEMS[b.id].category]
-      || ITEMS[a.id].name.localeCompare(ITEMS[b.id].name, 'pt') || a.id.localeCompare(b.id));
+      || ITEMS[a.id].name.localeCompare(ITEMS[b.id].name, 'en') || a.id.localeCompare(b.id));
     const merged: Stack[] = [];
     for (const stack of stacks) {
       const max = ITEMS[stack.id].maxStack;
@@ -302,7 +324,7 @@ export class Inventory {
     return true;
   }
 
-  /** Divide uma pilha ao meio para o primeiro espaço livre compatível. */
+  /** Splits a stack in half into the first compatible free space. */
   splitHalf({ container, index }: SlotRef) {
     const current = this.containers[container][index];
     if (!current || current.quantity < 2) return false;
@@ -326,9 +348,30 @@ export class Inventory {
     return true;
   }
 
+  installedMods(id: ItemId | null): WeaponModId[] {
+    return id && this.mods[id] ? [...this.mods[id]!] : [];
+  }
+
+  /** Use one mod item to install it on the equipped firearm. */
+  installMod(mod: WeaponModId, ref = this.firstSlot(mod)): string {
+    if (!ref || this.stackAt(ref)?.id !== mod) return 'Item unavailable.';
+    const equipped = this.equipped;
+    if (!equipped) return 'Equip a firearm first.';
+    const weapon = ITEMS[equipped].weapon;
+    if (!weapon) return 'Equip a firearm first.';
+    if (weapon.kind !== 'ranged') return 'This mod only fits firearms.';
+    const mods = this.mods[equipped] ?? [];
+    if (mods.includes(mod)) return `${WEAPON_MOD_INFO[mod].name} is already installed.`;
+    if (!this.takeOne(ref)) return 'Item unavailable.';
+    this.mods[equipped] = [...mods, mod];
+    this.revision++;
+    return `${WEAPON_MOD_INFO[mod].name} installed.`;
+  }
+
   useItem(id: ItemId, ref = this.firstSlot(id)): string {
-    if (!ref || this.stackAt(ref)?.id !== id) return 'Item indisponível.';
+    if (!ref || this.stackAt(ref)?.id !== id) return 'Item unavailable.';
     const target = ref;
+    if (isWeaponMod(id)) return this.installMod(id, target);
     return useInventoryItem(id, this.vitals, () => { this.takeOne(target); }, amount => { this.ammo += amount; });
   }
 
@@ -348,6 +391,11 @@ export class Inventory {
     this.containers = containersFor(this.clothing);
     this.containers.safe = safe;
     this.hotbar.fill(null);
+    for (const id of this.quickItems()) {
+      const free = this.hotbar.indexOf(null);
+      if (free === -1) break;
+      if (!this.hotbar.includes(id)) this.hotbar[free] = id;
+    }
     this.equipped = null;
     this.ammo = 0;
     this.vitals = { ...FULL_VITALS };

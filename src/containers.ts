@@ -8,67 +8,67 @@ type Point = { x: number; z: number };
 interface ContainerDef {
   label: string;
   slots: number;
-  /** Conteúdos possíveis, distribuídos pela ordem de colocação no mapa. */
+  /** Possible contents, distributed in map placement order. */
   loot: readonly (readonly Stack[])[];
 }
 
-/** Móveis com conteúdo. A chave é também o nome do modelo `.glb`. */
+/** Furniture with contents. The key is also the `.glb` model name. */
 const CATALOG = {
-  fridge: { label: 'Frigorífico', slots: 8, loot: [
+  fridge: { label: 'Fridge', slots: 8, loot: [
     [{ id: 'water_bottle', quantity: 2 }, { id: 'food_can', quantity: 1 }, { id: 'cooked_meal', quantity: 1 }],
     [{ id: 'water_bottle', quantity: 1 }, { id: 'alcohol_bottle', quantity: 1 }, { id: 'food_can', quantity: 2 }],
   ] },
-  stove: { label: 'Fogão', slots: 4, loot: [
+  stove: { label: 'Stove', slots: 4, loot: [
     [{ id: 'cooked_meal', quantity: 1 }],
     [{ id: 'food_can', quantity: 1 }, { id: 'cloth_rags', quantity: 1 }],
   ] },
-  kitchen_counter: { label: 'Bancada de Cozinha', slots: 6, loot: [
+  kitchen_counter: { label: 'Kitchen Counter', slots: 6, loot: [
     [{ id: 'knife', quantity: 1 }, { id: 'food_can', quantity: 1 }, { id: 'cloth_rags', quantity: 2 }],
     [{ id: 'alcohol_bottle', quantity: 1 }, { id: 'duct_tape', quantity: 1 }, { id: 'water_bottle', quantity: 1 }],
   ] },
-  washing_machine: { label: 'Máquina de Lavar', slots: 4, loot: [
+  washing_machine: { label: 'Washing Machine', slots: 4, loot: [
     [{ id: 'jeans', quantity: 1 }, { id: 'cloth_rags', quantity: 2 }],
     [{ id: 'tshirt', quantity: 1 }, { id: 'cloth_rags', quantity: 3 }],
   ] },
-  dresser_poor: { label: 'Cómoda', slots: 8, loot: [
+  dresser_poor: { label: 'Dresser', slots: 8, loot: [
     [{ id: 'tshirt', quantity: 1 }, { id: 'belt', quantity: 1 }, { id: 'cloth_rags', quantity: 3 }, { id: 'bandage', quantity: 1 }],
     [{ id: 'jeans', quantity: 1 }, { id: 'beanie', quantity: 1 }, { id: 'cloth_rags', quantity: 2 }],
     [{ id: 'small_bag', quantity: 1 }, { id: 'cloth_rags', quantity: 2 }, { id: 'bandage', quantity: 1 }],
   ] },
-  cash_register_counter: { label: 'Caixa Registadora', slots: 4, loot: [
+  cash_register_counter: { label: 'Cash Register', slots: 4, loot: [
     [{ id: 'crypto_coin', quantity: 3 }, { id: 'key', quantity: 1 }, { id: 'circuit_board', quantity: 1 }, { id: 'scrap_parts', quantity: 2 }],
   ] },
-  store_fridge: { label: 'Arca Refrigerada', slots: 8, loot: [
+  store_fridge: { label: 'Store Fridge', slots: 8, loot: [
     [{ id: 'water_bottle', quantity: 3 }, { id: 'food_can', quantity: 1 }],
     [{ id: 'alcohol_bottle', quantity: 2 }, { id: 'water_bottle', quantity: 1 }],
   ] },
-  store_shelf: { label: 'Prateleira de Loja', slots: 8, loot: [
+  store_shelf: { label: 'Store Shelf', slots: 8, loot: [
     [{ id: 'food_can', quantity: 3 }, { id: 'seeds_pack', quantity: 2 }],
     [{ id: 'duct_tape', quantity: 2 }, { id: 'nails_box', quantity: 1 }, { id: 'flashlight', quantity: 1 }],
   ] },
-  tool_cabinet: { label: 'Armário de Ferramentas', slots: 8, loot: [
+  tool_cabinet: { label: 'Tool Cabinet', slots: 8, loot: [
     [{ id: 'hammer', quantity: 1 }, { id: 'nails_box', quantity: 2 }, { id: 'duct_tape', quantity: 1 }],
     [{ id: 'wrench', quantity: 1 }, { id: 'scrap_parts', quantity: 3 }, { id: 'steel_pipe', quantity: 1 }],
     [{ id: 'duct_tape', quantity: 1 }, { id: 'wire_spool', quantity: 1 }, { id: 'nails_box', quantity: 1 }],
   ] },
-  metal_shelf: { label: 'Estante Metálica', slots: 10, loot: [
+  metal_shelf: { label: 'Metal Shelf', slots: 10, loot: [
     [{ id: 'wood_planks', quantity: 4 }, { id: 'rope', quantity: 1 }, { id: 'fuel_can', quantity: 1 }],
     [{ id: 'small_bag', quantity: 1 }, { id: 'book', quantity: 1 }, { id: 'battery', quantity: 1 }],
   ] },
-  filing_cabinet: { label: 'Arquivo', slots: 6, loot: [
+  filing_cabinet: { label: 'Filing Cabinet', slots: 6, loot: [
     [{ id: 'book', quantity: 1 }, { id: 'key', quantity: 1 }, { id: 'blueprint', quantity: 1 }],
   ] },
-  safe: { label: 'Cofre', slots: 6, loot: [
+  safe: { label: 'Safe', slots: 6, loot: [
     [{ id: 'blueprint', quantity: 1 }, { id: 'gpu', quantity: 1 }, { id: 'ammo_box', quantity: 2 }, { id: 'lockpick_set', quantity: 1 }],
   ] },
-  vending_machine: { label: 'Máquina de Venda', slots: 6, loot: [
+  vending_machine: { label: 'Vending Machine', slots: 6, loot: [
     [{ id: 'water_bottle', quantity: 2 }, { id: 'food_can', quantity: 2 }],
     [{ id: 'water_bottle', quantity: 3 }, { id: 'food_can', quantity: 1 }],
   ] },
-  medical_cabinet: { label: 'Armário Médico', slots: 6, loot: [
+  medical_cabinet: { label: 'Medical Cabinet', slots: 6, loot: [
     [{ id: 'bandage', quantity: 3 }, { id: 'medkit', quantity: 1 }, { id: 'alcohol_bottle', quantity: 1 }],
   ] },
-  gun_rack: { label: 'Armeiro', slots: 6, loot: [
+  gun_rack: { label: 'Gun Rack', slots: 6, loot: [
     [{ id: 'shotgun', quantity: 1 }, { id: 'ammo_box', quantity: 2 }],
   ] },
 } satisfies Record<string, ContainerDef>;
@@ -84,18 +84,18 @@ export interface Container extends Point {
   ry: number;
   items: Stack[];
   searched: boolean;
-  /** Meio da face da frente, de onde se alcança o conteúdo. */
+  /** Middle of the front face, where the contents can be reached from. */
   front: Point;
 }
 
 interface SavedContainer { id: string; items: Stack[]; searched: boolean }
 
-/** Distância a que o [E] abre um móvel, em metros. */
+/** Distance at which [E] opens a piece of furniture, in metres. */
 const REACH = 2.4;
-/** Alcance da proximidade mostrada no inventário, igual ao dos itens no chão. */
+/** Range of nearby furniture shown in the inventory, same as ground items. */
 const NEARBY_RADIUS = 3;
 
-/** Móveis com conteúdo dentro dos edifícios. O mapa trata da posição e do modelo. */
+/** Furniture with contents inside buildings. The map handles position and model. */
 export class Containers {
   private entries = new Map<string, Container>();
   private saved = new Map<string, Partial<SavedContainer>>();
@@ -108,7 +108,7 @@ export class Containers {
     }
   }
 
-  /** Regista um móvel já colocado. Sem save desse móvel, recebe o saque inicial. */
+  /** Registers a placed piece of furniture. Without a save for it, it gets the initial loot. */
   add(id: string, kind: ContainerKind, model: Object3D, depth: number) {
     const { label, slots, loot }: ContainerDef = CATALOG[kind];
     const nth = this.placed.get(kind) ?? 0;
@@ -127,7 +127,7 @@ export class Containers {
 
   get(id: string) { return this.entries.get(id); }
 
-  /** Móveis ao alcance, do mais próximo para o mais distante. As paredes bloqueiam o acesso. */
+  /** Furniture in reach, from nearest to farthest. Walls block access. */
   nearby(pos: Point, maxDist = NEARBY_RADIUS) {
     return [...this.entries.values()]
       .map(entry => ({ entry, distance: Math.hypot(entry.x - pos.x, entry.z - pos.z) }))
@@ -136,7 +136,7 @@ export class Containers {
       .map(({ entry }) => entry);
   }
 
-  /** O móvel mais próximo com conteúdo ou, se não houver, o vazio mais próximo. */
+  /** The nearest piece of furniture with contents or, if none, the nearest empty one. */
   nearest(pos: Point, maxDist = REACH) {
     const entries = this.nearby(pos, maxDist);
     return entries.find(entry => entry.items.length) ?? entries[0] ?? null;
@@ -146,7 +146,7 @@ export class Containers {
     return hasClearPath(pos, entry.front, this.colliders.filter(collider => collider.label !== entry.id));
   }
 
-  /** Retira unidades de uma pilha. Sem quantidade, retira-a inteira. */
+  /** Removes units from a stack. Without a quantity, removes the whole stack. */
   take(containerId: string, index: number, qty?: number): Stack | null {
     const items = this.entries.get(containerId)?.items;
     const stack = items?.[index];
@@ -158,18 +158,18 @@ export class Containers {
     return { id: stack.id, quantity };
   }
 
-  /** Passa para o inventário as pilhas que couberem e devolve-as. */
+  /** Moves the stacks that fit into the inventory and returns them. */
   takeAll(containerId: string, inv: Pick<Inventory, 'collect'>): Stack[] {
     const entry = this.entries.get(containerId);
     if (!entry) return [];
-    // A roupa entra primeiro porque os bolsos dão espaço ao resto.
+    // Clothing goes in first because the pockets make room for the rest.
     const order = [...entry.items].sort((a, b) => (ITEMS[b.id].containerSlots ?? 0) - (ITEMS[a.id].containerSlots ?? 0));
     const taken = order.filter(stack => inv.collect([stack]));
     entry.items = entry.items.filter(stack => !taken.includes(stack));
     return taken;
   }
 
-  /** Guarda tudo ou nada, juntando pilhas iguais. */
+  /** Stores all or nothing, merging identical stacks. */
   deposit(containerId: string, ...stacks: Stack[]) {
     const entry = this.entries.get(containerId);
     if (!entry) return false;
@@ -195,12 +195,12 @@ export class Containers {
     if (entry) entry.searched = true;
   }
 
-  /** Dados para o save do jogo. */
+  /** Data for the game save. */
   save(): SavedContainer[] {
     return this.state().map(({ id, items, searched }) => ({ id, items, searched }));
   }
 
-  /** Cópia do estado completo, para inspeção. */
+  /** Copy of the full state, for inspection. */
   state(): Container[] {
     return [...this.entries.values()].map(entry => ({
       ...entry, front: { ...entry.front }, items: entry.items.map(stack => ({ ...stack })),
@@ -209,5 +209,5 @@ export class Containers {
 }
 
 export function containerPrompt({ label, items }: Container) {
-  return items.length ? `Abrir ${label}` : `${label} (vazio)`;
+  return items.length ? `Open ${label}` : `${label} (empty)`;
 }

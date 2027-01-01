@@ -5,6 +5,7 @@ import {
 } from './settings';
 
 export interface HelpActions {
+  toggleHelp: () => void;
   toggleMute: () => void;
   isMuted: () => boolean;
 }
@@ -16,7 +17,7 @@ const SETTING_KEYS: readonly [string, keyof UiSettings][] = [
   ['setting-motion', 'reduceMotion'],
 ];
 
-/** Painel de atalhos e definições de interface, com persistência local. */
+/** Shortcuts and interface settings panel, with local persistence. */
 export class HelpPanel {
   private root = get('help');
   private toggleButton = get('help-toggle');
@@ -27,7 +28,7 @@ export class HelpPanel {
     applyUiSettings(this.settings);
     get('help-close').append(icon('close'));
     this.toggleButton.prepend(icon('book'));
-    this.toggleButton.addEventListener('click', () => this.toggleOpen());
+    this.toggleButton.addEventListener('click', () => this.actions.toggleHelp());
     get('help-close').addEventListener('click', () => this.close());
     this.root.addEventListener('click', event => {
       if (event.target === this.root) this.close();
@@ -86,7 +87,7 @@ export class HelpPanel {
   private label(id: string, enabled: boolean) {
     const control = get(id);
     setPressed(control, enabled);
-    setText(control.querySelector('strong')!, enabled ? 'Ligado' : 'Desligado');
-    control.setAttribute('aria-label', `${control.querySelector('span')!.textContent}: ${enabled ? 'ligado' : 'desligado'}`);
+    setText(control.querySelector('strong')!, enabled ? 'On' : 'Off');
+    control.setAttribute('aria-label', `${control.querySelector('span')!.textContent}: ${enabled ? 'on' : 'off'}`);
   }
 }

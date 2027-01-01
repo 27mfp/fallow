@@ -37,6 +37,8 @@ export interface Mob {
   cooldownMax: number;
   cooldown: number;
   attackTimer: number;
+  /** Seconds left to chase the last gunshot noise. */
+  alertTimer: number;
   wanderTarget: { x: number; z: number } | null;
   wanderTimer: number;
   patrol: { a: { x: number; z: number }; b: { x: number; z: number }; toB: boolean } | null;

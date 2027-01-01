@@ -1,10 +1,10 @@
 import { CITY_RAIL_Z, type CityEnemySpawn, type CityExtraction, type CityLootSpawn, type CityPlacement, type CityPoint, type CityPoi } from './types';
 
-// A frente dos GLB aponta para -Z antes da rotação.
+// The front of the GLBs faces -Z before rotation.
 export const CITY_POIS: readonly CityPoi[] = [
   {
-    id: 'mercado', name: 'Mercado', tier: 1, model: 'shop_small', x: -34, z: 12, ry: 0,
-    description: 'Mercearia de bairro com mantimentos nas prateleiras e atrás do balcão.',
+    id: 'mercado', name: 'Market', tier: 1, model: 'shop_small', x: -34, z: 12, ry: 0,
+    description: 'Neighbourhood grocery store with supplies on the shelves and behind the counter.',
     lootTable: ['food_can', 'water_bottle', 'cloth_rags', 'duct_tape'],
     lootPoints: [{ x: -34, z: 11 }, { x: -36, z: 13 }],
     enemies: [
@@ -13,8 +13,8 @@ export const CITY_POIS: readonly CityPoi[] = [
     ],
   },
   {
-    id: 'farmacia', name: 'Farmácia', tier: 2, model: 'pharmacy', x: 34, z: 13, ry: 0,
-    description: 'Farmácia com material de primeiros socorros e reservas de desinfetante.',
+    id: 'farmacia', name: 'Pharmacy', tier: 2, model: 'pharmacy', x: 34, z: 13, ry: 0,
+    description: 'Pharmacy with first aid supplies and stores of disinfectant.',
     lootTable: ['bandage', 'medkit', 'alcohol_bottle'],
     lootPoints: [{ x: 34, z: 12 }, { x: 34, z: 15 }, { x: 37, z: 15 }],
     enemies: [
@@ -23,10 +23,10 @@ export const CITY_POIS: readonly CityPoi[] = [
     ],
   },
   {
-    id: 'bairro-residencial', name: 'Bairro Residencial', tier: 2,
+    id: 'bairro-residencial', name: 'Residential Neighbourhood', tier: 2,
     model: 'house_a', x: -20, z: 13, ry: 0,
     annexes: [{ id: 'casa-b', model: 'house_b', x: -10.5, z: 13, ry: 0 }],
-    description: 'Duas casas com mantimentos, ferramentas e uma chave esquecida.',
+    description: 'Two houses with supplies, tools and a forgotten key.',
     lootTable: ['food_can', 'cloth_rags', 'hammer', 'nails_box', 'wood_planks', 'key'],
     lootPoints: [{ x: -20, z: 13 }, { x: -10.5, z: 12 }, { x: -9.5, z: 15 }],
     enemies: [
@@ -35,9 +35,9 @@ export const CITY_POIS: readonly CityPoi[] = [
     ],
   },
   {
-    id: 'eletronica', name: 'Loja de Eletrónica', tier: 2,
+    id: 'eletronica', name: 'Electronics Shop', tier: 2,
     model: 'electronics_shop', x: 16, z: 13, ry: 0,
-    description: 'Loja de informática com placas gráficas e componentes para o esconderijo.',
+    description: 'Computer shop with graphics cards and components for the hideout.',
     lootTable: ['gpu', 'circuit_board', 'wire_spool', 'laptop', 'battery'],
     lootPoints: [{ x: 16, z: 11 }, { x: 17, z: 14 }, { x: 13, z: 15 }],
     enemies: [
@@ -46,8 +46,8 @@ export const CITY_POIS: readonly CityPoi[] = [
     ],
   },
   {
-    id: 'armaria', name: 'Armaria', tier: 3, model: 'gun_shop', x: 14, z: 27, ry: 0,
-    description: 'Loja de armas com balcão reforçado e munições em armazém.',
+    id: 'armaria', name: 'Gun Shop', tier: 3, model: 'gun_shop', x: 14, z: 27, ry: 0,
+    description: 'Gun shop with a reinforced counter and ammo in the back.',
     lootTable: ['pistol', 'shotgun', 'ammo_box', 'gunpowder'],
     lootPoints: [{ x: 14, z: 26 }, { x: 14, z: 29 }, { x: 16, z: 29 }],
     enemies: [
@@ -58,7 +58,7 @@ export const CITY_POIS: readonly CityPoi[] = [
   },
   {
     id: 'hospital', name: 'Hospital', tier: 3, model: 'hospital_block', x: 20, z: -17, ry: Math.PI,
-    description: 'Serviço de urgência com reservas médicas e um chefe em frente à entrada.',
+    description: 'Emergency department with medical supplies and a boss in front of the entrance.',
     lootTable: ['medkit', 'bandage', 'alcohol_bottle', 'book'],
     lootPoints: [{ x: 20, z: -13 }, { x: 20, z: -17 }, { x: 16, z: -20 }],
     enemies: [
@@ -69,8 +69,8 @@ export const CITY_POIS: readonly CityPoi[] = [
     ],
   },
   {
-    id: 'fabrica', name: 'Fábrica', tier: 3, model: 'factory_warehouse', x: -25, z: -25, ry: Math.PI,
-    description: 'Armazém fabril com ferramentas, combustível e peças para reparar o carro.',
+    id: 'fabrica', name: 'Factory', tier: 3, model: 'factory_warehouse', x: -25, z: -25, ry: Math.PI,
+    description: 'Factory warehouse with tools, fuel and parts to repair the car.',
     lootTable: ['scrap_parts', 'steel_pipe', 'wrench', 'battery', 'tire', 'fuel_can'],
     lootPoints: [{ x: -25, z: -17 }, { x: -24, z: -25 }, { x: -25, z: -34 }],
     enemies: [
@@ -80,9 +80,9 @@ export const CITY_POIS: readonly CityPoi[] = [
     ],
   },
   {
-    id: 'centro-comercial', name: 'Centro Comercial', tier: 4,
+    id: 'centro-comercial', name: 'Shopping Centre', tier: 4,
     model: 'mall_entrance', x: 33, z: -34.5, ry: Math.PI / 2,
-    description: 'Entrada de uma dungeon com saque raro e um chefe no átrio.',
+    description: 'Mall entrance with rare loot and a boss in the lobby.',
     lootTable: ['rifle', 'ammo_box', 'medkit', 'gpu', 'backpack'],
     lootPoints: [{ x: 30, z: -34.5 }, { x: 35, z: -31.5 }, { x: 35, z: -37.5 }],
     enemies: [

@@ -1,10 +1,10 @@
-"""Biblioteca partilhada para gerar assets low-poly da Zona Morta.
+"""Shared library for generating low-poly assets for Fallow.
 
-Convenções:
-- 1 unidade Blender = 1 metro, origem no centro da base, z=0 no chão.
-- Frente do modelo virada para +Y (portas/montra no lado +Y).
-- Flat shading, Principled BSDF com cor base e roughness alto, sem texturas.
-- Telhados dos edifícios são objetos separados com nome a começar por "roof".
+Conventions:
+- 1 Blender unit = 1 metre, origin at the centre of the base, z=0 at ground level.
+- Model front faces +Y (doors/windows on the +Y side).
+- Flat shading, Principled BSDF with base colour and high roughness, no textures.
+- Building roofs are separate objects whose names start with "roof".
 """
 import bpy
 import bmesh
@@ -14,7 +14,7 @@ import os
 OUT_DIR = os.path.join(os.getcwd(), "assets", "models")
 
 # ---------------------------------------------------------------------------
-# Paleta sombria (hex RGB)
+# Dark palette (RGB hex)
 # ---------------------------------------------------------------------------
 def _rgb(hexcolor):
     h = hexcolor.lstrip("#")
@@ -62,7 +62,7 @@ C = {
 }
 
 # ---------------------------------------------------------------------------
-# Cena
+# Scene
 # ---------------------------------------------------------------------------
 def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -93,7 +93,7 @@ def export_glb(name):
     return path
 
 # ---------------------------------------------------------------------------
-# Primitivas (aplicam transformações; origem da cena = centro da base)
+# Primitives (apply transforms; scene origin = centre of the base)
 # ---------------------------------------------------------------------------
 def _finish(obj, mat_ref, rot_z=0.0):
     obj.rotation_euler[2] = rot_z
@@ -103,7 +103,7 @@ def _finish(obj, mat_ref, rot_z=0.0):
     return obj
 
 def box(name, size, loc, mat_ref=None, rot_z=0.0):
-    """Caixa: size=(x,y,z) em metros, loc = centro da caixa."""
+    """Box: size=(x,y,z) in metres, loc = centre of the box."""
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
     o = bpy.context.active_object
     o.name = name
@@ -132,20 +132,20 @@ def cone(name, r1, r2, depth, loc, mat_ref=None, verts=10, rot=(0.0, 0.0, 0.0)):
     return o
 
 def wedge(name, size, loc, mat_ref=None, rot_z=0.0):
-    """Prisma triangular (telhado de duas águas). size=(largura X, profundidade Y, altura).
-    Crista ao longo do eixo Y, no topo centro. loc = centro da base."""
+    """Triangular prism (two-sided roof). size=(X width, Y depth, height).
+    Ridge along the Y axis, centred at the top. loc = centre of the base."""
     a, b, h = size[0] / 2.0, size[1] / 2.0, size[2]
     cx, cy, cz = loc
     verts = [
         (-a, -b, 0), (a, -b, 0), (a, b, 0), (-a, b, 0),   # base
-        (0, -b, h), (0, b, h),                            # crista
+        (0, -b, h), (0, b, h),                            # ridge
     ]
     faces = [
-        (0, 3, 2, 1),      # fundo
-        (1, 2, 5, 4),      # água +X
-        (3, 0, 4, 5),      # água -X
-        (0, 1, 4),         # empena frente
-        (2, 3, 5),         # empena trás
+        (0, 3, 2, 1),      # bottom
+        (1, 2, 5, 4),      # +X roof slope
+        (3, 0, 4, 5),      # -X roof slope
+        (0, 1, 4),         # front roof end
+        (2, 3, 5),         # back roof end
     ]
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([(vx + cx, vy + cy, vz + cz) for vx, vy, vz in verts], [], faces)
@@ -169,7 +169,7 @@ def wedge(name, size, loc, mat_ref=None, rot_z=0.0):
 
 def make_mesh(name, verts, faces, mat_ref=None, loc=(0.0, 0.0, 0.0),
               rot=(0.0, 0.0, 0.0), triangulate_ngons=False):
-    """Cria objeto de malha a partir de vértices/faces com normais consistentes e flat shading."""
+    """Creates a mesh object from vertices/faces with consistent normals and flat shading."""
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.update()
@@ -197,7 +197,7 @@ def make_mesh(name, verts, faces, mat_ref=None, loc=(0.0, 0.0, 0.0),
 
 
 def rbox(name, size, loc, mat_ref=None, rot=(0.0, 0.0, 0.0)):
-    """Caixa com rotação Euler XYZ arbitrária (size=(x,y,z), loc=centro)."""
+    """Box with any XYZ rotation (size=(x,y,z), loc=centre)."""
     hx, hy, hz = size[0] / 2.0, size[1] / 2.0, size[2] / 2.0
     verts = [
         (-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz),
@@ -212,7 +212,7 @@ def rbox(name, size, loc, mat_ref=None, rot=(0.0, 0.0, 0.0)):
 
 def tbox(name, bottom_size, top_size, height, loc, mat_ref=None,
          top_offset=(0.0, 0.0), rot=(0.0, 0.0, 0.0)):
-    """Tronco de pirâmide retangular. loc = centro da base; top_offset = (dx, dy) do topo."""
+    """Rectangular pyramid with a flat top. loc = centre of the base; top_offset = (dx, dy) of the top."""
     bx, by = bottom_size[0] / 2.0, bottom_size[1] / 2.0
     tx, ty = top_size[0] / 2.0, top_size[1] / 2.0
     ox, oy = top_offset
@@ -230,7 +230,7 @@ def tbox(name, bottom_size, top_size, height, loc, mat_ref=None,
 
 def profile_x(name, points_yz, width_x, x_center=0.0, mat_ref=None,
               rot=(0.0, 0.0, 0.0)):
-    """Extrude um polígono 2D (Y, Z) ao longo de X em torno de x_center."""
+    """Extrudes a 2D polygon (Y, Z) along X around x_center."""
     n = len(points_yz)
     hx = width_x / 2.0
     if any(rot):
@@ -255,7 +255,7 @@ def profile_x(name, points_yz, width_x, x_center=0.0, mat_ref=None,
 
 def profile_y(name, points_xz, length_y, y_center=0.0, mat_ref=None,
               rot=(0.0, 0.0, 0.0)):
-    """Extrude um polígono 2D (X, Z) ao longo de Y em torno de y_center."""
+    """Extrudes a 2D polygon (X, Z) along Y around y_center."""
     n = len(points_xz)
     hy = length_y / 2.0
     if any(rot):
@@ -278,11 +278,11 @@ def profile_y(name, points_xz, length_y, y_center=0.0, mat_ref=None,
                      triangulate_ngons=True)
 
 # ---------------------------------------------------------------------------
-# Peças de edifício
+# Building parts
 # ---------------------------------------------------------------------------
 def wall_front(name, width, thick, height, base_z, mat_ref, y,
                door_w=1.0, door_h=2.1, door_x=0.0):
-    """Parede frontal (+Y) no plano X, com vão de porta. y = coordenada Y do centro."""
+    """Front wall (+Y) in the X plane, with a door opening. y = Y coordinate of the centre."""
     left_w = (door_x - door_w / 2.0) - (-width / 2.0)
     right_w = (width / 2.0) - (door_x + door_w / 2.0)
     if left_w > 0.01:
@@ -296,7 +296,7 @@ def wall_front(name, width, thick, height, base_z, mat_ref, y,
             (door_x, y, base_z + door_h + (height - door_h) / 2.0), mat_ref)
 
 def window(name, x, y, z_center, w=1.0, h=0.9, along="X", glass=None, frame=None):
-    """Janela: caixa de vidro fina embutida numa parede. along='X' parede paralela a X."""
+    """Window: thin glass box set into a wall. along='X' means the wall runs parallel to X."""
     if along == "X":
         if frame:
             box(name + "_frame", (w + 0.12, 0.14, h + 0.12), (x, y, z_center), frame)
@@ -310,6 +310,6 @@ def door(name, x, y, w=1.0, h=2.1, mat_ref=None, thick=0.1):
     box(name, (w, thick, h), (x, y, h / 2.0), mat_ref)
 
 def flat_roof(name, w, d, thick, top_z, mat_ref, inset=0.0, loc=(0.0, 0.0)):
-    """Laje de telhado plano (objeto separado 'roof_*'). loc=(x, y) opcional."""
+    """Flat roof slab (separate 'roof_*' object). loc=(x, y) optional."""
     return box(name, (w - inset, d - inset, thick),
                (loc[0], loc[1], top_z + thick / 2.0), mat_ref)

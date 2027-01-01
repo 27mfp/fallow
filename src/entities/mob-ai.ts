@@ -60,6 +60,7 @@ export function updateMobs(
     updateHitVisuals(mob, dt);
     mob.moving = false;
     mob.cooldown = Math.max(0, mob.cooldown - dt);
+    mob.alertTimer = Math.max(0, mob.alertTimer - dt);
 
     if (mob.attackTimer > 0) {
       mob.attackTimer -= dt;
@@ -80,8 +81,8 @@ export function updateMobs(
     const aggro = mob.aggro * (variant ? danger?.zombieAggroMul ?? 1 : 1) * (variant && playerCrouched ? 0.65 : 1);
     const speed = mob.speed * (variant ? danger?.zombieSpeedMul ?? 1 : 1);
 
-    if (aggro > 0 && distPlayer < aggro) {
-      // Perseguição (zombies e chefe)
+    if (aggro > 0 && (distPlayer < aggro || mob.alertTimer > 0)) {
+      // Chase (zombies and boss)
       mob.wanderTarget = null;
       if (distPlayer < mob.attackRange && hasClearPath(mob.pos, player, colliders)) {
         turnToward(mob, angleTo(mob.pos.x, mob.pos.z, player.x, player.z), dt);
@@ -105,7 +106,7 @@ export function updateMobs(
       mob.moving = true;
       mob.mode = 'patrol';
     } else if (mob.aggro > 0 && MOB_SPECS[mob.kind].wander) {
-      // Vaguear perto de casa quando o jogador está longe
+      // Wander near home when the player is far away
       mob.mode = 'idle';
       mob.wanderTimer -= dt;
       if (!mob.wanderTarget && mob.wanderTimer <= 0) {
@@ -126,7 +127,7 @@ export function updateMobs(
       }
     }
 
-    // Animação consoante o estado
+    // Animation depending on state
     if (!mob.moving) {
       mob.mode = 'idle';
       playAnim(mob.anim, 'Idle');

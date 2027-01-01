@@ -8,9 +8,9 @@ export function updateCutaway(buildings: Building[], px: number, pz: number) {
           b.inside = inside;
           for (const piece of b.furniture) piece.visible = inside;
         }
-        // Se o edifício fica entre o jogador e a câmara, a linha de visão sobe
-        // com o pitch isométrico: só oculta enquanto a parede/cobertura a cruza.
-        // Cada cobertura usa a sua própria pegada (beirais/palas incluídos).
+        // If the building is between the player and the camera, the line of sight rises
+        // with the isometric pitch: it only hides while the wall/roof crosses it.
+        // Each roof uses its own footprint (eaves/canopies included).
         const eyeY = b.floor + 1;
         const wallBlocks = !inside && blocksView(b, b.wallTop, px, pz, eyeY);
         let anyRoofBlocks = false;
@@ -32,9 +32,9 @@ export function updateCutaway(buildings: Building[], px: number, pz: number) {
           }
         }
         for (const roof of b.roofs) {
-          // Cada cobertura esconde-se pela sua própria pegada, inclusive beirais
-          // e palas. Sob a pala da estação o telhado principal também abre; as
-          // coberturas independentes ficam visíveis quando não estão por cima.
+          // Each roof hides by its own footprint, including eaves
+          // and canopies. Under the station canopy the main roof also opens;
+          // independent roofs stay visible when they are not overhead.
           const under = contains(roof.footprint, px, pz, 0.02);
           const hidden = under || (opened && !roof.external) || roof.occluding;
           if (hidden === roof.hidden) continue;

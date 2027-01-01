@@ -1,144 +1,148 @@
-# Zona Morta — design
+# Fallow — design
 
-Decisões do brainstorm (2026-12-30). Ponto de partida: motor do Runevale (Three.js + Vite + TS, mundo por tiles, tick 600 ms, A*, save local).
+Brainstorm decisions (2026-12-30). Starting point: the Runevale engine (Three.js + Vite + TS, tile-based world, 600 ms tick, A*, local save). The project started as Runevale and was later called Zona Morta before being renamed Fallow.
 
-## Fantasia
-Survival moderno estilo DayZ + extração estilo Tarkov/Zero Sievert + hideout idle + economia negra (droga, cripto, mercado negro). Acordas numa zona rural isolada, no meio do nada; a cidade fica do outro lado da linha férrea e é rica em loot.
+## Fantasy
+Modern survival in the style of DayZ + extraction in the style of Tarkov/Zero Sievert + idle hideout + black market economy (drugs, crypto, black market). You wake up in an isolated rural zone, in the middle of nowhere; the city is on the other side of the railway line and is rich in loot.
 
-## Câmara e visual
-- **Isométrica fixa estilo Project Zomboid**: yaw fixo (~45°), pitch ~30–35°, zoom limitado, sem rotação (ou rotação mínima opcional).
-- 3D low-poly pixelado (o PZ é 2D isométrico; mantemos 3D com câmara isométrica).
-- Cutaway: cada grupo de telhado/cobertura (incluindo beirais, alpendre, pórtico, passagem do silo e as palas independentes do posto e da plataforma) é ocultado pela sua pegada orientada sempre que cobre o jogador; as paredes exteriores ficam translúcidas (0,18×) e o mobiliário só aparece no interior real do edifício. Coberturas independentes que não estão por cima continuam visíveis e o passeio descoberto ao lado do alpendre não esconde o telhado principal. Quando um edifício (paredes ou cobertura) fica entre o jogador e a câmara isométrica, a linha de visão é testada com o pitch da câmara: as coberturas que a cruzam são ocultadas e as paredes ficam translúcidas para o jogador nunca ficar invisível atrás de uma parede, sem mostrar mobiliário fora do interior e mantendo visíveis as coberturas independentes que não bloqueiem a linha de visão.
-- Render interno pixelado a 0,65×, com loot no chão legível (silhueta mínima e sombra de contacto) sem alterar posições nem alcance.
-- Paleta moderna e sombria, dia/noite, chuva, névoa, texturas pixel 16×16.
-- Moodles no HUD (vida, fome, sede, energia, temperatura, peso).
+## Camera and visuals
+- **Fixed isometric in the style of Project Zomboid**: fixed yaw (~45°), pitch ~30–35°, limited zoom, no rotation (or optional minimal rotation).
+- Pixelated low-poly 3D (PZ is 2D isometric; we keep 3D with an isometric camera).
+- Cutaway: each roof/cover group (including eaves, porch, portico, silo passage and the separate awnings of the gas station and the platform) is hidden by its oriented footprint whenever it covers the player; outer walls turn see-through (0.18×) and furniture only appears in the real interior of the building. Independent covers that are not above the player stay visible, and the uncovered sidewalk next to the porch does not hide the main roof. When a building (walls or cover) is between the player and the isometric camera, the line of sight is tested with the camera pitch: covers that cross it are hidden and walls turn see-through so the player is never invisible behind a wall, without showing furniture outside the interior and keeping visible the independent covers that do not block the line of sight.
+- Internal pixelated render at 0.65×, with readable loot on the floor (minimum outline and contact shadow) without changing positions or range.
+- Modern dark palette, day/night, rain, fog, 16×16 pixel textures.
+- Moodles on the HUD (health, hunger, thirst, energy, temperature, weight).
 
-## Mundo
-- **Dois mapas 64×64** ligados pelo comboio:
-  - **Zona Rural (hub)**: clareira inicial (spawn), quinta, posto de abastecimento, estação de comboios, hideout.
-  - **Cidade (raid)**: 8 POIs — mercado (T1), farmácia (T2), bairro residencial (T2), loja de eletrónica (T2), armaria (T3), hospital (T3), fábrica (T3), centro comercial (T4, dungeon com chefe).
-- Fog of war, estradas, carros abandonados, POIs com tiers de loot e perigo.
-- Noite mais perigosa (zombies mais rápidos/agressivos).
+## World
+- **Two 64×64 maps** linked by train:
+  - **Rural Zone (hub)**: starting clearing (spawn), farm, gas station, train station, hideout.
+  - **City (raid)**: 8 POIs — market (T1), pharmacy (T2), residential neighborhood (T2), electronics shop (T2), gun shop (T3), hospital (T3), factory (T3), shopping mall (T4, dungeon with boss).
+- Fog of war, roads, abandoned cars, POIs with loot and danger tiers.
+- More dangerous night (faster/more aggressive zombies).
 
-## Base e distritos de raid (inspiração ROB RUN)
-Decisão de 2026-12-31. A **Base** é segura, persistente e cresce por compra. Os **mapas de raid** são perigosos e repõem loot e inimigos em cada incursão. Evolui o par Zona Rural/Cidade acima: a Zona Rural acolhe a base e a cidade divide-se em distritos por tier.
+## Base and raid districts (ROB RUN inspiration)
+Decision from 2026-12-31. The **Base** is safe, persistent and grows by purchase. The **raid maps** are dangerous and refill loot and enemies on each run. This evolves the Rural Zone/City pair above: the Rural Zone hosts the base and the city is split into districts by tier.
 
-> Estado: os [interiores lootáveis](#interiores-lootáveis) estão no jogo na Zona Rural. A galeria inclui os modelos das Bases T1/T3, dos seis objetos de Cargo, das duas estações e dos oito novos POIs. A progressão da Base, o transporte e processamento de Cargo e os distritos jogáveis estão previstos no roadmap.
+> State: the [lootable interiors](#lootable-interiors) are in the game in the Rural Zone. The gallery includes the models of the T1/T3 Bases, the six Cargo objects, the two stations and the eight new POIs. Base progression, Cargo transport and processing and the playable districts are planned in the roadmap.
 
-### Base em 3 tiers
-| Tier | Local | Acesso | Estações e capacidade | Black Market |
+### Base in 3 tiers
+| Tier | Place | Access | Stations and capacity | Black Market |
 |---|---|---|---|---|
-| 1 | `trailer_base` — Rulote | Inicial | 2 estações | Catálogo T1 |
-| 2 | Casa/Terreno médio | *Plot Title* no Black Market | 5 estações, +15% de armazenamento e de valor de venda | Catálogo T2 |
-| 3 | `mansion_base` — Complexo/Mansão | *Plot Title* no Black Market | Todas as estações, até 9 GPUs, várias mesas de Cargo e de cultivo | Catálogo T3 |
+| 1 | `trailer_base` — Trailer | Starting | 2 stations | T1 catalogue |
+| 2 | Medium house/land | *Plot Title* on the Black Market | 5 stations, +15% storage and sale value | T2 catalogue |
+| 3 | `mansion_base` — Complex/Mansion | *Plot Title* on the Black Market | All stations, up to 9 GPUs, several Cargo and growing tables | T3 catalogue |
 
-- Subir de tier muda o local da base e o catálogo disponível.
-- O tier da base limita o que se compra. O tier do distrito define o que se encontra e o risco.
+- Moving up a tier changes the base place and the available catalogue.
+- The base tier limits what you can buy. The district tier defines what you find and the risk.
 
-### Distritos de raid e POIs
-A lista de POIs está decidida. A repartição por distrito, o loot e o risco são uma primeira proposta.
+### Raid districts and POIs
+The POI list is decided. The split by district, loot and risk are a first proposal.
 
-| Distrito | POIs | Loot dominante | Risco |
+| District | POIs | Main loot | Risk |
 |---|---|---|---|
-| **T1 — Subúrbios** | Conveniência, Ferragens, Farmácia | Comida, ferramentas, materiais, medicamentos | Zombies dispersos |
-| **T2 — Baixa Comercial** | Armaria, Joalharia, Hotel, Bar de Strip, Esquadra da Polícia | Armas, joias, dinheiro, equipamento tático | Mais zombies, saqueadores, alarmes |
-| **T3 — Distrito Financeiro & Cultural** | Banco, Museu/Galeria, Hospital, Fábrica, Centro Comercial | Cofres, arte, GPUs, blueprints, material médico raro | Grupos armados e chefes |
+| **T1 — Suburbs** | Convenience store, Hardware store, Pharmacy | Food, tools, materials, medicine | Scattered zombies |
+| **T2 — Commercial Downtown** | Gun shop, Jewelry store, Hotel, Strip club, Police station | Weapons, jewels, money, tactical gear | More zombies, raiders, alarms |
+| **T3 — Financial & Cultural District** | Bank, Museum/Gallery, Hospital, Factory, Shopping mall | Safes, art, GPUs, blueprints, rare medical supplies | Armed groups and bosses |
 
-## Cargo — objetos volumosos
-- Não cabem nos slots do inventário e são carregados **nas 2 mãos**: `cargo_weed_plant`, `cargo_safe`, `cargo_weapon_case`, `cargo_money_bag`, `cargo_art_statue`, `cargo_jewelry_box`.
-- Transportar reduz a velocidade e impede o uso de armas. **Sacar uma arma larga o objeto no chão**, onde pode ser recuperado.
-- Conta como extraído quando chega ao **comboio** ou ao **carro**.
-- Na base, o jogador escolhe entre **vender inteiro** no Black Market (imediato) ou **processar/colocar**: `grow_table` para plantas raras, `cargo_workbench` para abrir cofres, malas e caixas.
-- O processamento demora **45–120 s** e acelera com as ferramentas certas. O tempo curto mantém a decisão dentro da sessão.
+## Cargo — bulky objects
+- They do not fit in inventory slots and are carried **in both hands**: `cargo_weed_plant`, `cargo_safe`, `cargo_weapon_case`, `cargo_money_bag`, `cargo_art_statue`, `cargo_jewelry_box`.
+- Carrying them lowers speed and blocks the use of weapons. **Switching to a weapon drops the object on the floor**, where it can be picked up again.
+- It counts as extracted when it reaches the **train** or the **car**.
+- At the base, the player chooses between **selling it whole** on the Black Market (instant) or **processing/placing** it: `grow_table` for rare plants, `cargo_workbench` to open safes, bags and cases.
+- Processing takes **45–120 s** and is faster with the right tools. The short time keeps the decision inside the session.
 
-## Interiores lootáveis
-- Os edifícios têm móveis 3D com conteúdo próprio, encostados às paredes e visíveis com o cutaway. `[E]` a ≤ 2,4 m abre o inventário com o móvel em destaque na coluna central. Com `Tab`, os móveis a ≤ 3,0 m aparecem listados por nome.
-- O loot corresponde ao móvel:
-  - Cozinha: `fridge`, `stove`, `kitchen_counter` — comida, água, utensílios.
-  - Quarto e lavandaria: `dresser_poor`, `washing_machine` — roupa, trapos, ligaduras.
-  - Comércio: `cash_register_counter`, `store_fridge`, `store_shelf`, `vending_machine` — moedas, chaves, mantimentos.
-  - Oficina: `tool_cabinet`, `metal_shelf` — ferramentas e materiais.
-  - Valor: `filing_cabinet`, `safe` — blueprints, GPUs, gazuas, munições.
-  - Especializados: `medical_cabinet`, `gun_rack` — medicamentos e armas.
-- Um móvel fica **por revistar** até ser aberto. O estado e o conteúdo são guardados. Na Zona Rural o loot não se repõe; nos mapas de raid será reposto por incursão.
-- Os móveis também guardam itens, cada tipo com um número próprio de slots.
-- Colocação: nunca sobre mobiliário embutido nem no metro livre atrás da porta, com espaço para o jogador à frente. A validação de layout do mapa verifica-o.
+## Lootable interiors
+- Buildings have 3D furniture with their own contents, against the walls and visible with the cutaway. `[E]` at ≤ 2.4 m opens the inventory with the furniture highlighted in the middle column. With `Tab`, furniture at ≤ 3.0 m is listed by name.
+- Loot matches the furniture:
+  - Kitchen: `fridge`, `stove`, `kitchen_counter` — food, water, utensils.
+  - Bedroom and laundry: `dresser_poor`, `washing_machine` — clothes, rags, bandages.
+  - Shop: `cash_register_counter`, `store_fridge`, `store_shelf`, `vending_machine` — coins, keys, groceries.
+  - Workshop: `tool_cabinet`, `metal_shelf` — tools and materials.
+  - Valuables: `filing_cabinet`, `safe` — blueprints, GPUs, lockpicks, ammo.
+  - Specialized: `medical_cabinet`, `gun_rack` — medicine and weapons.
+- A piece of furniture stays **to be searched** until it is opened. The state and contents are saved. In the Rural Zone loot does not refill; in raid maps it will refill on each run.
+- Furniture also stores items, each type with its own number of slots.
+- Placement: never on built-in furniture or in the free metre behind the door, with room for the player in front. The map layout validation checks this.
 
-## Raid e extração
-- **PvE single-player** com IA (zombies + saqueadores); sem servidor no MVP.
-- **Comboio a cada 12 min**, janela de **90 s** para embarcar; raid de ~10–12 min; loot e inimigos repõem por raid.
-- **Extração alternativa**: carro (bateria/pneus/combustível), túnel (lockpick/chave), último comboio (mais perigoso).
-- **Objetivos de raid** opcionais: limpar loja, abrir cofre, ligar/desligar gerador, resgatar sobrevivente, desligar alarme, chefe.
-- Perder o comboio: ficas na cidade até ao próximo ou pagas extração alternativa.
+## Raid and extraction
+- **Single-player PvE** with AI (zombies + raiders); no server in the MVP.
+- **Train every 12 min**, **90 s** window to board; raid of ~10–12 min; loot and enemies refill on each raid.
+- **Alternative extraction**: car (battery/tires/fuel), tunnel (lockpick/key), last train (more dangerous).
+- Optional **raid objectives**: clear a shop, open a safe, turn a generator on/off, rescue a survivor, turn off an alarm, boss.
+- Missing the train: you stay in the city until the next one or pay for an alternative extraction.
 
-## Morte e risco — "dura mas justa"
-- Morrer: perdes o loot transportado (fica um **saco** no local, recuperável numa próxima raid); voltas ao hideout.
-- **Contentor seguro**: 2 slots (upgrade para 4).
-- **Seguro**: pagas ~20% do valor do kit; recuperas ~50% ao fim de 30 min reais.
-- **Scav run**: kit aleatório grátis a cada 20 min.
-- Skills, atributos, hideout, banco, blueprints e reputação ficam sempre seguros.
+## Death and risk — "hard but fair"
+- Dying: you lose the loot you are carrying (a **bag** stays on the spot, recoverable in a next raid); you return to the hideout.
+- **Secure container**: 2 slots (upgrade to 4).
+- **Insurance**: you pay ~20% of the kit value; you get ~50% back after 30 real minutes.
+- **Scav run**: free random kit every 20 min.
+- Skills, attributes, hideout, bank, blueprints and reputation are always safe.
 
-## Progressão — só skills por uso
-- **Sem nível global, sem XP global, sem árvores de talentos.**
-- **13 skills (1–20)**, XP só por usar:
-  - Combate: Corpo a corpo, Pistolas, Rifles
-  - Recolha: Machado, Mineração
-  - Ofícios: Mecânica, Eletrónica, Cozinha, Agricultura, Medicina
-  - Crime/Comércio: Lockpick, Comércio
-  - Sobrevivência: Resistência
-- **Milestones a cada 5 níveis**: receitas/perks (Mecânica 5 → reparar motor; Eletrónica 5 → rig de cripto; Cozinha 5 → refeições; Lockpick 5 → baús trancados; Comércio 5 → melhores preços).
-- **Livros/revistas** em POIs: XP extra ou desbloqueiam receitas.
-- **Atributos derivados**: FOR (Corpo a corpo, Machado, Mineração), AGI (Pistolas, Rifles, Lockpick, Resistência), VIT (Agricultura, Medicina, Resistência), INT (Eletrónica, Cozinha, Comércio) — atributo = média das skills do grupo.
-- **Criação**: 8 backgrounds (ex-militar, mecânico, médico, agricultor, hacker, comerciante, criminoso, estudante) que dão níveis iniciais + +15% XP em 2–3 skills; **2 traits positivos + 1 negativo** (ex.: Mãos de ouro, Sangue-frio, Estômago de ferro, Mochileiro / Fome nervosa, Pernas curtas, Fraco, Azarado).
+## Progression — only skills by use
+- **No global level, no global XP, no talent trees.**
+- **13 skills (1–20)**, XP only by use:
+  - Combat: Melee, Pistols, Rifles
+  - Gathering: Axe, Mining
+  - Crafts: Mechanics, Electronics, Cooking, Farming, Medicine
+  - Crime/Trade: Lockpick, Trade
+  - Survival: Endurance
+- **Milestones every 5 levels**: recipes/perks (Mechanics 5 → repair engine; Electronics 5 → crypto rig; Cooking 5 → meals; Lockpick 5 → locked chests; Trade 5 → better prices).
+- **Books/magazines** in POIs: extra XP or unlock recipes.
+- **Derived attributes**: STR (Melee, Axe, Mining), AGI (Pistols, Rifles, Lockpick, Endurance), VIT (Farming, Medicine, Endurance), INT (Electronics, Cooking, Trade) — attribute = average of the skills in the group.
+- **Creation**: 8 backgrounds (ex-military, mechanic, doctor, farmer, hacker, trader, criminal, student) that give starting levels + +15% XP in 2–3 skills; **2 positive traits + 1 negative** (e.g. Golden hands, Cold blood, Iron stomach, Backpacker / Nervous hunger, Short legs, Weak, Unlucky).
 
-## Combate — tempo real twin-stick
-- **WASD** anda e define a direção do personagem; **rato** só interage (passar sobre itens mostra nome, descrição, dano/alcance, slots e bónus e **clique esquerdo** dispara/golpeia na direção em que o personagem está virado); **R** recarrega; **Control** alterna agachado; **Espaço** salta; **Shift** premido é sprint e um toque rápido alterna o trote; com a stamina esgotada o sprint cai ao trote; a roda do rato faz zoom. O movimento continua ativo com inventário, crafting ou contentor aberto; o clique para combater fica bloqueado nesses painéis.
-- Velocidade sincronizada com a passada: `Walk` cobre ~1,39 m por ciclo, `Jog` ~2,55 m, `Run` ~2,65 m e `CrouchWalk` ~1,18 m, com `timeScale` calculado a partir da velocidade real e passos no contacto do pé (1,4 m/s a andar, 2,8 m/s a trote, 4,34 m/s a correr, 0,90 m/s agachado).
-- Corpo a corpo em arco (`Attack` para bastões/machado, `AttackStab` para faca); armas de fogo em hip fire com recuo (`AttackShoot` para pistola/rifle, `AttackShotgun` para caçadeira) e precisão que cai com distância e movimento.
-- Stamina, recarga, durabilidade/condição, mods simples (mira, silenciador, carregador).
-- Inimigos: zombies lentos/rápidos (som/visão), saqueadores (patrulha, persegue, atira, recua), chefe por dungeon.
-- Furtividade simples: agachar reduz barulho/visão; tiros atraem zombies.
-- Lógica de dano/IA no tick 600 ms; input em tempo real.
+## Combat — real-time twin-stick
+- **WASD** moves and sets the character direction; **mouse** only interacts (hovering over items shows name, description, damage/range, slots and bonuses and **left click** shoots/strikes in the direction the character is facing); **R** reloads; **Control** toggles crouch; **Space** jumps; holding **Shift** is sprint and a quick tap toggles jog; with stamina empty sprint drops to jog; the mouse wheel zooms. Movement stays active with inventory, crafting or container open; the click to fight is blocked in those panels.
+- Speed matched to the stride: `Walk` covers ~1.39 m per cycle, `Jog` ~2.55 m, `Run` ~2.65 m and `CrouchWalk` ~1.18 m, with `timeScale` calculated from the real speed and steps on foot contact (1.4 m/s walking, 2.8 m/s jogging, 4.34 m/s running, 0.90 m/s crouched).
+- Melee in an arc (`Attack` for bats/axe, `AttackStab` for knife); firearms in hip fire with recoil (`AttackShoot` for pistol/rifle, `AttackShotgun` for shotgun) and accuracy that drops with distance and movement.
+- Stamina, reload, durability/condition, simple mods (sight, silencer, magazine).
+  - State: scope and silencer have a first playable version — install them on the equipped firearm from the inventory, with range/accuracy and gunshot-noise effects, saved per weapon type. Magazine mods and durability are still in the roadmap.
+- Enemies: slow/fast zombies (sound/sight), raiders (patrol, chase, shoot, retreat), boss per dungeon.
+- Simple stealth: crouching reduces noise/sight; gunshots attract zombies.
+- Damage/AI logic on the 600 ms tick; input in real time.
 
-## Idle / offline (até 8h)
-- **Hideout**: rig de cripto (GPUs + energia + arrefecimento), culturas, lab de droga, recolhedor de água, fila de craft, seguro, restock do mercado negro.
-- **Expedições**: mandar um scavenger a um POI descoberto 1–8h; volta com loot/XP/relatório (risco de ferimento/perda parcial).
-- Relatório ao voltar.
-- Sem combate automático nem raids offline.
+## Idle / offline (up to 8h)
+> State: the water collector, garden plot and GPU rig produce resources over time, including offline (capped at 8 hours), and the player claims them at each station. Expeditions, craft queue, insurance, power and the remaining idle systems are still in the roadmap.
+- **Hideout**: crypto rig (GPUs + power + cooling), crops, drug lab, water collector, craft queue, insurance, black market restock.
+- **Expeditions**: send a scavenger to a discovered POI for 1–8h; comes back with loot/XP/report (risk of injury/partial loss).
+- Report on return.
+- No automatic combat and no offline raids.
 
-## Economia negra
-- **Mercado negro por rádio** no hideout: stock rotativo, compra/venda, contratos, **reputação 0–5**.
-- **Droga**: cultivar ervas → processar no lab → vender (preço varia, risco de rusga/polícia; pode ser usada como stim).
-- **Cripto**: GPUs de lojas/casas → rigs no hideout → moedas offline → vender (preço flutua).
-- **Loot de POIs** e componentes também se vendem; preços dinâmicos simples por categoria.
-- Comprar: armas, munições, coletes, blueprints, kits médicos, peças de carro.
+## Black economy
+- **Black market by radio** at the hideout: rotating stock, buy/sell, contracts, **reputation 0–5**.
+  - State: the first version of the radio market is in the game — interact with the radio in the shelter yard to buy (limited stock, refilled at the turn of the game day) and sell loot, with a crypto coin balance and 0–5 reputation that improves prices. Contracts are still in the roadmap.
+- **Drugs**: grow herbs → process in the lab → sell (price varies, risk of raid/police; can be used as a stim).
+- **Crypto**: GPUs from shops/houses → rigs in the hideout → offline coins → sell (price fluctuates).
+- **POI loot** and components also sell; simple dynamic prices by category.
+- Buy: weapons, ammo, vests, blueprints, medical kits, car parts.
 
-## Quests e objetivos
-- **Cadeia principal (10 passos)**: sobreviver à primeira noite → estação → primeiro comboio → trazer 3 itens da cidade → gerador → rig de cripto → vender no mercado negro → limpar o centro comercial → chefe do hospital → o que aconteceu à cidade.
-- **Contratos do mercado negro**: 3 ativos, renovam a cada 24h (entregar loot, limpar POI, blueprint, chefe, componente raro).
-- **Objetivos de raid** (opcionais) e **quests de POI** (chaves, cofres, notas, sobreviventes).
-- **Diárias**: extrair com X loot, matar Y zombies, limpar um POI.
+## Quests and objectives
+> State: the game includes a starting **objective diary** with 5 steps (station, first loot, hot meal, bandage and first trade on the black market), tracker on the HUD, panel with `J`, XP rewards and saved progress. The main chain, contracts and dailies are still in the roadmap.
+- **Main chain (10 steps)**: survive the first night → station → first train → bring 3 items from the city → generator → crypto rig → sell on the black market → clear the shopping mall → hospital boss → what happened to the city.
+- **Black market contracts**: 3 active, renew every 24h (deliver loot, clear a POI, blueprint, boss, rare component).
+- **Raid objectives** (optional) and **POI quests** (keys, safes, notes, survivors).
+- **Dailies**: extract with X loot, kill Y zombies, clear a POI.
 
 ## Vitals
-- Vida, Fome, Sede, Energia, Temperatura, Sangramento/Infeção, Peso (mochila limita carga).
-- Comer/beber/cozinhar, fogueira aquece, cama recupera energia, meds curam.
+- Health, Hunger, Thirst, Energy, Temperature, Bleeding/Infection, Weight (backpack limits load).
+- Eat/drink/cook, campfire warms, bed restores energy, meds heal.
 
-## Sessão e ritmo
-- Check-in de 2–5 min no hideout, raid de 10–12 min, offline até 8h.
-- Single-player PvE no MVP; co-op/PvP opcional com Colyseus depois.
+## Session and pace
+- 2–5 min check-in at the hideout, 10–12 min raid, offline up to 8h.
+- Single-player PvE in the MVP; optional co-op/PvP with Colyseus later.
 
 ## Roadmap
-1. **Fase 1 — Re-tema + extração**: mundo moderno (asfalto, casas, lojas, zombies, armas), estação + comboio + timer, cidade com POIs, extração, morte/saco/contentor seguro, câmara isométrica fixa.
-2. **Fase 2 — Personagem**: backgrounds + traits, 13 skills por uso, atributos derivados, vitals (fome/sede/energia/temperatura/peso), milestones e livros.
-3. **Fase 3 — Hideout + idle**: gerador, bancada, baús, cama, horta, recolhedor; craft/blueprints; rig de cripto; produção offline; expedições.
-4. **Fase 4 — Economia negra**: mercado negro, contratos, lab de droga, veículo, POIs T3/T4, dungeon com chefe.
-5. **Fase 5 — Extras**: eventos noturnos, rusgas, wipe sazonal, co-op/multiplayer.
+1. **Phase 1 — Re-theme + extraction**: modern world (asphalt, houses, shops, zombies, weapons), station + train + timer, city with POIs, extraction, death/bag/secure container, fixed isometric camera.
+2. **Phase 2 — Character**: backgrounds + traits, 13 skills by use, derived attributes, vitals (hunger/thirst/energy/temperature/weight), milestones and books.
+3. **Phase 3 — Hideout + idle**: generator, workbench, chests, bed, garden, collector; craft/blueprints; crypto rig; offline production; expeditions.
+4. **Phase 4 — Black economy**: black market, contracts, drug lab, vehicle, T3/T4 POIs, dungeon with boss.
+5. **Phase 5 — Extras**: night events, raids, seasonal wipe, co-op/multiplayer.
 
-## Em aberto
-- Repartição final dos POIs pelos distritos T1/T2/T3 e correspondência com os tiers T1–T4 da cidade atual.
-- Destino das estações, melhorias e itens guardados ao mudar de base.
-- Nome final (Runevale: Zona Morta?).
-- Lista fechada de traits e valores.
-- Curva de XP das skills (1–20) e números de loot/preços.
-- Som/áudio (Web Audio, sons de tiros, zombies, ambiente).
-- Mapa detalhado da cidade e da zona rural.
+## Open questions
+- Final split of POIs by T1/T2/T3 districts and match with the T1–T4 tiers of the current city.
+- Fate of stations, upgrades and stored items when changing base.
+- Final name: decided as Fallow (the project started as Runevale and was later called Zona Morta).
+- Closed list of traits and values.
+- Skill XP curve (1–20) and loot/price numbers.
+- Sound/audio (Web Audio, gunshots, zombies, ambience).
+- Detailed map of the city and the rural zone.

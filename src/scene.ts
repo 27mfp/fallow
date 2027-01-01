@@ -13,21 +13,21 @@ const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const ndc = new THREE.Vector2();
 let aspect = 1;
 
-// Céu pálido e sujo: manhã cinzenta na zona rural.
+// Pale, grimy sky: a grey morning in the countryside.
 export const SKY = 0x9aa5ad;
 
-// Câmara isométrica fixa estilo Project Zomboid:
-// yaw e pitch nunca mudam; só o zoom (roda) e a posição (segue o jogador).
+// Fixed isometric camera in the Project Zomboid style:
+// yaw and pitch never change; only zoom (wheel) and position (follows the player).
 export const cam = {
-  yaw: Math.PI / 4, // 45° fixo — o mundo fica em diagonal no ecrã
-  pitch: 0.57, // ~32.6°, dentro dos 30–35° acordados
-  zoom: 9, // meia-altura do frustum em unidades do mundo
+  yaw: Math.PI / 4, // fixed 45° — the world sits diagonally on screen
+  pitch: 0.57, // ~32.6°, within the agreed 30–35°
+  zoom: 9, // half-height of the frustum in world units
   zoomMin: 5,
   zoomMax: 15,
   smoothX: 0,
   smoothZ: 0,
   initialized: false,
-  topDown: false, // só para verificação de mapa (#debug&top=1)
+  topDown: false, // for map checking only (#debug&top=1)
 };
 
 const CAM_DIST = 80;
@@ -39,8 +39,8 @@ export function initRenderer(host: HTMLElement) {
   host.appendChild(renderer.domElement);
 
   scene.background = new THREE.Color(SKY);
-  // A câmara ortográfica está a CAM_DIST do alvo: a névoa começa perto dela
-  // para escurecer só o horizonte, não a cena toda.
+  // The orthographic camera is CAM_DIST from the target: fog starts near it
+  // to darken only the horizon, not the whole scene.
   scene.fog = new THREE.Fog(SKY, 78, 128);
 
   const hemi = new THREE.HemisphereLight(0xcfd6db, 0x4a4438, 1.0);
@@ -65,8 +65,8 @@ export function resize() {
   const h = Math.max(240, innerHeight);
   renderer.setSize(w, h);
 
-  // Render em resolução interna moderada ampliado com NearestFilter: mantém o
-  // look pixelizado com silhuetas mais legíveis para loot e personagens.
+  // Render at moderate internal resolution scaled with NearestFilter: keeps the
+  // pixelated look with silhouettes that read better for loot and characters.
   const scale = 0.65;
   const rw = Math.max(260, Math.floor(w * scale));
   const rh = Math.max(160, Math.floor(h * scale));
@@ -129,7 +129,7 @@ export function render() {
   renderer.render(quadScene, quadCam);
 }
 
-// Ponto do chão sob o cursor (para mira twin-stick mais tarde).
+// Ground point under the cursor (for twin-stick aiming later).
 export function screenRay(clientX: number, clientY: number) {
   ndc.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);

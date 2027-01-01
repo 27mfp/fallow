@@ -53,7 +53,7 @@ export function clockHour(hour: number): number {
 }
 
 export function formatClock(hour: number): string {
-  // Corrige o arredondamento binário nos limites do minuto.
+  // Fixes binary rounding at minute boundaries.
   const minutes = Math.min(1439, Math.floor(clockHour(hour) * 60 + 1e-9));
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }

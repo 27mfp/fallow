@@ -1,4 +1,4 @@
-/* ── HUD de jogo ───────────────────────────────────────────────────────── */
+/* ── Game HUD ─────────────────────────────────────────────────────────── */
 
 .status-card, .equipment, .field-tools > *, #interaction, #toasts > div {
   background: var(--glass);

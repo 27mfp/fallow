@@ -1,6 +1,6 @@
 import type { Gender } from '../entities';
 import type { ItemId } from '../items';
-import { GENDER_KEY, SAVE_KEY, type InventoryState } from './types';
+import { GENDER_KEY, LEGACY_GENDER_KEY, LEGACY_SAVE_KEY, SAVE_KEY, type InventoryState } from './types';
 
 export interface SaveData {
   inventory: InventoryState;
@@ -9,12 +9,15 @@ export interface SaveData {
   stations: unknown;
   accessories: ItemId[];
   containers: unknown[];
+  quests?: unknown;
+  market?: unknown;
+  production?: unknown;
 }
 
 export function loadSave(): Partial<SaveData> {
   if (location.hash.startsWith('#debug')) return {};
   try {
-    return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') ?? {};
+    return JSON.parse(localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY) ?? '{}') ?? {};
   } catch {
     return {};
   }
@@ -25,7 +28,7 @@ export function saveGame(data: SaveData) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
   } catch {
-    // O jogo continua se o armazenamento estiver indisponível.
+    // The game continues if storage is unavailable.
   }
 }
 
@@ -33,16 +36,17 @@ export function resetSave() {
   if (location.hash.startsWith('#debug')) return;
   try {
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(LEGACY_SAVE_KEY);
   } catch {
-    // O armazenamento pode estar indisponível.
+    // Storage may be unavailable.
   }
 }
 
-/** Preferência do jogador, guardada à parte do progresso. */
+/** Player preference, saved separately from progress. */
 export function loadGender(): Gender {
   if (location.hash.startsWith('#debug')) return 'male';
   try {
-    return localStorage.getItem(GENDER_KEY) === 'female' ? 'female' : 'male';
+    return (localStorage.getItem(GENDER_KEY) ?? localStorage.getItem(LEGACY_GENDER_KEY)) === 'female' ? 'female' : 'male';
   } catch {
     return 'male';
   }
@@ -53,6 +57,6 @@ export function saveGender(gender: Gender) {
   try {
     localStorage.setItem(GENDER_KEY, gender);
   } catch {
-    // A escolha mantém-se até ao fim da sessão.
+    // The choice is kept until the end of the session.
   }
 }

@@ -20,7 +20,7 @@ type ModularStation = keyof typeof MODULES;
 const INITIAL: Record<ModularStation, number> = {
   gpu_rig: 0, drug_lab: 0, workbench: 1, water_collector: 1, garden_plot: 1,
 };
-const EXTRAS = { cooling: 'upgrade_cooling_fans', filter: 'upgrade_filter_carbon' } as const;
+const EXTRAS = { base: 'base_rack', cooling: 'upgrade_cooling_fans', filter: 'upgrade_filter_carbon' } as const;
 
 const STAGES: Record<ModularStation, readonly string[]> = {
   gpu_rig: [],
@@ -31,18 +31,19 @@ const STAGES: Record<ModularStation, readonly string[]> = {
 };
 
 export const STATION_ACTIONS = {
-  workbench: 'Usar bancada',
-  campfire: 'Usar fogueira',
-  drug_lab: 'Usar laboratório',
-  garden_plot: 'Usar horta',
-  gpu_rig: 'Usar rig de GPUs',
-  water_collector: 'Usar recolhedor',
-  bed: 'Descansar na cama',
+  workbench: 'Use workbench',
+  campfire: 'Use campfire',
+  drug_lab: 'Use drug lab',
+  garden_plot: 'Use garden plot',
+  gpu_rig: 'Use GPU rig',
+  water_collector: 'Use water collector',
+  bed: 'Rest on the bed',
+  radio: 'Open Black Market',
 } as const;
 
 export type StationProp = keyof typeof STATION_ACTIONS;
 export interface StationPoint { kind: StationProp; x: number; z: number }
-export const STATION_TAB: Record<Exclude<StationProp, 'bed'>, StationKind> = {
+export const STATION_TAB: Record<Exclude<StationProp, 'bed' | 'radio'>, StationKind> = {
   workbench: 'workbench', campfire: 'campfire', drug_lab: 'drug_lab', garden_plot: 'garden_plot',
   gpu_rig: 'workbench', water_collector: 'workbench',
 };
@@ -53,7 +54,7 @@ function isModularStation(name: string): name is ModularStation {
 
 export class Stations {
   private levels = { ...INITIAL };
-  private extras = { cooling: false, filter: false };
+  private extras = { base: false, cooling: false, filter: false };
   private models = new Map<ModularStation, Object3D>();
 
   constructor(saved: unknown) {
@@ -65,6 +66,7 @@ export class Stations {
         this.levels[name] = level;
       }
     }
+    this.extras.base = extras?.base === true || this.levels.gpu_rig > 0;
     this.extras.cooling = extras?.cooling === true && this.levels.gpu_rig > 0;
     this.extras.filter = extras?.filter === true;
   }
@@ -79,23 +81,24 @@ export class Stations {
   }
 
   blockedReason({ station, stage }: UpgradeTarget): string | null {
-    if (!isModularStation(station)) return 'Estação indisponível.';
+    if (!isModularStation(station)) return 'Station unavailable.';
     const current = this.levels[station];
     if (station === 'gpu_rig') {
-      if (stage === 'base_frame') return 'A estrutura do rig já está montada.';
-      if (stage === 'slot_gpu_next') return current < MODULES.gpu_rig.length ? null : 'Os nove slots estão ocupados.';
+      if (stage === 'base_frame') return this.extras.base ? 'The rig frame is already built.' : null;
+      if (!this.extras.base) return 'Build the rig frame first.';
+      if (stage === 'slot_gpu_next') return current < MODULES.gpu_rig.length ? null : 'All nine slots are full.';
       if (stage === 'upgrade_cooling') {
-        if (this.extras.cooling) return 'O arrefecimento já está instalado.';
-        return current > 0 ? null : 'Instala primeiro uma GPU.';
+        if (this.extras.cooling) return 'Cooling is already installed.';
+        return current > 0 ? null : 'Install a GPU first.';
       }
     }
     if (station === 'water_collector' && stage === 'upgrade_filter') {
-      return this.extras.filter ? 'O filtro já está instalado.' : null;
+      return this.extras.filter ? 'The filter is already installed.' : null;
     }
     const next = STAGES[station].indexOf(stage) + 1;
-    if (!next) return 'Melhoria indisponível.';
-    if (next <= current) return 'Melhoria já instalada.';
-    return next === current + 1 ? null : 'Conclui primeiro a etapa anterior.';
+    if (!next) return 'Upgrade unavailable.';
+    if (next <= current) return 'Upgrade already installed.';
+    return next === current + 1 ? null : 'Complete the previous stage first.';
   }
 
   upgrade(target: UpgradeTarget) {
@@ -103,6 +106,7 @@ export class Stations {
     if (!isModularStation(station) || this.blockedReason(target)) return false;
     if (stage === 'upgrade_cooling') this.extras.cooling = true;
     else if (stage === 'upgrade_filter') this.extras.filter = true;
+    else if (station === 'gpu_rig' && stage === 'base_frame') this.extras.base = true;
     else this.levels[station]++;
     this.updateModel(station);
     return true;
@@ -112,6 +116,7 @@ export class Stations {
     const model = this.models.get(name);
     if (!model) return;
     const visible = new Set(MODULES[name].slice(0, this.levels[name]).flat());
+    if (name === 'gpu_rig' && this.extras.base) visible.add(EXTRAS.base);
     if (name === 'gpu_rig' && this.extras.cooling) visible.add(EXTRAS.cooling);
     if (name === 'water_collector' && this.extras.filter) visible.add(EXTRAS.filter);
     const modules = new Set([...MODULES[name].flat(), ...Object.values(EXTRAS)]);

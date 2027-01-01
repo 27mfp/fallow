@@ -24,6 +24,9 @@ export interface InputDeps {
   toggleHelp(): void;
   helpOpen(): boolean;
   closeHelp(): void;
+  toggleQuests(): void;
+  questsOpen(): boolean;
+  closeQuests(): void;
   toggleMute(): void;
   toggleFlashlight(): void;
   jump(): void;
@@ -49,12 +52,15 @@ export function bindInput(deps: InputDeps) {
   addEventListener('focusin', e => {
     if (isEditableTarget(e.target)) {
       keys.clear();
+      control.controlDown = false;
+      control.controlCombo = false;
       control.shiftHeldTime = 0;
       control.shiftTracked = false;
     }
   });
 
   addEventListener('keydown', e => {
+    if (e.defaultPrevented) return;
     const key = e.key.toLowerCase();
     if (key === 'control') {
       if (isEditableTarget(e.target)) return;
@@ -70,6 +76,25 @@ export function bindInput(deps: InputDeps) {
       return;
     }
     if (isEditableTarget(e.target)) return;
+    if (deps.questsOpen()) {
+      if (key === 'escape' || key === 'j') {
+        e.preventDefault();
+        if (!e.repeat) deps.closeQuests();
+        return;
+      }
+      if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
+        if (!deps.ready()) return;
+        if (key === 'shift' && !e.repeat && !keys.has('shift')) {
+          control.shiftHeldTime = 0;
+          control.shiftTracked = true;
+        }
+        keys.add(key);
+        return;
+      }
+      const onButton = e.target instanceof HTMLButtonElement;
+      if (key === 'tab' || (key === ' ' && !onButton)) e.preventDefault();
+      return;
+    }
     if (key === 'h') {
       e.preventDefault();
       deps.toggleHelp();
@@ -84,23 +109,31 @@ export function bindInput(deps: InputDeps) {
       }
       return;
     }
+    if (key === 'j') {
+      e.preventDefault();
+      if (!e.repeat) deps.toggleQuests();
+      return;
+    }
     const onButton = e.target instanceof HTMLButtonElement;
     const spaceOnPanel = onButton && hud.isOpen;
-    // O Tab pertence ao inventário; Espaço salta durante o jogo e ativa botões com um painel aberto.
+    // Tab belongs to the inventory; Space jumps during play and activates buttons with a panel open.
     if (key === 'tab' || (key === ' ' && !spaceOnPanel)) e.preventDefault();
     if (!deps.ready()) return;
     if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
-      // WASD continua a mover o personagem com inventário, crafting ou contentor aberto.
-      if (!(key === 'shift' && onButton)) {
-        if (key === 'shift' && !e.repeat && !keys.has('shift')) {
-          control.shiftHeldTime = 0;
-          control.shiftTracked = true;
-        }
-        keys.add(key);
+      // WASD still moves the character with the inventory, crafting or container open.
+      if (key === 'shift' && !e.repeat && !keys.has('shift')) {
+        control.shiftHeldTime = 0;
+        control.shiftTracked = true;
       }
+      keys.add(key);
       return;
     }
     if (e.repeat) return;
+    if (key === 'escape' && hud.isMarketOpen) {
+      e.preventDefault();
+      hud.closeMarket();
+      return;
+    }
     const digit = Number(key);
     if (key === 'tab' || key === 'i' || (key === 'escape' && hud.isOpen)) {
       deps.toggleInventory();
@@ -114,8 +147,8 @@ export function bindInput(deps: InputDeps) {
       deps.toggleFlashlight();
     } else if (Number.isInteger(digit) && digit >= 1 && digit <= HOTBAR_SIZE) {
       if (hud.isOpen) hud.assignHovered(digit - 1);
-      else deps.selectSlot(digit - 1);
-    } else if (key === 'e' && !hud.isOpen) {
+      else if (!hud.isMarketOpen) deps.selectSlot(digit - 1);
+    } else if (key === 'e' && !hud.isOpen && !hud.isMarketOpen) {
       deps.interact();
     } else if (key === 'r') {
       deps.reload();
@@ -126,7 +159,7 @@ export function bindInput(deps: InputDeps) {
     const key = e.key.toLowerCase();
     keys.delete(key);
     if (key === 'shift' && control.shiftTracked) {
-      // Toque rápido de Shift alterna o trote; segurar é sprint e não mexe no trote.
+      // A quick Shift tap toggles jogging; holding is sprint and does not change jogging.
       if (control.shiftHeldTime < SPRINT_MIN_HOLD) control.jogLatch = !control.jogLatch;
       control.shiftHeldTime = 0;
       control.shiftTracked = false;
@@ -140,13 +173,14 @@ export function bindInput(deps: InputDeps) {
   addEventListener('blur', () => {
     keys.clear();
     control.controlDown = false;
+    control.controlCombo = false;
     control.shiftHeldTime = 0;
     control.shiftTracked = false;
   });
   addEventListener('pagehide', () => deps.persist());
 
   canvas.addEventListener('wheel', e => {
-    if (hud.isOpen) return;
+    if (hud.isModalOpen) return;
     e.preventDefault();
     deps.zoomBy(e.deltaY * 0.01);
   }, { passive: false });
@@ -163,7 +197,7 @@ export function bindInput(deps: InputDeps) {
     canvas.style.cursor = '';
   });
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || hud.isOpen) return;
+    if (e.button !== 0 || hud.isModalOpen) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     deps.attack();
   });

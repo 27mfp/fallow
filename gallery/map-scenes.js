@@ -75,7 +75,7 @@ export async function makeRural() {
   const { footprints } = await buildWorld(new Stations(null));
   const group = new THREE.Group();
   group.add(...ruralScene.children.slice());
-  // As superfícies compridas do mundo rural definem as estradas e os carris da planta.
+  // The long surfaces in the rural world define the roads and rail lines on the map.
   const roads = [];
   const rails = [];
   for (const mesh of group.children) {

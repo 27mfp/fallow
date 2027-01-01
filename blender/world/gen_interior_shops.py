@@ -1,4 +1,4 @@
-"""Lote 15D. Sem filtro gera tudo. Exemplo de seleção: -- metal_shelf gun_rack."""
+"""Set 15D. Without a filter, builds everything. Example selection: -- metal_shelf gun_rack."""
 
 import sys
 sys.dont_write_bytecode = True
@@ -38,7 +38,7 @@ def drum(key, x, y, z, r, h, n=8, axis=(0, 0, 0)):
 
 
 def band(key, x, y, z, r, inner, n):
-    # Coroa plana à frente do tambor ou da bobina.
+    # Flat cap at the front of the drum or spool.
     verts = [
         (x + a * cos(i * 2 * pi / n), y, z + a * sin(i * 2 * pi / n))
         for a in (r, inner)
@@ -226,7 +226,7 @@ def cash_register_counter():
 
 
 def product(x, z, k, bottle=False):
-    # Secções contíguas sem tampas internas, para reduzir a geometria das filas.
+    # Connected sections without inner caps, to reduce geometry in rows.
     rings = (
         [(0.062, 0), (0.062, 0.178), (0.029, 0.223), (0.029, 0.29)]
         if bottle

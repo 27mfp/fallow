@@ -1,9 +1,9 @@
-"""Retargeting dos clips CC0 da Quaternius Universal Animation Library para o rig de 16 ossos do Zona Morta.
+"""Retargets the CC0 clips from the Quaternius Universal Animation Library to Fallow's 16-bone rig.
 
-A fonte (`blender/chars/ual/AnimationLibrary_Godot_Standard.gltf`) partilha os mesmos eixos de mundo
-(+X esquerda, -Y frente, +Z cima) e proporções quase 1:1 com os personagens do Zona Morta.
-Preserva a oscilação real da anca e as fases aéreas (voo na corrida/salto), mantendo os pés
-de apoio cravados no chão sem penetração.
+The source (`blender/chars/ual/AnimationLibrary_Godot_Standard.gltf`) shares the same world axes
+(+X left, -Y forward, +Z up) and almost 1:1 proportions with Fallow characters.
+It preserves the real hip sway and airborne phases (flight in running/jumping), keeping planted
+feet locked to the ground without penetration.
 """
 import math
 import os
@@ -14,7 +14,7 @@ from mathutils import Matrix, Quaternion, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 UAL_PATH = os.path.join(HERE, "ual", "AnimationLibrary_Godot_Standard.gltf")
 
-# Ossos da UAL que amostramos em espaço de mundo (rotação e posições-chave).
+# UAL bones that we sample in world space (rotation and key positions).
 SRC_BONES = (
     "DEF-hips", "DEF-spine.001", "DEF-spine.002", "DEF-spine.003", "DEF-head",
     "DEF-upper_arm.L", "DEF-forearm.L", "DEF-hand.L",
@@ -23,9 +23,9 @@ SRC_BONES = (
     "DEF-thigh.R", "DEF-shin.R", "DEF-foot.R",
 )
 
-# Mapa (nome_clip_zm -> (action_ual, f_start, f_end, loop, allow_air, crouch_lift))
-# `crouch_lift`: eleva ligeiramente a anca em agachamentos profundos e resolve as pernas por IK aos tornozelos
-# reais da UAL, mantendo ambos os pés cravados no chão e folga limpa na roupa modular.
+# Map (nome_clip_zm -> (action_ual, f_start, f_end, loop, allow_air, crouch_lift))
+# `crouch_lift`: slightly raises the hip in deep crouches and solves the legs with IK to UAL's
+# real ankles, keeping both feet locked to the ground and clean clearance in the modular clothing.
 CLIP_MAP = {
     "Idle": ("Idle_Loop", 0, 60, True, False, 0.0),
     "Walk": ("Walk_Loop", 0, 32, True, False, 0.0),
@@ -41,14 +41,14 @@ CLIP_MAP = {
     "PistolShoot": ("Pistol_Shoot", 0, 15, False, False, 0.0),
 }
 
-# Personagens que usam o pipeline híbrido (clips CC0 retargetados + disparos táticos procedurais).
+# Characters that use the hybrid pipeline (retargeted CC0 clips + procedural tactical shots).
 UAL_KINDS = {"survivor", "survivor_male", "survivor_female"}
 
 _CACHE = None
 
 
 def _basis_from_axes(primary, hint):
-    """Base ortonormal 3×3 cujas colunas são (primary, ortho_hint, primary × ortho_hint)."""
+    """3×3 orthonormal basis whose columns are (primary, ortho_hint, primary × ortho_hint)."""
     a = primary.normalized()
     b = hint - a * a.dot(hint)
     if b.length < 1e-6:
@@ -60,12 +60,12 @@ def _basis_from_axes(primary, hint):
 
 
 def load_ual():
-    """Importa a biblioteca UAL uma única vez numa cena isolada e guarda as amostras em memória."""
+    """Imports the UAL library once into an isolated scene and stores the samples in memory."""
     global _CACHE
     if _CACHE is not None:
         return _CACHE
     if not os.path.exists(UAL_PATH):
-        raise FileNotFoundError(f"Falta a biblioteca CC0 UAL: {UAL_PATH}")
+        raise FileNotFoundError(f"Missing UAL CC0 library: {UAL_PATH}")
 
     prev_scene = bpy.context.scene
     tmp_scene = bpy.data.scenes.new("_ual_retarget_tmp")
@@ -81,7 +81,7 @@ def load_ual():
     new_objs = [o for o in bpy.data.objects if o not in before_objs]
     arm = next(o for o in new_objs if o.type == "ARMATURE")
 
-    # Rest pose mundial de cada osso UAL.
+    # World rest pose of each UAL bone.
     rest_rot = {}
     rest_head = {}
     rest_tail = {}
@@ -94,7 +94,7 @@ def load_ual():
     ual_leg_len = (rest_head["DEF-thigh.L"] - rest_head["DEF-foot.L"]).length
     ual_foot_ground_z = rest_head["DEF-foot.L"].z  # ~0.104 m
 
-    # Amostra cada ação necessária.
+    # Sample each required action.
     actions_needed = {spec[0] for spec in CLIP_MAP.values()}
     sampled = {}
     for act_name in actions_needed:
@@ -124,7 +124,7 @@ def load_ual():
             })
         sampled[act_name] = frames
 
-    # Limpa todos os objetos temporários para não contaminar o GLB do personagem.
+    # Cleans up all temporary objects so they do not contaminate the character GLB.
     bpy.context.window.scene = prev_scene
     bpy.data.scenes.remove(tmp_scene)
     for o in new_objs:
@@ -152,7 +152,7 @@ def load_ual():
 
 
 def _arm_rest_align(body, side, ual):
-    """Rotação fixa que leva o braço em repouso do Zona Morta (braços abaixo) para a T-pose da UAL."""
+    """Fixed rotation that takes Fallow's resting arm (arms down) to the UAL T-pose."""
     s = 1 if side == "L" else -1
     sh = Vector((body.sh.x * s, body.sh.y, body.sh.z))
     el = Vector((body.el.x * s, body.el.y, body.el.z))
@@ -171,7 +171,7 @@ def _arm_rest_align(body, side, ual):
 
 
 def _hand_rest_align(body, side, ual):
-    """Rotação fixa que alinha o osso da mão do Zona Morta (pulso->palma) com `DEF-hand` da UAL em T-pose."""
+    """Fixed rotation that aligns Fallow's hand bone (wrist->palm) with UAL's `DEF-hand` in T-pose."""
     s = 1 if side == "L" else -1
     wr = Vector((body.wr.x * s, body.wr.y, body.wr.z))
     palm = Vector((body.palm.x * s, body.palm.y, body.palm.z))
@@ -182,16 +182,16 @@ def _hand_rest_align(body, side, ual):
 
 
 def _hand_r_align(ual):
-    """Alinha o referencial de `Arm.R` (cano -Y, topo +Z) com `DEF-hand.R` em T-pose."""
+    """Aligns the `Arm.R` frame (barrel -Y, top +Z) with `DEF-hand.R` in T-pose."""
     r_rest = ual["rest_rot"]["DEF-hand.R"]
-    # Em T-pose: rest_z = -Y (polegar/cano), -rest_y = +X (lado do pulso -> vira +Z quando braço desce).
+    # In T-pose: rest_z = -Y (thumb/barrel), -rest_y = +X (wrist side -> turns +Z when the arm lowers).
     src_b = _basis_from_axes(r_rest.col[2], -r_rest.col[1])
     zm_b = _basis_from_axes(Vector((0, -1, 0)), Vector((0, 0, 1)))
     return (src_b @ zm_b.transposed()).to_quaternion()
 
 
 def _solve_leg_ik(hip_pos, ankle_tgt, knee_pole, u_rest, f_rest):
-    """IK analítico de 2 ossos para alinhar tornozelo ao alvo UAL mantendo o plano do joelho."""
+    """Analytic 2-bone IK to align the ankle with the UAL target while keeping the knee plane."""
     la = u_rest.length
     lb = f_rest.length
     d = ankle_tgt - hip_pos
@@ -222,7 +222,7 @@ def _solve_leg_ik(hip_pos, ankle_tgt, knee_pole, u_rest, f_rest):
         h_rest = Vector((-1.0, 0.0, 0.0))
     else:
         h_rest.normalize()
-    # Garante a mesma orientação de dobradiça (eixo do joelho para a direita/-X quando dobrado para a frente).
+    # Ensures the same hinge orientation (knee axis to the right/-X when bent forward).
     if h_rest.dot(h_posed) < 0:
         h_rest = -h_rest
 
@@ -232,7 +232,7 @@ def _solve_leg_ik(hip_pos, ankle_tgt, knee_pole, u_rest, f_rest):
 
 
 def _clamp_local_angle(q_parent, q_world, max_deg):
-    """Limita o ângulo local de um osso em relação ao pai para evitar colapso LBS em flexões extremas."""
+    """Limits a bone's local angle relative to its parent to avoid LBS collapse in extreme bends."""
     q_rel = q_parent.inverted() @ q_world
     ang = q_rel.angle
     if ang > math.pi:
@@ -245,10 +245,10 @@ def _clamp_local_angle(q_parent, q_world, max_deg):
 
 
 def _clamp_forearm_twist(q_up, q_fo, axis_rest, max_deg=65.0):
-    """Limita a torção axial excessiva do antebraço relativa ao braço superior para evitar pinças no cotovelo."""
+    """Limits excessive axial twist of the forearm relative to the upper arm to avoid pinching at the elbow."""
     q_rel = q_up.inverted() @ q_fo
     ax = axis_rest.normalized()
-    # Decomposição swing-twist em torno do eixo do antebraço.
+    # Swing-twist decomposition around the forearm axis.
     proj = ax * (q_rel.x * ax.x + q_rel.y * ax.y + q_rel.z * ax.z)
     twist = Quaternion((q_rel.w, proj.x, proj.y, proj.z))
     if twist.magnitude < 1e-6:
@@ -266,7 +266,7 @@ def _clamp_forearm_twist(q_up, q_fo, axis_rest, max_deg=65.0):
 
 
 def retarget_clip(body, soles, clip_name):
-    """Gera a lista de `(D, P)` por fotograma para `clip_name` no esqueleto do `body`."""
+    """Builds the list of `(D, P)` per frame for `clip_name` on the `body` skeleton."""
     ual = load_ual()
     act_name, f_start, f_end, is_loop, allow_air, crouch_lift = CLIP_MAP[clip_name]
     src_frames = ual["sampled"][act_name]
@@ -287,15 +287,15 @@ def retarget_clip(body, soles, clip_name):
     q_hand_R = _hand_rest_align(body, "R", ual)
     q_hand_R_weapon = _hand_r_align(ual)
 
-    # Centro horizontal médio da anca no clip para manter o personagem centrado em (x=0, y=0).
+    # Average horizontal hip center in the clip to keep the character centered at (x=0, y=0).
     hip_slice = [src_frames[min(len(src_frames) - 1, f_start + i)]["hips"] for i in range(n_out + 1)]
     mean_x = sum(h.x for h in hip_slice) / len(hip_slice)
     mean_y = sum(h.y for h in hip_slice) / len(hip_slice)
 
-    # Referência de sola em repouso (mínimo Z da sola).
+    # Rest sole reference (minimum sole Z).
     rest_foot_z = min(v.z for k in ("L", "R") for v in soles[k])
 
-    # Fase 1: calcula todas as poses com a curva vertical suave original da UAL.
+    # Phase 1: computes all poses with the original UAL smooth vertical curve.
     raw = []
     min_soles = []
     for i in range(n_out + 1):
@@ -313,7 +313,7 @@ def retarget_clip(body, soles, clip_name):
             D[name] = q_world
             P[name] = P[par] + D[par] @ (rest[name][0] - rest[par][0])
 
-        # Anca: curva vertical/horizontal suave original da UAL escalada ao comprimento das pernas.
+        # Hips: original UAL smooth vertical/horizontal curve scaled to leg length.
         q_hips = d["DEF-hips"].copy()
         if crouch_lift > 1e-4:
             q_hips = q_hips.slerp(Quaternion(), 0.25)
@@ -323,7 +323,7 @@ def retarget_clip(body, soles, clip_name):
         hz = fr["hips"].z * s_leg + crouch_lift * s
         P["Hips"] = Vector((hx, hy, hz))
 
-        # Coluna, peito e cabeça.
+        # Spine, chest and head.
         q_spine = d["DEF-spine.001"].slerp(d["DEF-spine.002"], 0.55)
         q_chest = d["DEF-spine.003"].copy()
         if crouch_lift > 1e-4:
@@ -333,8 +333,8 @@ def retarget_clip(body, soles, clip_name):
         set_bone("Chest", q_chest)
         set_bone("Head", d["DEF-head"].copy())
 
-        # Pernas: em agachamentos resolvemos por IK aos tornozelos exatos da UAL para manter ambos
-        # os pés cravados no chão sem "perna no ar" e com flexão natural limpa na roupa modular.
+        # Legs: in crouches we solve with IK to UAL's exact ankles to keep both
+        # feet locked to the ground without a "leg in the air" and with clean natural bending in the modular clothing.
         for side in ("L", "R"):
             if crouch_lift > 1e-4:
                 hip_pos = P["Hips"] + D["Hips"] @ (rest["Thigh." + side][0] - rest["Hips"][0])
@@ -354,8 +354,8 @@ def retarget_clip(body, soles, clip_name):
             set_bone("Shin." + side, q_sh)
             set_bone("Foot." + side, q_ft)
 
-        # Braços (retargeting exato de T-pose UAL para A-pose Zona Morta, com limite de torção no cotovelo
-        # e limite suave no ombro para evitar colapso da manga sobre o peito em guardas fechadas).
+        # Arms (exact retarget from UAL T-pose to Fallow A-pose, with elbow twist limit
+        # and soft shoulder limit to avoid sleeve collapse over the chest in closed guards).
         q_ul = _clamp_local_angle(D["Chest"], d["DEF-upper_arm.L"] @ q_up_L, 98.0)
         q_fl = _clamp_forearm_twist(q_ul, d["DEF-forearm.L"] @ q_fo_L, rest["Forearm.L"][1] - rest["Forearm.L"][0])
         q_ur = _clamp_local_angle(D["Chest"], d["DEF-upper_arm.R"] @ q_up_R, 108.0)
@@ -367,7 +367,7 @@ def retarget_clip(body, soles, clip_name):
         set_bone("Hand.L", d["DEF-hand.L"] @ q_hand_L)
         set_bone("Hand.R", d["DEF-hand.R"] @ q_hand_R)
 
-        # Arm.R acompanha a mão direita real na palma.
+        # Arm.R follows the real right hand at the palm.
         palm = P["Hand.R"] + D["Hand.R"] @ (palm_r - rest["Hand.R"][0])
         D["Arm.R"] = d["DEF-hand.R"] @ q_hand_R_weapon
         P["Arm.R"] = palm + D["Arm.R"] @ (rest["Arm.R"][0] - rest["Arm.R"][1])
@@ -379,8 +379,8 @@ def retarget_clip(body, soles, clip_name):
         raw.append((D, P))
         min_soles.append(min_sole)
 
-    # Fase 2: deslocamento vertical CONSTANTE por clip (preserva 100% da curva suave da anca e
-    # das fases aéreas reais em Jog/Sprint/Jump sem criar solavancos fotograma a fotograma).
+    # Phase 2: CONSTANT vertical offset per clip (preserves 100% of the smooth hip curve and
+    # real airborne phases in Jog/Sprint/Jump without creating frame-by-frame jerks).
     clip_bias = (rest_foot_z - min(min_soles)) if allow_air else None
     out = []
     for (D, P), ms in zip(raw, min_soles):
@@ -390,7 +390,7 @@ def retarget_clip(body, soles, clip_name):
                 P[n].z += shift_z
         out.append((D, P))
 
-    # Garante fecho exato do ciclo em clips em loop (fotograma final == fotograma 0).
+    # Ensures exact cycle closure in looping clips (final frame == frame 0).
     if is_loop and len(out) > 1:
         out[-1] = ({k: q.copy() for k, q in out[0][0].items()}, {k: v.copy() for k, v in out[0][1].items()})
     return out

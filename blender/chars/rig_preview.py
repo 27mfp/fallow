@@ -1,13 +1,13 @@
-"""Renderiza os GLB finais dos personagens em Cycles, para revisão visual.
+"""Renders the final character GLBs in Cycles for visual review.
 
-Uso (a partir de zona-morta/):
+Usage (from zona-morta/):
     blender --background --python blender/chars/rig_preview.py -- survivor:Walk:1,6,11,16 boss:Attack:4,7
     blender --background --python blender/chars/rig_preview.py -- survivor_male:Idle:0@policia:155
     blender --background --python blender/chars/rig_preview.py -- sheets
 
-Formato: `personagem:clip:fotogramas[@conjunto][:ângulo]`. Sem `sheets`, junta os
-painéis em /tmp/opencode/zm_preview.png. `sheets` gera as pranchas do lote 20.
-Requer ImageMagick.
+Format: `character:clip:frames[@outfit][:angle]`. Without `sheets`, joins the
+panels into /tmp/opencode/zm_preview.png. `sheets` builds the contact sheets for batch 20.
+Requires ImageMagick.
 """
 import math
 import os
@@ -24,7 +24,7 @@ SHEETS = os.path.join(ROOT, "gallery", "renders", "lote20_personagens_opus")
 TMP = "/tmp/opencode"
 
 BODY = {"body_head", "body_torso", "body_arms", "body_legs"}
-# Os mesmos conjuntos do Provador 3D em gallery/gallery.js.
+# The same outfits as the `Provador` fitting room in gallery/gallery.js.
 OUTFITS = {
     "base": BODY | {"underwear", "hair_default"},
     "civil": BODY | {"head_cap", "top_tshirt", "pants_jeans", "shoes_sneakers", "bag_small"},
@@ -72,7 +72,7 @@ def setup(samples):
         return o
     rig = bpy.data.objects.new("luzes", None)
     bpy.context.collection.objects.link(rig)
-    # O estúdio roda com a câmara: a face vista fica sempre bem iluminada.
+    # The studio rotates with the camera: the visible face is always well lit.
     for o in (light("SUN", 3.4, (-3.4, -5, 6.5)), light("AREA", 95, (4.2, -3.4, 2.2), size=3.5),
               light("AREA", 150, (1.4, 4.4, 3.4), size=2.5)):
         o.parent = rig
@@ -140,7 +140,7 @@ def montage(tiles, columns, path):
         args += ["-label", label, tile] if label else [tile]
     subprocess.run(["magick", "montage", "-font", "Adwaita-Sans", "-pointsize", "20", "-background", "#1d2126",
                     "-fill", "#ebe8dc", *args, "-tile", f"{columns}x", "-geometry", "+4+6", path], check=True)
-    print("[prancha]", path)
+    print("[sheet]", path)
 
 
 class Studio:
@@ -186,16 +186,16 @@ def sheets(only):
                 f = frame if frame is not None else 7 if c == "boss" else 6
                 tiles.append((f"{c}  /  {clip}", st.shot(c, clip, f, angle, height=1.0, scale=2.7, elev=.24)))
         montage(tiles, 4, out(sheet))
-    pair = (("survivor_male", "Masculino"), ("survivor_female", "Feminino"))
+    pair = (("survivor_male", "Male"), ("survivor_female", "Female"))
     st.sc.render.resolution_x, st.sc.render.resolution_y = 520, 760
     if not only or "survivors_modular_base" in only:
         montage([(f"{label} · {side}", st.shot(c, "Idle", 0, a, "base", height=.90, scale=2.02, elev=.2))
-                 for c, label in pair for a, side in ((28, "frente"), (152, "trás"))], 4, out("survivors_modular_base"))
+                 for c, label in pair for a, side in ((28, "front"), (152, "back"))], 4, out("survivors_modular_base"))
     if not only or "survivors_modular_outfits" in only:
         montage([(f"{label} · {title}", st.shot(c, clip, f, a, o, height=.94, scale=2.2, elev=.24))
                  for c, label in pair for title, o, clip, f, a in (
-                     ("Base (Nu)", "base", "Idle", 0, 28), ("Civil", "civil", "Idle", 0, 28),
-                     ("Polícia", "policia", "Idle", 0, 28), ("Tático Completo (Walk)", "tatico", "Walk", 0, 56))],
+                     ("Base (Bare)", "base", "Idle", 0, 28), ("Civil", "civil", "Idle", 0, 28),
+                     ("Police", "policia", "Idle", 0, 28), ("Full Tactical (Walk)", "tatico", "Walk", 0, 56))],
                 4, out("survivors_modular_outfits"))
 
 

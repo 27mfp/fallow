@@ -26,18 +26,18 @@ export const BUILDING_SPECS = {
     furniture: ['interior_station_counter_top', 'interior_station_in_bench', 'interior_bench_seat'] },
 } satisfies Record<string, BuildingSpec>;
 
-/** Parede a que o móvel se encosta, vista de quem entra pela porta (frente em -Z). */
+/** Wall the furniture leans against, seen by someone entering through the door (front faces -Z). */
 export type Wall = 'fundo' | 'esquerda' | 'direita';
 export const WALL_ROTATION: Record<Wall, number> = { fundo: 0, esquerda: -Math.PI / 2, direita: Math.PI / 2 };
-/** Folga entre as costas do móvel e a parede. */
+/** Gap between the back of the furniture and the wall. */
 export const WALL_GAP = 0.03;
-/** Área livre atrás da porta, em metros. */
+/** Clear area behind the door, in metres. */
 export const DOOR_CLEARANCE = 1;
 
 /**
- * Móveis com saque de cada edifício: modelo, parede e posição ao longo dela,
- * em coordenadas locais. O mobiliário embutido nos GLB já ocupa o centro.
- * Os móveis altos ficam, onde há espaço, nas paredes opostas à câmara.
+ * Loot furniture in each building: model, wall and position along it,
+ * in local coordinates. Built-in furniture in the GLB already occupies the centre.
+ * Tall furniture sits, where there is space, on the walls opposite the camera.
  */
 export const INTERIORS: Record<keyof typeof BUILDING_SPECS, readonly (readonly [ContainerKind, Wall, number])[]> = {
   house_a: [
@@ -63,23 +63,23 @@ export const INTERIORS: Record<keyof typeof BUILDING_SPECS, readonly (readonly [
   ],
 };
 
-// Os modelos têm a frente virada para -Z em glTF.
+// Models face -Z in glTF.
 export function faceTo(x: number, z: number, tx: number, tz: number) {
   return Math.atan2(-(tx - x), -(tz - z));
 }
 
 export const MODELS_USED = [
-  // Edifícios
+  // Buildings
   'house_a', 'house_b', 'shop_small', 'gas_station', 'train_station', 'hideout_shack', 'farm_barn',
-  // Veículos
+  // Vehicles
   'car_sedan', 'car_pickup', 'car_van', 'car_wreck', 'train_wagon',
   // Props
   'dead_tree_a', 'dead_tree_b', 'lamp_post', 'fence_segment', 'barrel', 'crate', 'dumpster',
   'bench', 'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio',
   'safe', 'chest', 'loot_bag', 'street_sign', 'campfire', 'bed', 'drug_lab',
   'vending_machine', 'fire_hydrant', 'road_barrier', 'cardboard_boxes',
-  // Personagens
+  // Characters
   'survivor_male', 'survivor_female', 'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'trader',
-  // Móveis com saque
+  // Loot furniture
   ...CONTAINER_KINDS,
 ];

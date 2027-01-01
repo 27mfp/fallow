@@ -34,7 +34,7 @@ export interface MenuEntry { label: string; run: () => void; image?: string; ico
 
 export interface SlotNode {
   source?: ItemSource;
-  /** Destinos por ordem de preferência. */
+  /** Destinations in order of preference. */
   targets?: ItemTarget[];
   tip?: Tip;
   click?: () => void;
@@ -67,9 +67,9 @@ export const SKILL_ICONS = {
   electronics: 'chip', cooking: 'food', farming: 'sprout', medicine: 'cross', lockpicking: 'key', trading: 'coin',
   endurance: 'bolt',
 } as const satisfies Record<string, UiIcon>;
-export const ATTRIBUTE_NAMES = { FOR: 'Força', AGI: 'Agilidade', VIT: 'Vitalidade', INT: 'Inteligência' } as const;
+export const ATTRIBUTE_NAMES = { FOR: 'Strength', AGI: 'Agility', VIT: 'Vitality', INT: 'Intelligence' } as const;
 export const CATEGORY_NAMES = {
-  weapon: 'Arma', consumable: 'Consumível', material: 'Material', loot: 'Saque', clothing: 'Vestuário',
+  weapon: 'Weapon', consumable: 'Consumable', material: 'Material', loot: 'Loot', clothing: 'Clothing',
 } as const;
 export const PANELS: Record<PanelTab, string> = { inventory: 'equipment-panel', crafting: 'recipe-panel', skills: 'skill-panel' };
 export const TAB_ICONS: Record<PanelTab, UiIcon> = { inventory: 'hand', crafting: 'craft', skills: 'star' };

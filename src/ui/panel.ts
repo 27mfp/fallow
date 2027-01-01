@@ -22,7 +22,7 @@ import {
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
 
-/** Painel de três zonas: corpo e contentores, chão à volta e equipamento ativo. */
+/** Three-zone panel: body and containers, ground around you and active gear. */
 export class InventoryPanel {
   models: Models | null = null;
   private root = get('inventory');
@@ -74,7 +74,7 @@ export class InventoryPanel {
 
   private buildFilters() {
     const options: { id: ItemCategory | 'all'; label: string }[] = [
-      { id: 'all', label: 'Todos' },
+      { id: 'all', label: 'All' },
       ...Object.entries(CATEGORY_NAMES).map(([id, label]) => ({ id: id as keyof typeof CATEGORY_NAMES, label })),
     ];
     const host = get('item-filters');
@@ -110,7 +110,7 @@ export class InventoryPanel {
     this.root.hidden = false;
     if (station) this.state.station = station;
     this.show(tab);
-    // As setas partem daqui para os slots. O Tab está reservado para fechar.
+    // Arrow keys start here and move to the slots. Tab is reserved for closing.
     if (!wasOpen) this.root.focus({ preventScroll: true });
   }
 
@@ -142,7 +142,7 @@ export class InventoryPanel {
   }
 
   update(nearby: readonly StationPoint[], ground: GroundEntry[], storage: Container[]) {
-    // Trocar os elementos a meio de um arrasto cancelava-o.
+    // Replacing elements mid-drag used to cancel the drag.
     if (!this.isOpen || this.interactions.isDragging) return;
     this.state.nearby = nearby;
     this.state.ground = ground;
@@ -166,7 +166,7 @@ export class InventoryPanel {
     if (this.state.hovered && !this.state.hovered.isConnected) this.interactions.hideTip();
   }
 
-  /** Teclas 1 a 6 sobre um item atribuem-no a esse atalho. */
+  /** Keys 1 to 6 over an item assign it to that shortcut. */
   assignHovered(index: number) {
     const hovered = this.state.hovered;
     const source = hovered?.isConnected ? this.slots.nodeOf(hovered)?.source : undefined;

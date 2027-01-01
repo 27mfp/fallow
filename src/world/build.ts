@@ -22,7 +22,7 @@ export async function buildWorld(
   const models = await loadModels([...new Set([...MODELS_USED, ...required])]);
   await Promise.all(accessories.map(id => loadModels([ITEMS[id].model]).then(
     loaded => loaded.forEach((asset, name) => models.set(name, asset)),
-    () => undefined, // O acessório ainda não tem modelo.
+    () => undefined, // The accessory has no model yet.
   )));
 
   buildGround();
@@ -34,7 +34,7 @@ export async function buildWorld(
     colliders, footprints, containers, buildings, platforms, stationPoints, lamps, lampMaterials, interiorIssues,
   } = builder;
 
-  // Personagens: jogador + mobs
+  // Characters: player + mobs
   const player = createPlayer(getModel(models, 'survivor_male'));
   scene.add(player.group);
   const mobs = spawnMobs(models);
@@ -49,7 +49,7 @@ export async function buildWorld(
     if (Math.abs(x) < 7 && Math.abs(z) < 7) return 0.11;
     return 0;
   }
-  // O centro de cada estação fica no seu próprio colisor.
+  // The centre of each station is inside its own collider.
   const approach = stationPoints.map(point => ({
     point, obstacles: colliders.filter(collider => collider.label !== point.kind),
   }));

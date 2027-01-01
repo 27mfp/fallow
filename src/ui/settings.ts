@@ -12,7 +12,8 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   reduceMotion: false,
 };
 
-const SETTINGS_KEY = 'zona_morta_ui_v1';
+const SETTINGS_KEY = 'fallow_ui_v1';
+const LEGACY_SETTINGS_KEY = 'zona_morta_ui_v1';
 
 function isDebug() {
   return location.hash.startsWith('#debug');
@@ -21,7 +22,7 @@ function isDebug() {
 export function loadUiSettings(): UiSettings {
   if (isDebug()) return { ...DEFAULT_UI_SETTINGS };
   try {
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<UiSettings>;
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem(LEGACY_SETTINGS_KEY) ?? '{}') as Partial<UiSettings>;
     return {
       minimap: typeof saved.minimap === 'boolean' ? saved.minimap : DEFAULT_UI_SETTINGS.minimap,
       moodles: typeof saved.moodles === 'boolean' ? saved.moodles : DEFAULT_UI_SETTINGS.moodles,
@@ -38,7 +39,7 @@ export function saveUiSettings(settings: UiSettings) {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
-    // As definições mantêm-se até ao fim da sessão.
+    // Settings stay until the end of the session.
   }
 }
 

@@ -15,7 +15,7 @@ function toAabb(footprint: CityFootprint): Aabb {
   };
 }
 
-// A mesma tolerância de contacto do layout rural.
+// Same contact tolerance as the rural layout.
 const CONTACT_PAD = 0.02;
 
 function overlaps(a: Aabb, b: Aabb) {
@@ -36,25 +36,25 @@ function carriageway(road: CityRoad): Aabb {
   return { minX: road.minX + x, maxX: road.maxX - x, minZ: road.minZ + z, maxZ: road.maxZ - z };
 }
 
-// Usa o id da instância como label; identifica o vagão que ocupa a linha férrea.
+// Uses the instance id as label; identifies the wagon that occupies the railway line.
 export function validateCityLayout(footprints: readonly CityFootprint[]): string[] {
   const issues: string[] = [];
   const placed = footprints.map(footprint => ({ footprint, box: toAabb(footprint) }));
 
   for (const { footprint, box } of placed) {
     const { label, kind } = footprint;
-    if (!contains(CITY_BOUNDS, box)) issues.push(`${label} fora dos limites da cidade`);
+    if (!contains(CITY_BOUNDS, box)) issues.push(`${label} outside the city bounds`);
 
     if (kind === 'vehicle' && label === CITY_TRAIN.id) {
-      if (!contains(CITY_RAIL, box)) issues.push(`${label} fora do corredor da linha férrea`);
+      if (!contains(CITY_RAIL, box)) issues.push(`${label} outside the railway corridor`);
     } else if (overlaps(box, CITY_RAIL)) {
-      issues.push(`${label} sobrepõe-se à linha férrea`);
+      issues.push(`${label} overlaps the railway line`);
     }
 
     for (const road of CITY_ROADS) {
       if (!overlaps(box, road)) continue;
       if (kind === 'vehicle' && road.axis !== 'intersection' && contains(carriageway(road), box)) continue;
-      issues.push(`${label} sobrepõe-se a ${road.name}`);
+      issues.push(`${label} overlaps ${road.name}`);
     }
   }
 
@@ -62,7 +62,7 @@ export function validateCityLayout(footprints: readonly CityFootprint[]): string
     for (let j = i + 1; j < placed.length; j++) {
       const a = placed[i], b = placed[j];
       if (overlaps(a.box, b.box)) {
-        issues.push(`${a.footprint.label} sobrepõe-se a ${b.footprint.label}`);
+        issues.push(`${a.footprint.label} overlaps ${b.footprint.label}`);
       }
     }
   }

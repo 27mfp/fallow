@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
-// O Vite inline os .glb (assetsInlineLimit alto no vite.config) para o build
-// continuar a ser um único HTML. Um caminho sem ficheiro é ignorado pelo glob.
+// Vite inlines the .glb files (high assetsInlineLimit in vite.config) so the build
+// stays a single HTML file. A path with no file is ignored by the glob.
 const modelUrls = import.meta.glob([
   '../assets/models/alcohol_bottle.glb',
   '../assets/models/ammo_box.glb',
@@ -150,7 +150,7 @@ export async function loadModels(names: string[]): Promise<Models> {
   await Promise.all(
     names.map(async name => {
       const url = urls.get(name);
-      if (!url) throw new Error(`Modelo desconhecido: ${name}`);
+      if (!url) throw new Error(`Unknown model: ${name}`);
       const gltf = await loader.loadAsync(url);
       models.set(name, { scene: gltf.scene, animations: gltf.animations });
     }),
@@ -158,13 +158,13 @@ export async function loadModels(names: string[]): Promise<Models> {
   return models;
 }
 
-// Cópia independente (SkeletonUtils para personagens com armature).
+// Independent copy (SkeletonUtils for rigged characters).
 export function instantiate(asset: ModelAsset): THREE.Group {
   return skeletonClone(asset.scene) as THREE.Group;
 }
 
 export function getModel(models: Models, name: string): ModelAsset {
   const model = models.get(name);
-  if (!model) throw new Error(`Modelo não carregado: ${name}`);
+  if (!model) throw new Error(`Model not loaded: ${name}`);
   return model;
 }

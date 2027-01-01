@@ -1,4 +1,4 @@
-/* ── Ajuda e definições ────────────────────────────────────────────────── */
+/* ── Help and settings ────────────────────────────────────────────────── */
 
 html.ui-no-minimap #minimap,
 html.ui-no-moodles #moodles { display: none !important; }
@@ -17,6 +17,7 @@ html.ui-reduce-motion *::after {
   inset: 0;
   z-index: 4;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: var(--edge);
   background:
@@ -28,8 +29,10 @@ html.ui-reduce-motion *::after {
 .help-panel {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   width: min(780px, 100%);
   max-height: 100%;
+  overflow: hidden;
   background: var(--glass-deep);
   border: 1px solid var(--border-strong);
   border-radius: 2px;
@@ -47,6 +50,7 @@ html.ui-reduce-motion *::after {
 .help-header h2 { margin: 0; font-size: 18px; letter-spacing: 0.04em; }
 #hud #help-close { flex: none; width: 34px; padding: 0; }
 .help-body {
+  flex: 1 1 auto;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 0;

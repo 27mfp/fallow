@@ -1,12 +1,12 @@
-"""Anatomia partilhada pelos dez personagens do Zona Morta.
+"""Anatomy shared by the ten Fallow characters.
 
-O corpo é descrito por grelhas (`Grid`): anéis de vértices com pesos de skinning
-suaves, contínuos através de ombros, cotovelos, joelhos e pescoço. A roupa é o
-offset da própria grelha do corpo, com os mesmos pesos. Por isso a folga entre
-camadas mantém-se quando o rig dobra.
+The body is described by grids (`Grid`): rings of vertices with smooth
+skinning weights, continuous across shoulders, elbows, knees and neck. Clothing is an
+offset of the body grid itself, with the same weights. So the clearance between
+layers stays when the rig bends.
 
-Convenções: 1 unidade = 1 metro, frente em -Y, chão em z = 0. O lado direito
-anatómico (`.R`) fica em -X e o esquerdo (`.L`) em +X.
+Conventions: 1 unit = 1 metre, front at -Y, ground at z = 0. The anatomical
+right side (`.R`) is at -X and the left (`.L`) at +X.
 """
 import math
 import os
@@ -23,7 +23,7 @@ import generate as G  # noqa: E402
 box, tbox, cyl, tube, lathe = G.box, G.tbox, G.cyl, G.tube, G.lathe
 SIDES = (("L", 1), ("R", -1))
 
-# Tons exclusivos dos personagens. Os restantes vêm de generate.SPECS.
+# Character-specific tones. The rest come from generate.SPECS.
 SPECS = {
     **G.SPECS,
     "skin_f": ("#c9a286", 0.86, 0.0),
@@ -83,7 +83,7 @@ def clear_scene():
 
 
 # ---------------------------------------------------------------------------
-# Pesos
+# Weights
 # ---------------------------------------------------------------------------
 def smooth(x):
     x = max(0.0, min(1.0, x))
@@ -91,7 +91,7 @@ def smooth(x):
 
 
 def blend(a, b, t):
-    """Mistura dois mapas {osso: peso}."""
+    """Blends two {bone: weight} maps."""
     if t <= 0:
         return dict(a)
     if t >= 1:
@@ -103,10 +103,10 @@ def blend(a, b, t):
 
 
 # ---------------------------------------------------------------------------
-# Grelhas
+# Grids
 # ---------------------------------------------------------------------------
 class Grid:
-    """Anéis `pts[r][c]` com pesos `w[r][c]`. `closed` liga a última coluna à primeira."""
+    """Rings `pts[r][c]` with weights `w[r][c]`. `closed` joins the last column to the first."""
 
     def __init__(self, pts, w, closed=True):
         self.pts = [[Vector(p) for p in ring] for ring in pts]
@@ -121,7 +121,7 @@ class Grid:
         return range(self.n if self.closed else self.n - 1)
 
     def sign(self):
-        """+1 se o enrolamento natural das faces apontar para fora."""
+        """+1 if the natural face winding points outward."""
         centre = sum((p for ring in self.pts for p in ring), Vector()) / (len(self.pts) * self.n)
         vol = 0
         for r in range(len(self.pts) - 1):
@@ -154,14 +154,14 @@ class Grid:
             for ns in ring:
                 v = sum(ns, Vector())
                 v = v.normalized() if v.length > 1e-9 else Vector((0, 0, 1))
-                # Correção de esquadria: a folga mede-se na face e não no vértice.
+                # Corner correction: clearance is measured on the face, not at the vertex.
                 dot = min((v.dot(x.normalized()) for x in ns), default=1)
                 row.append(v * s / max(.85, dot))
             out.append(row)
         return out
 
     def offset(self, d):
-        """Desloca a superfície `d` metros para fora. Aceita número ou função (r, c)."""
+        """Moves the surface `d` metres outward. Accepts a number or a function (r, c)."""
         g = self.copy()
         for r, row in enumerate(self.normals()):
             for c, nrm in enumerate(row):
@@ -169,7 +169,7 @@ class Grid:
         return g
 
     def at(self, t):
-        """Anel interpolado na posição fracionária `t`."""
+        """Ring interpolated at fractional position `t`."""
         t = max(0, min(len(self.pts) - 1, t))
         r = min(int(t), len(self.pts) - 2)
         f = t - r
@@ -177,7 +177,7 @@ class Grid:
                 [blend(a, b, f) for a, b in zip(self.w[r], self.w[r + 1])])
 
     def cut(self, t0, t1):
-        """Troço entre duas posições fracionárias, conservando os anéis interiores."""
+        """Section between two fractional positions, keeping the inner rings."""
         ts = [t0] + [r for r in range(len(self.pts)) if t0 + .04 < r < t1 - .04] + [t1]
         rows = [self.at(t) for t in ts]
         return Grid([r[0] for r in rows], [r[1] for r in rows], self.closed)
@@ -191,7 +191,7 @@ class Grid:
         return 0 if abs(z - zs[0]) < abs(z - zs[-1]) else len(zs) - 1
 
     def warp(self, fn):
-        """Aplica `fn(r, c, p)` a cada vértice."""
+        """Applies `fn(r, c, p)` to each vertex."""
         g = self.copy()
         for r, ring in enumerate(self.pts):
             for c, p in enumerate(ring):
@@ -209,13 +209,13 @@ class Grid:
 
 
 def half_ring(half):
-    """Espelha uma secção direita (frente -> lado +X -> costas) num anel completo."""
+    """Mirrors a right section (front -> +X side -> back) into a full ring."""
     pts = [Vector(p) for p in half]
     return pts + [Vector((-p.x, p.y, p.z)) for p in pts[-2:0:-1]]
 
 
 def tube_path(points, radii, weights, n=6, up=(0, 1, 0), phase=0.0, square=0.0):
-    """Tubo ao longo de `points`. Cada raio é (lateral, frente, costas) ou (lateral, eixo)."""
+    """Tube along `points`. Each radius is (side, front, back) or (side, axis)."""
     points = [Vector(p) for p in points]
     rings = []
     for i, (p, r) in enumerate(zip(points, radii)):
@@ -235,10 +235,10 @@ def tube_path(points, radii, weights, n=6, up=(0, 1, 0), phase=0.0, square=0.0):
 
 
 # ---------------------------------------------------------------------------
-# Construtor de malhas com pesos
+# Mesh builder with weights
 # ---------------------------------------------------------------------------
 class Rigged:
-    """Acumula geometria e pesos de uma única SkinnedMesh."""
+    """Accumulates geometry and weights for a single SkinnedMesh."""
 
     def __init__(self, name, bone="Chest"):
         self.name = name
@@ -256,7 +256,7 @@ class Rigged:
         self.fmats.append(self.matnames.index(m))
 
     def add(self, geo, m, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), parent=None, w=None):
-        """Peça rígida. `w` é um osso, um mapa de pesos ou uma função do centro."""
+        """Rigid piece. `w` is a bone, a weight map or a function of the center."""
         v, f = geo
         M = (Matrix.Translation(loc)
              @ Euler([math.radians(a) for a in rot], "XYZ").to_matrix().to_4x4()
@@ -293,7 +293,7 @@ class Rigged:
         self.add(tbox(w, d, w2 or w, d2 or d, axis.length), m, parent=M, w=bone)
 
     def strap(self, pts, width, thick, m, side=(1, 0, 0), w=None, cap0=True, cap1=True):
-        """Fita contínua que passa por `pts`, com largura na direção `side`."""
+        """Continuous strip that passes through `pts`, with width along `side`."""
         pts = [Vector(p) for p in pts]
         rings = []
         for i, p in enumerate(pts):
@@ -307,7 +307,7 @@ class Rigged:
         self.grid(Grid(rings, ws), m, cap0, cap1)
 
     def grid(self, g, m, cap0=False, cap1=False):
-        """Junta uma grelha. `m` é um material ou uma função (r, c); None omite a face."""
+        """Adds a grid. `m` is a material or a function (r, c); None omits the face."""
         mats = [[m(r, c) if callable(m) else m for c in g.cols()] for r in range(len(g.pts) - 1)]
         if self.tolerance:
             g, mats = self._simplify(g, mats)
@@ -332,7 +332,7 @@ class Rigged:
             self._face(last if s > 0 else last[::-1], cap1 if isinstance(cap1, str) else mats[-1][0])
 
     def _simplify(self, g, mats):
-        """Retira anéis que não alteram forma, pesos nem cor além da tolerância."""
+        """Removes rings that do not change shape, weights or colour beyond the tolerance."""
         pts, ws, mats = list(g.pts), list(g.w), list(mats)
         r = 1
         while r < len(pts) - 1:
@@ -351,10 +351,10 @@ class Rigged:
         return Grid(pts, ws, g.closed), mats
 
     def cull(self, poses, scale=1.0):
-        """Elimina faces que nenhuma câmara vê em nenhuma das poses dadas.
+        """Removes faces that no camera sees in any of the given poses.
 
-        `poses` são funções vértice -> posição. Os raios saem dos dois lados da
-        face, porque o tecido é visível por dentro nas bainhas.
+        `poses` are vertex -> position functions. Rays leave from both sides of the
+        face, because the fabric is visible from inside at the hems.
         """
         from mathutils.bvhtree import BVHTree
         golden = math.pi * (3 - math.sqrt(5))
@@ -366,7 +366,7 @@ class Rigged:
         hidden = set(range(len(self.faces)))
         for pose in poses:
             pts = [pose(v, w) for v, w in zip(self.verts, self.weights)]
-            # Triângulos explícitos: num quadrilátero empenado o centro não está na superfície.
+            # Explicit triangles: in a warped quad the center is not on the surface.
             fans = [[(f[0], f[j], f[j + 1]) for j in range(1, len(f) - 1)] for f in self.faces]
             tree = BVHTree.FromPolygons(pts, [t for fan in fans for t in fan])
             for i in list(hidden):
@@ -388,14 +388,14 @@ class Rigged:
         return len(hidden)
 
     def poly(self, pts, m, w=None):
-        """Polígono plano de uma só face, na ordem dada."""
+        """Flat single-face polygon, in the given order."""
         base = len(self.verts)
         self.verts.extend(Vector(p) for p in pts)
         self.weights.extend([{w or self.bone: 1.0}] * len(pts))
         self._face(range(base, base + len(pts)), m)
 
     def _facets(self):
-        """Divide quadriláteros empenados pela diagonal que não dobra a face para dentro."""
+        """Splits warped quads along the diagonal that does not fold the face inward."""
         for face, m in zip(self.faces, self.fmats):
             if len(face) == 4:
                 a, b, c, d = (self.verts[i] for i in face)
@@ -443,13 +443,13 @@ class Rigged:
 
 
 # ---------------------------------------------------------------------------
-# Corpo paramétrico
+# Parametric body
 # ---------------------------------------------------------------------------
-# Secção do tronco: fração lateral e de profundidade das sete colunas da metade.
+# Torso section: side and depth fraction of the seven columns in the half.
 _TX = (0, .43, .82, 1, .84, .44, 0)
 _TY = (-.97, -1, -.66, 0, .70, 1, .93)
 
-# (z, largura, frente, costas, desvio y, sulco do esterno, sulco da coluna)
+# (z, width, front, back, y offset, sternum groove, spine groove)
 MALE_TORSO = (
     (.815, .062, .052, .064, .006, 0, 0),
     (.850, .140, .082, .104, .004, 0, -.012),
@@ -478,7 +478,7 @@ FEMALE_TORSO = (
     (1.402, .086, .054, .068, .012, 0, 0),
     (1.445, .050, .042, .050, .010, 0, 0),
 )
-# (z, centro x, fora, dentro, frente, costas, desvio y)
+# (z, center x, outside, inside, front, back, y offset)
 MALE_LEG = (
     (.955, .088, .068, .058, .072, .090, .004),
     (.895, .094, .082, .074, .088, .108, .004),
@@ -505,7 +505,7 @@ FEMALE_LEG = (
     (.130, .089, .031, .031, .034, .036, .004),
     (.070, .089, .032, .032, .037, .038, .004),
 )
-# (x, y, z, raio lateral, frente, costas)
+# (x, y, z, side radius, front, back)
 MALE_ARM = (
     (.100, .010, 1.412, .046, .052, .058),
     (.156, .008, 1.416, .052, .062, .068),
@@ -530,7 +530,7 @@ FEMALE_ARM = (
     (.207, -.002, .995, .034, .039, .037),
     (.216, -.025, .845, .020, .025, .026),
 )
-# Metade direita da cabeça, do pescoço ao topo. Origem no centro do crânio.
+# Right half of the head, from neck to top. Origin at the center of the skull.
 HEAD = (
     ((0, -.042, -.200), (.030, -.040, -.198), (.054, -.016, -.192), (.063, .014, -.186), (.054, .048, -.184), (.030, .068, -.182), (0, .072, -.182)),
     ((0, -.028, -.136), (.025, -.026, -.134), (.044, -.006, -.126), (.050, .018, -.116), (.045, .046, -.108), (.026, .063, -.104), (0, .067, -.104)),
@@ -549,7 +549,7 @@ HEAD = (
 
 
 class Body:
-    """Grelhas e articulações de um corpo. Todas as camadas derivam daqui."""
+    """Grids and joints of a body. All layers derive from here."""
 
     def __init__(self, female=False, skin="skin", shade="skin_shade", torso=None, limb=1.0, leg=1.0,
                  shoulder=0.0, scale=1.0, head=None, arm_fix=None, foot=1.0):
@@ -578,7 +578,7 @@ class Body:
         if torso:
             self.torso = self.torso.warp(torso)
 
-        # Pernas: oito colunas, com aresta frontal a marcar rótula e tíbia.
+        # Legs: eight columns, with a front edge marking kneecap and shin.
         self.leg_x = L[5][1]
         rows, ws = [], []
         thigh, shin, foot_w = {"Thigh.L": 1.0}, {"Shin.L": 1.0}, {"Foot.L": 1.0}
@@ -596,13 +596,13 @@ class Body:
             ws.append(blend(w, hips, smooth((zz - z["hip"] + .105) / .15)))
         self.legs = self._pair(Grid(rows, ws))
 
-        # Braços: nascem dentro do peito e contornam o deltoide sem costura.
+        # Arms: start inside the chest and wrap around the deltoid seamlessly.
         A = [(x + (shoulder if i > 0 else 0), y, zz, a * limb, b * limb, c * limb)
              for i, (x, y, zz, a, b, c) in enumerate(A)]
         if arm_fix:
             A = [arm_fix(i, row) for i, row in enumerate(A)]
         upper, fore = {"UpperArm.L": 1.0}, {"Forearm.L": 1.0}
-        # A raiz do braço (dentro do peito) segue mais o peito para o ombro não furar a roupa quando roda à frente.
+        # The arm root (inside the chest) follows the chest more so the shoulder does not poke through clothing when it turns forward.
         ws = [chest, blend(chest, upper, .18), blend(chest, upper, .50), blend(chest, upper, .86), upper,
               blend(upper, fore, .12), blend(upper, fore, .5), blend(upper, fore, .88), fore, fore]
         self.arm_rows = A
@@ -637,7 +637,7 @@ class Body:
                     if r == 9:
                         p.y += .004 if c in (1, 2) else 0
                     if r in (3, 4, 5) and c == 2:
-                        # Maçãs do rosto cheias e queixo mais fino.
+                        # Full cheeks and a narrower chin.
                         p.x *= .97
                         p.y -= .003
                 if head:
@@ -671,22 +671,22 @@ class Body:
             j["UpperArm." + k] = m(self.sh), m(self.el), "Chest"
             j["Forearm." + k] = m(self.el), m(self.wr), "UpperArm." + k
             j["Hand." + k] = m(self.wr), m(self.palm), "Forearm." + k
-        # entities.ts prende a arma a 57 cm da origem, no eixo local Y. Com o osso
-        # vertical em repouso, o cano aponta exatamente para -Y (+Z no glTF).
+        # entities.ts attaches the weapon 57 cm from the origin, on the local Y axis. With the bone
+        # vertical at rest, the barrel points exactly toward -Y (+Z in glTF).
         palm = Vector((-self.palm.x, self.palm.y, self.palm.z))
         j["Arm.R"] = palm + Vector((0, 0, .57 / self.scale)), palm, "Forearm.R"
         return {n: (Vector(a), Vector(b), p) for n, (a, b, p) in j.items()}
 
-    # --- superfícies auxiliares -------------------------------------------
+    # --- helper surfaces -------------------------------------------------
     def torso_pt(self, z, col, d=0.0):
-        """Ponto da superfície do tronco à altura `z`, na coluna `col` (fracionária), com folga."""
+        """Point on the torso surface at height `z`, at column `col` (fractional), with clearance."""
         g = self.torso.offset(d) if d else self.torso
         ring, _ = g.at(g.t_at_z(z))
         c0 = math.floor(col)
         return ring[c0 % 12].lerp(ring[(c0 + 1) % 12], col - c0)
 
     def head_pt(self, col, z, d=0.0):
-        """Ponto do crânio na coluna `col`, à altura local `z`, afastado `d`."""
+        """Point on the skull at column `col`, at local height `z`, offset outward by `d`."""
         g = self._head_off(d)
         zz = z * self.head_k.z + self.skull.z
         r = len(g.pts) - 2
@@ -703,7 +703,7 @@ class Body:
         return cache[d]
 
     def head_shell(self, lows, highs, steps, d, d1=None):
-        """Calote entre duas alturas por coluna (sete valores, da frente às costas)."""
+        """Cap between two heights per column (seven values, from front to back)."""
         full = [*range(7), *range(5, 0, -1)]
         d1 = d if d1 is None else d1
         rows = []
@@ -715,10 +715,10 @@ class Body:
 
 
 # ---------------------------------------------------------------------------
-# Peças do corpo
+# Body parts
 # ---------------------------------------------------------------------------
 def face_cols(c):
-    """Distância da coluna de faces ao eixo frontal (0 = junto ao nariz)."""
+    """Distance from the face column to the front axis (0 = next to the nose)."""
     return c if c < 6 else 11 - c
 
 
@@ -731,7 +731,7 @@ def add_head(b, body, mats=None, eyes=("eye_white", "iris"), brow="hair_male", e
         if m:
             return m
         return shade if r in (7, 8) and face_cols(c) == 1 else skin
-    # O rosto conserva todos os anéis: os olhos assentam nas órbitas originais.
+    # The face keeps all rings: the eyes sit in the original sockets.
     keep, b.tolerance = b.tolerance, min(b.tolerance, .003)
     b.grid(body.head, mat, cap1=skin)
     b.tolerance = keep
@@ -756,7 +756,7 @@ def add_head(b, body, mats=None, eyes=("eye_white", "iris"), brow="hair_male", e
             plate(((-.0165, -.001), (-.007, -.0075), (.009, -.007), (.0175, .002), (.007, .0085), (-.008, .008)), white)
             if iris:
                 plate(((-.0065, -.0072), (.0055, -.0072), (.0065, .0085), (-.0065, .0085)), iris, .0016)
-                # Pálpebra superior: enquadra o olho e tira-lhe o aspeto de autocolante.
+                # Upper eyelid: frames the eye and stops it looking like a sticker.
                 plate(((-.0180, .001), (.0190, .0035), (.009, .0125), (-.009, .0120)), shade, .0026, c0 + up * .0050)
         if brow:
             a = body.head.pts[9][col(1)].lerp(body.head.pts[9][col(2)], -.02) + out * .001
@@ -790,7 +790,7 @@ def add_arms(b, body, mat=None, t0=0, sides="LR"):
 
 
 def add_hands(b, body, mat=None, d=0.0, sides="LR", curl=1.0):
-    """Mão semifechada: palma, dedos fletidos e polegar oponível."""
+    """Half-closed hand: palm, bent fingers and opposable thumb."""
     mat = mat or body.skin
     for k, s in SIDES:
         if k not in sides:
@@ -822,7 +822,7 @@ def add_legs(b, body, mat=None, sides="LR", t1=10):
 
 
 def _foot_grid(body, k, stations):
-    """Loft do calcanhar aos dedos. Estações: (y, dentro, fora, base, topo)."""
+    """Loft from heel to toes. Stations: (y, inside, outside, base, top)."""
     s = 1 if k == "L" else -1
     x0, rings = body.leg_x, []
     for y, inn, out, zb, zt in stations:
@@ -844,7 +844,7 @@ def add_bare_feet(b, body, mat=None):
 
 def add_shoes(b, body, upper, sole, toe=None, shaft=.25, d=.014, lugs=0, cuff=None, sides="LR", laces=None,
               shaft_mat=None, flat=False):
-    """Bota ou ténis com sola, biqueira e cano. O cano segue a canela com folga `d`."""
+    """Boot or trainer with sole, toe cap and shaft. The shaft follows the shin with clearance `d`."""
     q = (.90 if body.female else 1.0) * body.foot_k
     e = .008
     lite = b.tolerance > 0
@@ -853,11 +853,11 @@ def add_shoes(b, body, upper, sole, toe=None, shaft=.25, d=.014, lugs=0, cuff=No
             continue
         w = "Foot." + k
         x0 = s * body.leg_x
-        # Sola: contorno do pé em dez pontos, ligeiramente mais larga do que a gáspea.
+        # Sole: foot outline in ten points, slightly wider than the upper.
         out = ((.034, .078), (.050, .040), (.044, -.030), (.056, -.110), (.050, -.168), (.026, -.198),
                (-.020, -.202), (-.050, -.172), (-.052, -.110), (-.040, -.030), (-.048, .040), (-.032, .078))
-        # O contacto com o chão coincide com o do pé descalço. A biqueira e o calcanhar
-        # levantam, e o mesmo clip assenta com qualquer calçado.
+        # Ground contact matches the bare foot. The toe and heel
+        # lift, and the same clip fits with any footwear.
         rows = [[(x0 + s * x * q * f, max(-.182, min(.062, y)) * q if not z else y * q * f, z) for x, y in out]
                 for z, f in ((0, .95), (.026, 1.0), (.036, .985))[:2 if lite else 3]]
         b.grid(Grid(rows, [{w: 1.0}] * len(rows)), sole, True, True)
@@ -894,10 +894,10 @@ def add_shoes(b, body, upper, sole, toe=None, shaft=.25, d=.014, lugs=0, cuff=No
 
 
 # ---------------------------------------------------------------------------
-# Roupa gerada por offset
+# Clothing generated by offset
 # ---------------------------------------------------------------------------
 def fabric(g):
-    """O tecido estica sobre os sulcos do esterno, do busto e da coluna."""
+    """The fabric stretches over the grooves of the sternum, bust and spine."""
     def fn(r, c, p):
         ring = g.pts[r]
         if c == 0:
@@ -909,7 +909,7 @@ def fabric(g):
 
 
 def torso_shell(b, body, d, z0, z1, mat, flare=0.0, tatter=None, lining=None, exact=False):
-    """Camisa ou casaco sobre o tronco. `flare` alarga a bainha e `exact` serve de base a manchas."""
+    """Shirt or jacket over the torso. `flare` widens the hem and `exact` serves as a base for patches."""
     g = fabric(body.torso.offset(d))
     g = g.cut(g.t_at_z(z0), g.t_at_z(z1))
     if flare:
@@ -919,7 +919,7 @@ def torso_shell(b, body, d, z0, z1, mat, flare=0.0, tatter=None, lining=None, ex
             n = nrm[r][c]
             return p + Vector((n.x, n.y, 0)) * flare * f
         g = g.warp(fn)
-        # A bainha acompanha as coxas com o mesmo perfil de peso da parte superior das calças (exacto em z <= hip + 0.045).
+        # The hem follows the thighs with the same weight profile as the top of the trousers (exact at z <= hip + 0.045).
         for r, ring in enumerate(g.pts):
             for c, p in enumerate(ring):
                 share = .5 + .5 * max(-1, min(1, p.x / .07))
@@ -932,7 +932,7 @@ def torso_shell(b, body, d, z0, z1, mat, flare=0.0, tatter=None, lining=None, ex
     b.grid(g, mat)
     b.tolerance = keep
     if lining and not b.tolerance:
-        # Dobra interior da bainha: dá espessura e esconde o corpo visto de baixo.
+        # Inner hem fold: adds thickness and hides the body when seen from below.
         inner = Grid([[p.lerp(Vector((0, .004, p.z)), .16) + Vector((0, 0, .010)) for p in g.pts[0]], g.pts[0]],
                      [g.w[0], g.w[0]])
         b.grid(inner, lining)
@@ -940,7 +940,7 @@ def torso_shell(b, body, d, z0, z1, mat, flare=0.0, tatter=None, lining=None, ex
 
 
 def sleeves(b, body, d, t1, mat, cuff=None, sides="LR", d1=None, tatter=None, t0=0, folds=0.0):
-    """Mangas até à posição `t1` da grelha do braço (6 = cotovelo, 9 = punho)."""
+    """Sleeves up to position `t1` on the arm grid (6 = elbow, 9 = cuff)."""
     folds = 0 if b.tolerance else folds
     for k in sides:
         g = body.arms[k].offset(lambda r, c: d + ((d if d1 is None else d1) - d) * smooth((r - 4) / 5)
@@ -972,10 +972,10 @@ def trousers(b, body, d, mat, waist, t1=9.6, cuff=None, legmat=None, sides="LR",
 
 
 def skirt(b, body, d, z0, z1, mat, flare=.05, gap=0, rows=3, tatter=None, follow=.92, lining=None):
-    """Aba de casaco da cintura `z0` à bainha `z1`, com pesos partilhados pelas coxas."""
+    """Coat skirt from waist `z0` to hem `z1`, with weights shared with the thighs."""
     top = fabric(body.torso.offset(d))
     ring, _ = top.at(top.t_at_z(z0))
-    # O anel mais largo da anca garante que a aba nunca entra nas pernas.
+    # The widest hip ring ensures the skirt never enters the legs.
     wide, _ = top.at(top.t_at_z(body.z["hip"] - .01))
     pts, ws = [], []
     for r in range(rows + 1):
@@ -987,9 +987,9 @@ def skirt(b, body, d, z0, z1, mat, flare=.05, gap=0, rows=3, tatter=None, follow
             k = smooth(f * 2.2)
             p = Vector((a.x + (e.x - a.x) * k, a.y + (e.y - a.y) * k, z))
             n = Vector((e.x, e.y, 0)).normalized()
-            # A frente e os lados abrem cedo para a coxa avançar sem furar o tecido.
+            # The front and sides open early so the thigh moves forward without poking through the fabric.
             p += n * (flare * f + (.022 * smooth(f * 4) if e.y < .02 else 0))
-            # Pregas: colunas alternadas avançam e recuam.
+            # Pleats: alternating columns move forward and back.
             p += n * (.007 if c % 2 else -.004) * f
             if tatter and r == rows:
                 p.z += tatter[c % len(tatter)]
@@ -1011,7 +1011,7 @@ def skirt(b, body, d, z0, z1, mat, flare=.05, gap=0, rows=3, tatter=None, follow
 
 
 def collar(b, body, d, mat, h=.055, flare=.018, z=None):
-    """Gola levantada em volta do pescoço."""
+    """Standing collar around the neck."""
     z = z or body.z["neck"] - .035
     base = fabric(body.torso.offset(d))
     low, w = base.at(base.t_at_z(z))
@@ -1025,12 +1025,12 @@ def collar(b, body, d, mat, h=.055, flare=.018, z=None):
 
 
 def crown(d, k=1.0):
-    """Alturas do anel superior do crânio com folga `d`."""
+    """Heights of the top skull ring with clearance `d`."""
     return [z * k + d * .97 for z in (.1205, .1205, .1205, .1205, .1215, .1215, .1215)]
 
 
 def hair_cap(b, body, mat, front=.070, side=.030, back=-.045, d=.008, d1=.014, burn=.0, fringe=None):
-    """Cabelo curto moldado ao crânio, com linha própria na testa, têmporas e nuca."""
+    """Short hair shaped to the skull, with its own line at the forehead, temples and nape."""
     lows = [front, front + .002, front - .010, side + .012 - burn, side - .012, back + .010, back]
     g = body.head_shell(lows, crown(d1), 4, d, d1)
     if fringe:
@@ -1041,7 +1041,7 @@ def hair_cap(b, body, mat, front=.070, side=.030, back=-.045, d=.008, d1=.014, b
 
 
 # ---------------------------------------------------------------------------
-# Armature e exportação
+# Armature and export
 # ---------------------------------------------------------------------------
 def build_armature(name, body):
     arm = bpy.data.armatures.new(name + "_rig")
@@ -1063,8 +1063,8 @@ def export_glb(arm, meshes, path):
     for o in (arm, *meshes):
         o.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    # A pose corrente (Idle, fotograma 0) fica nos nós: quem não toca clips,
-    # como as miniaturas da galeria, vê o personagem na pose natural.
+    # The current pose (Idle, frame 0) stays on the nodes: anything that does not play clips,
+    # like the gallery thumbnails, sees the character in the natural pose.
     bpy.ops.export_scene.gltf(
         filepath=path, export_format="GLB", use_selection=True, export_apply=False, export_yup=True,
         export_materials="EXPORT", export_animations=True, export_animation_mode="ACTIONS",

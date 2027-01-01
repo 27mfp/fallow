@@ -1,11 +1,15 @@
 import { audio } from '../audio';
 import type { Container } from '../containers';
 import type { Crafting } from '../crafting';
+import { isProductionStation, type HideoutProduction } from '../hideout';
 import type { Inventory, SlotRef, Stack } from '../inventory';
 import { ITEMS, type BodySlot, type ItemId } from '../items';
+import type { BlackMarket } from '../market';
 import { pickupLabel, type Pickup } from '../pickups';
+import { RECIPES } from '../recipes';
+import type { QuestEvent } from '../quests';
 import { STATION_TAB, type StationProp } from '../stations';
-import { SKILL_NAMES, type SkillXpEvent, type SkillsState } from '../skills';
+import { SKILL_NAMES, gainSkillXp, type SkillXpEvent, type SkillsState } from '../skills';
 import { canTransfer, type ItemSource, type ItemTarget } from '../transfer';
 import type { Hud } from '../ui/hud';
 import type { World } from '../world';
@@ -18,13 +22,16 @@ export interface ActionDeps {
   inventory: Inventory;
   crafting: Crafting;
   skills: SkillsState;
+  market: BlackMarket;
+  production: HideoutProduction;
   hud: Hud;
   refresh(): void;
   persist(): void;
   updateHud(dt: number): void;
+  questEvent?(event: QuestEvent): void;
 }
 
-/** Ações de inventário, contentores, crafting e interação com o mundo. */
+/** Inventory, container, crafting and world interaction actions. */
 export function createActions(deps: ActionDeps) {
   const { pos, inventory, crafting, skills } = deps;
 
@@ -53,18 +60,19 @@ export function createActions(deps: ActionDeps) {
         return dropped;
       },
     });
-    if (changed && dropped && !options.discard) deps.hud.toast('O excedente ficou no chão.');
+    if (changed && dropped && !options.discard) deps.hud.toast('The extra items were left on the ground.');
     return changed;
   }
 
   function pickup(entry: Pickup) {
     const world = deps.getWorld();
     if (!world?.pickups.nearby(pos).includes(entry) || !world.pickups.reachable(pos, entry)) return false;
-    if (!inventory.collect(entry.stacks)) return reject('Sem slots livres ou acima do limite de peso.');
+    if (!inventory.collect(entry.stacks)) return reject('No free slots or over the weight limit.');
     inventory.ammo += entry.ammo ?? 0;
     world.pickups.remove(entry);
     playPickup(entry.stacks[0]?.id);
-    deps.hud.toast(`Recolhido · ${pickupLabel(entry)}`);
+    deps.hud.toast(`Picked up · ${pickupLabel(entry)}`);
+    deps.questEvent?.({ type: 'pickup' });
     deps.refresh();
     return true;
   }
@@ -78,7 +86,7 @@ export function createActions(deps: ActionDeps) {
     return deps.getWorld()?.containers.nearby(pos).find(entry => entry.id === id);
   }
 
-  /** Revista um móvel. O conteúdo aparece na coluna central do inventário. */
+  /** Searches a piece of furniture. The contents appear in the middle column of the inventory. */
   function search(id: string) {
     const world = deps.getWorld();
     if (!world || !containerInReach(id)) return;
@@ -106,11 +114,11 @@ export function createActions(deps: ActionDeps) {
     if (!world || !entry) return;
     const taken = world.containers.takeAll(id, inventory);
     if (!taken.length) {
-      reject('Sem slots livres ou acima do limite de peso.');
+      reject('No free slots or over the weight limit.');
       return;
     }
     playPickup(taken[0].id);
-    deps.hud.toast(entry.items.length ? 'Sem espaço para o resto.' : `Recolhido · ${entry.label}`);
+    deps.hud.toast(entry.items.length ? 'No room for the rest.' : `Picked up · ${entry.label}`);
     deps.refresh();
   }
 
@@ -121,7 +129,7 @@ export function createActions(deps: ActionDeps) {
     return true;
   }
 
-  /** Aplica o destino a uma pilha que já está no inventário. */
+  /** Applies the target to a stack that is already in the inventory. */
   function transferCell(ref: SlotRef, stack: Stack, target: ItemTarget) {
     switch (target.kind) {
       case 'cell': return inventory.move(ref, target.ref);
@@ -135,7 +143,7 @@ export function createActions(deps: ActionDeps) {
     }
   }
 
-  /** Entrega no destino uma pilha vinda do chão ou de um móvel. */
+  /** Delivers a stack from the ground or a piece of furniture to the target. */
   function receive(stack: Stack, target: ItemTarget) {
     if (target.kind === 'storage') return storeIn(target.container, stack);
     const taken = target.kind === 'cell' ? inventory.addTo(stack, target.ref.container, target.ref.index)
@@ -156,6 +164,7 @@ export function createActions(deps: ActionDeps) {
     entry.ammo = 0;
     world.pickups.take(entry, index);
     playPickup(stack.id);
+    deps.questEvent?.({ type: 'pickup' });
     return true;
   }
 
@@ -169,7 +178,7 @@ export function createActions(deps: ActionDeps) {
   }
 
   function transferClothing(slot: BodySlot, target: ItemTarget) {
-    // A peça e o que tiver nos bolsos entram juntos no móvel.
+    // The piece and whatever is in its pockets go into the furniture together.
     if (target.kind === 'storage') {
       return inventory.changeClothing(slot, { discard: true, drop: stacks => storeIn(target.container, ...stacks) });
     }
@@ -182,10 +191,10 @@ export function createActions(deps: ActionDeps) {
   function transferShortcut(index: number, id: ItemId, target: ItemTarget) {
     if (target.kind === 'hotbar') return inventory.assignSlot(target.index, id);
     if (target.kind === 'hands') return inventory.equipWeapon(id);
-    return inventory.assignSlot(index, null);
+    return false;
   }
 
-  /** Ponto único para arrastar, duplo clique e menu de opções. */
+  /** Single entry point for dragging, double-click and the options menu. */
   function transfer(source: ItemSource, target: ItemTarget): boolean {
     const world = deps.getWorld();
     if (!world || !canTransfer(source, target, inventory)) return false;
@@ -193,7 +202,7 @@ export function createActions(deps: ActionDeps) {
     if (source.kind === 'ground') {
       const entry = world.pickups.nearby(pos).find(({ id }) => id === source.entry);
       if (!entry || entry.stacks[source.index]?.id !== source.id) return false;
-      if (!world.pickups.reachable(pos, entry)) return reject('Não consegues chegar a este item.');
+      if (!world.pickups.reachable(pos, entry)) return reject('You cannot reach this item.');
       moved = takeFromGround(entry, source.index, target);
     } else if (source.kind === 'storage') {
       const entry = containerInReach(source.container);
@@ -209,7 +218,7 @@ export function createActions(deps: ActionDeps) {
     } else {
       moved = transferShortcut(source.index, source.id, target);
     }
-    if (!moved) return reject('Sem espaço no destino ou acima do limite de peso.');
+    if (!moved) return reject('No room at the target or over the weight limit.');
     if (source.kind !== 'ground' && source.kind !== 'storage') audio.playUiClick();
     deps.refresh();
     return true;
@@ -233,17 +242,17 @@ export function createActions(deps: ActionDeps) {
 
   function sort() {
     if (!inventory.sortPockets()) {
-      reject('Não há itens nos bolsos para ordenar.');
+      reject('There are no items in the pockets to sort.');
       return;
     }
     audio.playUiClick();
-    deps.hud.toast('Bolsos ordenados.');
+    deps.hud.toast('Pockets sorted.');
     deps.refresh();
   }
 
   function split(ref: SlotRef) {
     if (!inventory.splitHalf(ref)) {
-      reject('Sem espaço livre para dividir a pilha.');
+      reject('No free space to split the stack.');
       return;
     }
     audio.playUiClick();
@@ -263,16 +272,18 @@ export function createActions(deps: ActionDeps) {
     for (const event of events) {
       if (event.type !== 'level-up') continue;
       audio.playSkillLevelUp();
-      deps.hud.toast(`${SKILL_NAMES[event.skillId]} · Nível ${event.level}`);
+      deps.hud.toast(`${SKILL_NAMES[event.skillId]} · Level ${event.level}`);
     }
   }
 
   function craft(recipeId: string) {
+    const recipe = RECIPES.find(candidate => candidate.id === recipeId);
     const result = crafting.craft(recipeId, deps.getWorld()?.nearbyStations(pos) ?? []);
     deps.hud.toast(result.message);
     if (result.ok) {
       audio.playCraftSuccess();
       reward(result.events);
+      if (recipe) deps.questEvent?.({ type: 'craft', outputId: recipe.output.itemId });
       deps.refresh();
     } else audio.playError();
     return result;
@@ -282,12 +293,42 @@ export function createActions(deps: ActionDeps) {
     if (kind === 'bed') {
       inventory.changeVital('energy', 100);
       inventory.changeVital('stamina', 100);
-      deps.hud.toast('Descansaste. Energia e stamina recuperadas.');
+      deps.hud.toast('You rested. Energy and stamina restored.');
       deps.refresh();
+    } else if (kind === 'radio') {
+      deps.hud.openMarket();
+      deps.updateHud(0);
     } else {
+      if (isProductionStation(kind)) {
+        const result = deps.production.claim(kind, inventory);
+        if (result.message) {
+          deps.hud.toast(result.message);
+          if (result.claimed > 0) {
+            playPickup(result.item);
+            deps.refresh();
+          } else {
+            audio.playError();
+          }
+        }
+      }
       deps.hud.open('crafting', STATION_TAB[kind]);
       deps.updateHud(0);
     }
+  }
+
+  /** Buys or sells on the Black Market by radio, with Trading XP. */
+  function marketTrade(kind: 'buy' | 'sell', id: ItemId, qty: number) {
+    const result = kind === 'buy' ? deps.market.buy(id, qty, inventory) : deps.market.sell(id, qty, inventory);
+    deps.hud.toast(result.message);
+    if (!result.ok) {
+      audio.playError();
+      return result;
+    }
+    audio.playUiClick();
+    reward(gainSkillXp(skills, 'trading', result.xp));
+    deps.questEvent?.({ type: 'market' });
+    deps.refresh();
+    return result;
   }
 
   function interact() {
@@ -314,5 +355,7 @@ export function createActions(deps: ActionDeps) {
   return {
     reject, pickup, pickupNearest, search, openContainer, openNearestContainer, takeAll, dropStacks,
     transfer, dropOne, assign, stow, reload, useItem, reward, craft, interact, useStation, selectSlot, sort, split,
+    marketBuy: (id: ItemId, qty: number) => marketTrade('buy', id, qty),
+    marketSell: (id: ItemId, qty: number) => marketTrade('sell', id, qty),
   };
 }

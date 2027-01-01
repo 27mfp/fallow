@@ -1,13 +1,27 @@
-// Grava vídeos curtos das animações do jogador para revisão frame a frame.
-// Uso: node scripts/anim-videos.mjs [outDir]
+// Records short videos of the player animations for frame-by-frame review.
+// Usage: node scripts/anim-videos.mjs [outDir]
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const require = createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/');
-const { chromium } = require('playwright');
+// Use the local Playwright package first, then fall back to the global install on this machine.
+function loadPlaywright() {
+  const loaders = [
+    () => createRequire(import.meta.url)('playwright'),
+    () => createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/')('playwright'),
+  ];
+  for (const load of loaders) {
+    try {
+      return load();
+    } catch {
+      // Try the next location.
+    }
+  }
+  throw new Error('Playwright not found. Run npm ci and npx playwright install chromium.');
+}
+const { chromium } = loadPlaywright();
 
 const outDir = resolve(process.argv[2] || '/tmp/opencode/zm-anim-videos');
 mkdirSync(outDir, { recursive: true });
@@ -40,7 +54,7 @@ await page.goto(url);
 await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
 await page.evaluate(() => { document.querySelector('#hud').hidden = true; });
 
-// Mantém a câmara exatamente centrada no jogador durante as gravações.
+// Keeps the camera exactly centred on the player during recordings.
 const step = (frames = 1) => page.evaluate(([n, dt]) => {
   const game = window.__zm;
   for (let i = 0; i < n; i++) {
@@ -86,7 +100,7 @@ async function record(name, frames, prepare) {
     '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', video,
   ]);
-  console.log(`vídeo: ${name}.mp4 (${frames} quadros)`);
+  console.log(`video: ${name}.mp4 (${frames} frames)`);
 }
 
 await reset();
@@ -160,7 +174,7 @@ for (const [name, weapon, frames] of [
   });
 }
 
-// Folhas de contacto (4x2 ou 3x3) para rever os vídeos sem player.
+// Contact sheets (4x2 or 3x3) to review the videos without a player.
 for (const [name, fps, tile] of [
   ['walk', 8, '4x2'], ['jog', 8, '4x2'], ['run', 8, '4x2'], ['crouch-idle', 4, '4x2'], ['crouch-walk', 6, '3x3'],
   ['jump', 8, '4x2'], ['attack-knife', 8, '4x2'], ['attack-swing', 8, '4x2'], ['attack-axe', 8, '4x2'],
@@ -173,7 +187,7 @@ for (const [name, fps, tile] of [
   ]);
 }
 
-// Capturas de ecrã do jogo: oclusão translúcida e dica ao passar sobre um item.
+// Game screenshots: translucent occlusion and the hover tooltip over an item.
 const shots = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await shots.goto('file://' + resolve('dist/index.html') + '#debug&pause=1&x=-17.5&z=12.5&zoom=6');
 await shots.waitForFunction(() => window.__zm, null, { timeout: 20000 });
@@ -191,5 +205,5 @@ await shots.close();
 
 await browser.close();
 rmSync(framesRoot, { recursive: true, force: true });
-if (errors.length) throw new Error(`Erros de consola nos vídeos: ${errors.join('; ')}`);
-console.log(`Vídeos guardados em ${outDir}`);
+if (errors.length) throw new Error(`Console errors in the videos: ${errors.join('; ')}`);
+console.log(`Videos saved to ${outDir}`);

@@ -1,13 +1,27 @@
-// Captura frame a frame para validar animações, movimentação e layout.
-// Uso: node scripts/capture.mjs [layout|walk|chase|motion|all|inventory] [outDir]
-// Usa o Playwright instalado com o playwright-cli do sistema.
+// Captures frame by frame to validate animations, movement and layout.
+// Usage: node scripts/capture.mjs [layout|walk|chase|motion|all|inventory] [outDir]
+// Uses the local Playwright package, or the system install as a fallback.
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const require = createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/');
-const { chromium } = require('playwright');
+// Use the local Playwright package first, then fall back to the global install on this machine.
+function loadPlaywright() {
+  const loaders = [
+    () => createRequire(import.meta.url)('playwright'),
+    () => createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/')('playwright'),
+  ];
+  for (const load of loaders) {
+    try {
+      return load();
+    } catch {
+      // Try the next location.
+    }
+  }
+  throw new Error('Playwright not found. Run npm ci and npx playwright install chromium.');
+}
+const { chromium } = loadPlaywright();
 
 const mode = process.argv[2] || 'all';
 const outDir = process.argv[3] || '/tmp/opencode/zm-frames';
@@ -44,7 +58,7 @@ async function layout(browser) {
   await page.goto(url + '&top=1&x=0&z=0&zoom=32.5');
   await page.waitForFunction(() => window.__zm, null, { timeout: 20000 });
   const issues = await page.evaluate(() => window.__zm.layout);
-  console.log('LAYOUT ISSUES:', issues.length ? issues : 'nenhum');
+  console.log('LAYOUT ISSUES:', issues.length ? issues : 'none');
   if (process.env.DUMP_FOOTPRINTS) {
     const fp = await page.evaluate(() => window.__zm.footprints);
     for (const f of fp) console.log(`${f.kind} ${f.label} @(${f.x},${f.z}) ${(f.halfW * 2).toFixed(1)}x${(f.halfD * 2).toFixed(1)} ry=${f.ry.toFixed(2)}`);
@@ -69,7 +83,7 @@ async function walk(browser) {
 }
 
 async function chase(browser) {
-  // Jogador perto do zombie_a (-7,-6) para disparar a perseguição
+  // Player near zombie_a (-7,-6) to trigger the chase
   const { page, logs } = await openPage(browser, '&x=-7&z=-2&zoom=7');
   for (let i = 0; i < 12; i++) {
     await page.evaluate(() => window.__zm.step(1 / 12, 1));
@@ -88,9 +102,9 @@ async function inventory(browser) {
   await page.evaluate(() => {
     const game = window.__zm;
     const axe = game.pickups().find(p => p.stacks[0]?.id === 'melee_axe');
-    if (!axe) throw new Error('Machado ausente do mundo');
+    if (!axe) throw new Error('Axe missing from the world');
     game.setPos(axe.x, axe.z);
-    if (!game.pickupNearest()) throw new Error('Machado indisponível');
+    if (!game.pickupNearest()) throw new Error('Axe unavailable');
     game.setPos(-0.9, 6.8);
     game.aim.x = -0.42;
     game.aim.z = 0.9075;
@@ -102,13 +116,13 @@ async function inventory(browser) {
 
   await page.evaluate(() => {
     const game = window.__zm;
-    // O personagem começa em roupa interior e com o contentor seguro cheio.
-    // Veste a camisola para ganhar espaço para os itens da captura.
+    // The character starts in underwear with a full safe container.
+    // Put on the T-shirt to make room for the capture items.
     for (const id of ['tshirt', 'food_can', 'ammo_box']) {
       const pickup = game.pickups().find(p => p.stacks[0]?.id === id);
-      if (!pickup) throw new Error(`Item ausente do mundo: ${id}`);
+      if (!pickup) throw new Error(`Item missing from the world: ${id}`);
       game.setPos(pickup.x, pickup.z);
-      if (!game.pickupNearest()) throw new Error(`Recolha indisponível: ${id}`);
+      if (!game.pickupNearest()) throw new Error(`Pickup unavailable: ${id}`);
     }
     game.setPos(-0.9, 6.8);
     game.step(1 / 60, 2);
@@ -123,7 +137,7 @@ async function inventory(browser) {
   }));
   await page.screenshot({ path: join(outDir, 'inventory_open.png') });
   console.log(logs.join('\n'));
-  if (logs.some(log => /^(error:|PAGEERROR:)/.test(log))) throw new Error('Erros durante a captura do inventário');
+  if (logs.some(log => /^(error:|PAGEERROR:)/.test(log))) throw new Error('Errors during the inventory capture');
   await page.close();
 }
 
@@ -143,7 +157,7 @@ async function motion(browser) {
     path: join(dir, `${name}.png`), clip: { x: 260, y: 220, width: 280, height: 330 },
   });
 
-  // Marcha: um ciclo completo (~0,51 s) em 8 quadros, virado para a câmara.
+  // Walk: one full cycle (~0.51 s) in 8 frames, facing the camera.
   await page.evaluate(() => window.__zm.setInput(['s']));
   await page.evaluate(() => window.__zm.step(1 / 60, 2));
   for (let i = 0; i < 8; i++) {
@@ -152,7 +166,7 @@ async function motion(browser) {
   }
   await page.evaluate(() => window.__zm.setInput([]));
 
-  // Corrida: um ciclo completo (~0,49 s) em 8 quadros.
+  // Run: one full cycle (~0.49 s) in 8 frames.
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   await page.evaluate(() => window.__zm.setInput(['s', 'shift']));
   await page.evaluate(() => window.__zm.step(1 / 60, 2));
@@ -162,7 +176,7 @@ async function motion(browser) {
   }
   await page.evaluate(() => window.__zm.setInput([]));
 
-  // Agachado: Idle e um ciclo de CrouchWalk (~0,79 s) em 8 quadros.
+  // Crouched: Idle and one CrouchWalk cycle (~0.79 s) in 8 frames.
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   await page.keyboard.press('Control');
   await page.evaluate(() => window.__zm.step(1 / 60, 2));
@@ -174,7 +188,7 @@ async function motion(browser) {
   }
   await page.evaluate(() => window.__zm.setInput([]));
 
-  // Salto: arco completo (~0,7 s) em 8 quadros e aterragem.
+  // Jump: full arc (~0.7 s) in 8 frames and the landing.
   await page.keyboard.press('Control');
   await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
   await page.keyboard.press('Space');
@@ -185,7 +199,7 @@ async function motion(browser) {
   await page.evaluate(() => window.__zm.step(0.1, 1));
   await shot('jump-land');
   if (logs.some(log => /^(error:|PAGEERROR:)/.test(log))) {
-    throw new Error('Erros durante a captura de movimento');
+    throw new Error('Errors during the motion capture');
   }
   console.log(logs.join('\n'));
   await page.close();

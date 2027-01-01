@@ -82,7 +82,7 @@ function findBindMatrices(root: THREE.Object3D): Map<THREE.Bone, THREE.Matrix4> 
   return map;
 }
 
-/** Constrói a base ortonormal [d, h, d × h] idêntica à de `motion.py` (`limb_frame`). */
+/** Builds the orthonormal basis [d, h, d × h] identical to `motion.py` (`limb_frame`). */
 function limbBasis(d: THREE.Vector3, h: THREE.Vector3, out: THREE.Matrix4): THREE.Matrix4 {
   const z = _v7.crossVectors(d, h).normalize();
   return out.makeBasis(d, h, z);
@@ -98,7 +98,7 @@ function computeLimbFrame(u: THREE.Vector3, f: THREE.Vector3, outU: THREE.Matrix
   limbBasis(fn, h, outF);
 }
 
-/** Extrai referências de bind pose de um personagem para IK analítico de dois ossos. */
+/** Extracts bind pose references from a character for analytic two-bone IK. */
 export function createHandPoseRig(root: THREE.Object3D): HandPoseRig | null {
   const chest = findBone(root, 'Chest');
   const upperL = findBone(root, 'UpperArm.L', 'UpperArmL');
@@ -154,7 +154,7 @@ export function createHandPoseRig(root: THREE.Object3D): HandPoseRig | null {
   const qUpBindR = new THREE.Quaternion().setFromRotationMatrix(mUpR);
   const qFoBindR = new THREE.Quaternion().setFromRotationMatrix(mFoR);
 
-  // Referência do sobrevivente masculino: la + lb ≈ 0.6176 m.
+  // Male survivor reference: la + lb ≈ 0.6176 m.
   const armScale = (laR + lbR) / 0.6176;
 
   return {
@@ -167,7 +167,7 @@ export function createHandPoseRig(root: THREE.Object3D): HandPoseRig | null {
   };
 }
 
-/** Resolve IK de 2 ossos no espaço do `Chest` e mistura com a rotação atual do clip. */
+/** Solves 2-bone IK in `Chest` space and blends with the clip's current rotation. */
 export function solveArmIK(
   rig: HandPoseRig,
   side: 'L' | 'R',
@@ -185,7 +185,7 @@ export function solveArmIK(
   const qUpBind = side === 'L' ? rig.qUpBindL : rig.qUpBindR;
   const qFoBind = side === 'L' ? rig.qFoBindL : rig.qFoBindR;
 
-  // Ombro no espaço local do Chest (UpperArm é filho direto do Chest).
+  // Shoulder in Chest local space (UpperArm is a direct child of Chest).
   const shoulder = upper.position;
   const d = _v0.copy(targetInChest).sub(shoulder);
   const rawDist = d.length();
@@ -206,7 +206,7 @@ export function solveArmIK(
   const uVec = elbow.clone().sub(shoulder);
   const fVec = actualTarget.clone().sub(elbow);
 
-  // Matrizes de rotação delta (em espaço do Chest): basis(posed) * basis(rest)^T.
+  // Delta rotation matrices (in Chest space): basis(posed) * basis(rest)^T.
   computeLimbFrame(uRest, fRest, _m0, _m1);
   computeLimbFrame(uVec, fVec, _m2, _m3);
 
@@ -218,7 +218,7 @@ export function solveArmIK(
   _m3.multiply(_m1);
   const qFoChestTarget = _q1.setFromRotationMatrix(_m3).multiply(qFoBind);
 
-  // Converter Forearm para o espaço local do UpperArm.
+  // Convert Forearm to UpperArm local space.
   const qFoLocalTarget = _q2.copy(qUpTarget).invert().multiply(qFoChestTarget);
 
   if (weight >= 0.999) {
@@ -230,12 +230,12 @@ export function solveArmIK(
   }
 }
 
-/** Posiciona `Arm.R` (filho de `Forearm.R`) para que `grip` fique exatamente na palma direita com `qGripInChest`. */
+/** Positions `Arm.R` (child of `Forearm.R`) so `grip` sits exactly in the right palm with `qGripInChest`. */
 export function placeArmR(rig: HandPoseRig, qGripInChest: THREE.Quaternion, weight: number) {
   if (weight <= 1e-4) return;
-  // Rotação desejada de Arm.R no espaço do Chest: qArmRInChest = qGripInChest * inv(GRIP_QUAT).
+  // Desired Arm.R rotation in Chest space: qArmRInChest = qGripInChest * inv(GRIP_QUAT).
   const qArmRChest = _q3.copy(qGripInChest).multiply(GRIP_QUAT_INV);
-  // Rotação de Forearm.R no espaço do Chest = upperR.q * foreR.q.
+  // Forearm.R rotation in Chest space = upperR.q * foreR.q.
   const qForeRChest = _q4.copy(rig.upperR.quaternion).multiply(rig.foreR.quaternion);
   const qArmRLocal = _q5.copy(qForeRChest).invert().multiply(qArmRChest);
 
@@ -244,7 +244,7 @@ export function placeArmR(rig: HandPoseRig, qGripInChest: THREE.Quaternion, weig
   } else {
     rig.armR.quaternion.slerp(qArmRLocal, weight);
   }
-  // Garante sempre que o ponto do `grip` coincide exatamente com a palma direita.
+  // Always ensures the `grip` point coincides exactly with the right palm.
   const offset = _v0.copy(GRIP_OFFSET).applyQuaternion(rig.armR.quaternion);
   rig.armR.position.copy(rig.palmLocalR).sub(offset);
 }
@@ -254,7 +254,7 @@ function smoothstep(a: number, b: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Envelope [0..1] da fase de mira/disparo ou golpe dentro de um clip de ataque. */
+/** [0..1] envelope of the aim/fire or swing phase inside an attack clip. */
 export function attackEnvelope(clipName: string, frame: number, clipDuration: number): number {
   if (clipName === 'AttackShoot') {
     if (frame <= 5) return smoothstep(0, 5, frame);
@@ -266,6 +266,11 @@ export function attackEnvelope(clipName: string, frame: number, clipDuration: nu
     if (frame <= 20) return 1;
     return 1 - smoothstep(20, 28, frame);
   }
+  if (clipName === 'PistolShoot') {
+    if (frame <= 2) return smoothstep(0, 2, frame);
+    if (frame <= 9) return 1;
+    return 1 - smoothstep(9, 15, frame);
+  }
   if (clipName === 'Attack') {
     const total = clipDuration > 0 ? clipDuration * 24 : 28;
     const u = frame / Math.max(1, total);
@@ -276,7 +281,7 @@ export function attackEnvelope(clipName: string, frame: number, clipDuration: nu
   return 0;
 }
 
-/** Fator [0..1] de recuo da telha da bomba na `AttackShotgun` (frames 14 -> 17 -> 20). */
+/** [0..1] pump rear factor in `AttackShotgun` (frames 14 -> 17 -> 20). */
 export function pumpFactor(clipName: string, frame: number): number {
   if (clipName !== 'AttackShotgun') return 0;
   if (frame <= 14 || frame >= 20) return 0;

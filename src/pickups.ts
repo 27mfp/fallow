@@ -21,12 +21,12 @@ export interface Pickup extends PickupData {
 }
 
 const RURAL_LOOT: [ItemId, number, number, number][] = [
-  // Quintal e celeiro.
+  // Yard and barn.
   ['wood_planks', 5, -29.5, -14.6], ['nails_box', 2, -27.1, -14.7],
   ['hammer', 1, -23.9, -14.9], ['wrench', 1, -23.1, -15.4],
   ['rope', 1, -21.2, -15.1], ['duct_tape', 1, -20.1, -16.8],
   ['seeds_pack', 2, -19.2, -14.4], ['scrap_parts', 6, -24, -16.9],
-  // Casas, loja e posto.
+  // Houses, shop and station.
   ['cloth_rags', 2, -12, -6.5], ['alcohol_bottle', 1, -9.8, -6.5],
   ['bandage', 1, 13, -7.3], ['cooked_meal', 1, 15, -7.3],
   ['wire_spool', 1, 24.7, -7.2], ['circuit_board', 1, 26.4, -7.2],
@@ -34,11 +34,11 @@ const RURAL_LOOT: [ItemId, number, number, number][] = [
   ['pistol', 1, 23.2, -8.7], ['battery', 1, -15.4, 6.1],
   ['fuel_can', 1, -13.6, 6.1], ['steel_pipe', 1, -16.9, 6.1],
   ['melee_axe', 1, -12, 3.65],
-  // Provisões deixadas à saída da praça.
+  // Supplies left at the exit from the square.
   ['food_can', 1, 1, 7.3], ['water_bottle', 1, 2.9, 7.5],
   ['ammo_box', 1, -0.5, 7.6], ['bandage', 1, -1.6, 8.5],
   ['backpack', 1, 16.8, -7.3], ['key', 1, 14.2, -6.1],
-  // Roupa básica junto ao início e à porta do abrigo.
+  // Basic clothing near the start and the hideout door.
   ['tshirt', 1, 0.6, 5.5], ['jeans', 1, 3.3, 5.4],
   ['tshirt', 1, -27.4, -4.3], ['jeans', 1, -24.6, -4.3],
 ];
@@ -58,15 +58,15 @@ const STATION_LOOT: typeof RURAL_LOOT = [
 ];
 
 const ACCESSORY_LOOT: typeof RURAL_LOOT = [
-  // Terreiro junto ao início.
+  // Dirt yard near the start.
   ['sneakers', 1, 2, 4.4], ['belt', 1, 0.5, 4.2],
   ['cap', 1, 3.4, 4.1], ['beanie', 1, -0.8, 5],
   ['sunglasses', 1, -0.7, 6.3], ['boonie_hat', 1, -2, 6.1],
-  // Quintal do abrigo.
+  // Hideout yard.
   ['boots', 1, -23.2, -4.4], ['balaclava', 1, -19.8, -6.6],
 ];
 
-/** Alcance da proximidade mostrada no inventário, em metros. */
+/** Range of the nearby items shown in the inventory, in metres. */
 const NEARBY_RADIUS = 3;
 
 const RING = new THREE.RingGeometry(0.38, 0.44, 40);
@@ -79,7 +79,7 @@ export class Pickups {
   private entries: Pickup[] = [];
   private highlighted: Pickup | null = null;
   private nextId = 0;
-  /** Acessórios já colocados neste mundo, para não os repetir ao carregar o save. */
+  /** Accessories already placed in this world, so they are not repeated when loading the save. */
   readonly seededAccessories: ItemId[];
 
   constructor(
@@ -138,8 +138,8 @@ export class Pickups {
     const size = box.getSize(new THREE.Vector3());
     const width = Math.hypot(size.x, size.z);
     const baseScale = width < 0.32 ? 1.8 : width < 0.5 ? 1.45 : 1.15;
-    // O raio de recolha e a colocação mantêm o cálculo original para não
-    // alterar posições, colisões nem saves. Só a leitura visual é reforçada.
+    // The pickup radius and placement keep the original calculation so
+    // positions, collisions and saves do not change. Only visual readability is boosted.
     const radius = Math.max(0.44, width * baseScale / 2);
     const span = Math.max(width, size.y * 0.85);
     const visualScale = Math.min(3,
@@ -188,7 +188,7 @@ export class Pickups {
     return hasClearPath(pos, entry, this.colliders);
   }
 
-  /** Item sob o cursor (coordenadas do chão), para a dica de rato. */
+  /** Item under the cursor (ground coordinates), for the mouse tooltip. */
   pickAt(x: number, z: number, radius = 0.65) {
     let best: Pickup | null = null;
     let bestDistance = radius;
@@ -224,7 +224,7 @@ export class Pickups {
     return next;
   }
 
-  /** Retira uma pilha e mantém o saco enquanto tiver conteúdo. */
+  /** Removes a stack and keeps the bag while it still has contents. */
   take(entry: Pickup, index: number) {
     entry.stacks.splice(index, 1);
     if (!entry.stacks.length && !entry.ammo) this.remove(entry);
@@ -244,7 +244,7 @@ export class Pickups {
 }
 
 export function pickupLabel(entry: PickupData) {
-  if (entry.bag) return 'Saco de saque';
+  if (entry.bag) return 'Loot bag';
   const { id, quantity } = entry.stacks[0];
   return `${ITEMS[id].name} (×${quantity})`;
 }

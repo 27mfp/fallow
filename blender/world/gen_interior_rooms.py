@@ -1,4 +1,4 @@
-"""Mobília de interiores. Exemplo: blender -b -P blender/world/gen_interior_rooms.py -- bed_poor"""
+"""Interior furniture. Example: blender -b -P blender/world/gen_interior_rooms.py -- bed_poor"""
 
 import os
 import sys

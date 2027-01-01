@@ -22,7 +22,7 @@ async function selectTab(selected) {
   if (!load || panels.has(id)) return;
   const panel = document.getElementById(id);
   panels.set(id, {});
-  panel.textContent = 'A carregar…';
+  panel.textContent = 'Loading…';
   try {
     const { mount } = await load();
     const view = mount(panel);
@@ -31,7 +31,7 @@ async function selectTab(selected) {
   } catch (error) {
     console.error(error);
     panels.delete(id);
-    panel.textContent = 'Não foi possível carregar este separador. Seleciona-o para tentar novamente.';
+    panel.textContent = 'Could not load this tab. Select it to try again.';
   }
 }
 

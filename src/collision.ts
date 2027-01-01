@@ -1,4 +1,4 @@
-// Colisão 2D no plano do chão: retângulos orientados e círculos.
+// 2D collision on the ground plane: oriented rectangles and circles.
 
 export interface RectCollider {
   x: number;
@@ -18,7 +18,7 @@ export function collides(x: number, z: number, radius: number, rects: RectCollid
       continue;
     }
     const cos = Math.cos(r.ry), sin = Math.sin(r.ry);
-    // Mundo → local do retângulo (inverso da rotação em Y).
+    // World → rectangle local space (inverse of the Y rotation).
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
     if (radius === 0 && Math.abs(lx) < r.halfW && Math.abs(lz) < r.halfD) return true;
@@ -29,7 +29,7 @@ export function collides(x: number, z: number, radius: number, rects: RectCollid
   return false;
 }
 
-// Move com deslize em cada eixo (permite raspar em paredes/cantos).
+// Moves with sliding on each axis (allows grazing along walls/corners).
 export function moveWithCollision(
   pos: { x: number; z: number },
   dx: number,
@@ -47,7 +47,7 @@ export function moveWithCollision(
   }
 }
 
-// Distância ao primeiro retângulo no segmento, em metros. A direção é unitária.
+// Distance to the first rectangle along the segment, in metres. The direction is unit length.
 export function rayColliderDistance(
   origin: { x: number; z: number },
   direction: { x: number; z: number },

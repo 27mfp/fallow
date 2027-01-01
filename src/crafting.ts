@@ -25,22 +25,29 @@ export class Crafting {
     return id === 'water_collector' && nearby.some(point => point.kind === id) ? Math.max(1, this.count(id)) : this.count(id);
   }
 
+  /** Recipe reachable from nearby stations; upgrades also accept the target station. */
+  canReach(recipe: CraftRecipe, nearby: readonly StationPoint[]) {
+    const target = recipe.upgradeTarget?.station;
+    return recipe.station === 'hand'
+      || nearby.some(point => point.kind === recipe.station || point.kind === target);
+  }
+
   check(recipe: CraftRecipe, nearby: readonly StationPoint[]) {
     const check = canCraft(recipe, id => this.countAtStation(id, nearby), this.skills, this.blueprints());
     let reason: string | null = null;
-    if (recipe.station !== 'hand' && !nearby.some(point => point.kind === recipe.station)) {
-      reason = `Aproxima-te da estação: ${STATION_NAMES[recipe.station]}.`;
+    if (!this.canReach(recipe, nearby)) {
+      reason = `Move closer to the station: ${STATION_NAMES[recipe.station]}.`;
     } else if (recipe.upgradeTarget) {
       reason = this.stations.blockedReason(recipe.upgradeTarget);
     } else if (recipe.station === 'drug_lab' && this.stations.level('drug_lab') < 3) {
-      reason = 'Instala primeiro os reagentes do laboratório.';
+      reason = 'Install the lab reagents first.';
     }
     return { check, reason };
   }
 
   craft(recipeId: string, nearby: readonly StationPoint[]) {
     const recipe = RECIPES.find(candidate => candidate.id === recipeId);
-    if (!recipe) return { ok: false as const, message: 'Receita desconhecida.' };
+    if (!recipe) return { ok: false as const, message: 'Unknown recipe.' };
     const { reason } = this.check(recipe, nearby);
     if (reason) return { ok: false as const, message: reason };
     const result = performCraft(recipe, {
@@ -50,12 +57,12 @@ export class Crafting {
     if (!result.ok) {
       return {
         ok: false as const,
-        message: result.inventoryRejected ? 'Liberta slots ou alivia a carga.' : 'Faltam requisitos para fabricar.',
+        message: result.inventoryRejected ? 'Free up slots or reduce your load.' : 'Missing requirements to craft.',
       };
     }
     if (recipe.upgradeTarget) this.stations.upgrade(recipe.upgradeTarget);
     this.revision++;
-    return { ok: true as const, message: `Fabricado · ${recipe.name}`, events: result.events };
+    return { ok: true as const, message: `Crafted · ${recipe.name}`, events: result.events };
   }
 
   recipes(station: StationKind) {

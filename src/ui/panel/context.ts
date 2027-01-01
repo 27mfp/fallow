@@ -6,7 +6,7 @@ import type { SlotBuilder } from './slots';
 import type { PanelState } from './state';
 import type { MenuEntry, PanelActions } from './types';
 
-/** Dependências partilhadas pelos renderers do painel. */
+/** Dependencies shared by the panel renderers. */
 export interface PanelRenderContext {
   inventory: Inventory;
   crafting: Crafting;

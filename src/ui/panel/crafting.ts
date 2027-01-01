@@ -13,13 +13,16 @@ export function renderCrafting(ctx: PanelRenderContext) {
     const filter = button('', () => ctx.selectStation(station), `filter-${station}`);
     filter.append(icon(STATION_ICONS[station]), el('span', STATION_NAMES[station]));
     filter.classList.toggle('near', near(station));
-    if (near(station)) filter.setAttribute('aria-label', `${STATION_NAMES[station]}, ao alcance`);
+    if (near(station)) filter.setAttribute('aria-label', `${STATION_NAMES[station]}, in reach`);
     setPressed(filter, station === state.station);
     return filter;
   }));
-  const reachable = state.station === 'hand' || near(state.station);
-  const rows: HTMLElement[] = ctx.crafting.recipes(state.station).map(recipe => recipeCard(ctx, recipe, reachable));
-  if (!reachable) rows.unshift(el('p', `Aproxima-te da estação para fabricar: ${STATION_NAMES[state.station]}.`, 'station-note'));
+  const recipes = ctx.crafting.recipes(state.station);
+  const reachableRecipe = (recipe: CraftRecipe) => ctx.crafting.canReach(recipe, state.nearby);
+  const rows: HTMLElement[] = recipes.map(recipe => recipeCard(ctx, recipe, reachableRecipe(recipe)));
+  if (!recipes.some(reachableRecipe)) {
+    rows.unshift(el('p', `Move closer to the station to craft: ${STATION_NAMES[state.station]}.`, 'station-note'));
+  }
   replaceContents(get('recipe-list'), rows);
 }
 
@@ -31,37 +34,37 @@ function recipeCard(ctx: PanelRenderContext, recipe: CraftRecipe, reachable: boo
   product.append(image(ctx.icon(itemId)));
   if (qty > 1) product.append(el('span', `×${qty}`, 'quantity'));
   if (recipe.upgradeTarget) product.append(icon('craft', 'badge'));
-  ctx.slots.mark(product, { tip: { title: recipe.name, body: recipe.description, meta: recipe.upgradeTarget ? 'Melhoria de estação' : 'Produto' } });
+  ctx.slots.mark(product, { tip: { title: recipe.name, body: recipe.description, meta: recipe.upgradeTarget ? 'Station upgrade' : 'Product' } });
 
   const list = el('ul', '', 'requirements');
   const requirement = (label: string, ready: boolean, content: (Element | string)[], tip: string) => {
     const chip = el('li', '', ready ? 'ready' : 'missing');
     chip.append(...content);
-    chip.setAttribute('aria-label', `${label}, ${ready ? 'disponível' : 'em falta'}`);
+    chip.setAttribute('aria-label', `${label}, ${ready ? 'available' : 'missing'}`);
     ctx.slots.mark(chip, { tip: { title: label, meta: tip } });
     list.append(chip);
   };
   const itemName = (id: string) => isItemId(id) ? ITEMS[id].name : id;
   for (const { itemId, qty } of recipe.ingredients) {
     const missing = check.missingIngredients.find(entry => entry.itemId === itemId)?.qty ?? 0;
-    requirement(itemName(itemId), !missing, [image(ctx.icon(itemId)), `${qty - missing}/${qty}`], `Ingrediente · tens ${qty - missing} de ${qty}`);
+    requirement(itemName(itemId), !missing, [image(ctx.icon(itemId)), `${qty - missing}/${qty}`], `Ingredient · you have ${qty - missing} of ${qty}`);
   }
   for (const tool of recipe.tools ?? []) {
     const ready = !check.missingTools.includes(tool);
-    requirement(itemName(tool), ready, [image(ctx.icon(tool)), icon(ready ? 'use' : 'close')], 'Ferramenta · não é consumida');
+    requirement(itemName(tool), ready, [image(ctx.icon(tool)), icon(ready ? 'use' : 'close')], 'Tool · not consumed');
   }
   const { level } = ctx.crafting.skills.skills[recipe.skill];
   requirement(SKILL_NAMES[recipe.skill], !check.missingSkill,
-    [icon(SKILL_ICONS[recipe.skill]), `${level}/${recipe.minSkillLevel}`], `Skill · nível ${level}, pede ${recipe.minSkillLevel}`);
+    [icon(SKILL_ICONS[recipe.skill]), `${level}/${recipe.minSkillLevel}`], `Skill · level ${level}, needs ${recipe.minSkillLevel}`);
   if (recipe.blueprintRequired) {
-    requirement('Projeto técnico', !check.missingBlueprint, [image(ctx.icon('blueprint')), icon(check.missingBlueprint ? 'close' : 'use')], 'Projeto necessário');
+    requirement('Blueprint', !check.missingBlueprint, [image(ctx.icon('blueprint')), icon(check.missingBlueprint ? 'close' : 'use')], 'Blueprint required');
   }
 
   const body = el('div', '', 'recipe-body');
   body.append(el('h3', recipe.name), list);
   if (reachable && reason) body.append(el('p', reason, 'recipe-note'));
-  const craft = button('Fabricar', () => ctx.actions.craft(recipe.id), recipe.id, !check.ok || !!reason);
-  craft.setAttribute('aria-label', `Fabricar · ${recipe.name}`);
+  const craft = button('Craft', () => ctx.actions.craft(recipe.id), recipe.id, !check.ok || !!reason);
+  craft.setAttribute('aria-label', `Craft · ${recipe.name}`);
   card.append(product, body, craft);
   return card;
 }

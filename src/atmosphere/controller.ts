@@ -43,7 +43,7 @@ export class AtmosphereController {
   private stormTime = 0;
   private disposed = false;
 
-  /** As luzes fornecidas devem pertencer à cena. O controlador cria as luzes em falta. */
+  /** Provided lights should belong to the scene. The controller creates any missing lights. */
   constructor(scene: THREE.Scene, options: AtmosphereOptions = {}) {
     this.scene = scene;
     const { dayLengthSeconds = 480, timeOfDay = 9.5, weather = 'nublado', sun, hemi } = options;
@@ -102,7 +102,7 @@ export class AtmosphereController {
     this.applyLighting();
   }
 
-  /** Avança em segundos. Em pausa, continua a acompanhar a posição e a mira. */
+  /** Advances in seconds. When paused, it still tracks position and aim. */
   update(dt: number, playerPos: PlayerVector, playerAim: PlayerVector): void {
     if (this.disposed) return;
     const elapsed = Number.isFinite(dt) && dt > 0 && !this.state.paused ? dt : 0;
@@ -175,7 +175,7 @@ export class AtmosphereController {
     if (!this.disposed) this.state.paused = paused;
   }
 
-  /** Substitui os postes do mapa, por exemplo após uma viagem de comboio. */
+  /** Replaces the map lamp posts, for example after a train ride. */
   registerLampPosts(positions: readonly GroundPosition[]): void {
     if (this.disposed) return;
     this.lampPosts = positions.map(({ x, z }) => ({ x, z }));
@@ -205,7 +205,7 @@ export class AtmosphereController {
 
     this.sky.copy(from.sky).lerp(to.sky, t).lerp(CLOUD_COLOR, this.cloud * 0.16);
     this.fog.color.copy(this.sky);
-    // A câmara isométrica está a cerca de 80 unidades do jogador.
+    // The isometric camera is about 80 units from the player.
     this.fog.density = lerp(from.fog, to.fog, t) + this.weatherFog;
     this.state.fogDensity = this.fog.density;
 

@@ -11,7 +11,7 @@ import type { Gender, PlayerEntity } from './types';
 
 const BASE_NODES = ['body_head', 'body_torso', 'body_arms', 'body_legs'];
 
-/** Nó dos modelos modulares que corresponde a cada peça vestida. */
+/** Node in the modular models that corresponds to each worn piece. */
 const GARMENT_NODES: Partial<Record<ItemId, string>> = {
   beanie: 'head_beanie', cap: 'head_cap', boonie_hat: 'head_hat',
   sunglasses: 'face_sunglasses', balaclava: 'face_mask',
@@ -23,7 +23,7 @@ const GARMENT_NODES: Partial<Record<ItemId, string>> = {
   small_bag: 'bag_small', backpack: 'bag_medium', large_backpack: 'bag_large',
 };
 
-/** Todos os nós alternáveis. O casaco comprido ainda não tem item. */
+/** All toggleable nodes. The long coat does not have an item yet. */
 const OUTFIT_NODES = new Set([
   ...BASE_NODES, 'underwear', 'hair_default', 'top_coat', 'waist_holster', ...Object.values(GARMENT_NODES),
 ]);
@@ -34,7 +34,7 @@ function showNodes(group: THREE.Group, visible: ReadonlySet<string>) {
   });
 }
 
-/** Mostra no modelo a roupa vestida no inventário. */
+/** Shows the clothing worn in the inventory on the model. */
 export function syncPlayerAppearance(player: PlayerEntity, inventory: Inventory, gender: Gender) {
   const worn = (slot: BodySlot) => inventory.equippedClothing(slot);
   const visible = new Set(BASE_NODES);
@@ -42,10 +42,10 @@ export function syncPlayerAppearance(player: PlayerEntity, inventory: Inventory,
     const node = GARMENT_NODES[id];
     if (node) visible.add(node);
   }
-  // No modelo feminino a peça inclui o top.
+  // On the female model the piece includes the top.
   if (!worn('legs') || (gender === 'female' && !worn('torso'))) visible.add('underwear');
   if (!worn('head') && worn('face') !== 'balaclava') visible.add('hair_default');
-  // Com a arma na mão, o coldre fica vazio.
+  // With the weapon in hand, the holster is empty.
   if (inventory.stackAt({ container: 'holster', index: 0 }) && inventory.handsRef()?.container !== 'holster') {
     visible.add('waist_holster');
   }
@@ -78,7 +78,7 @@ export function createPlayer(asset: ModelAsset): PlayerEntity {
   };
 }
 
-/** Força o `AnimationMixer` a reescrever os ossos no instante atual (mesmo em pausa ou com `dt = 0`). */
+/** Forces the `AnimationMixer` to rewrite the bones at the current instant (even when paused or with `dt = 0`). */
 function refreshAnimPose(set: AnimSet | null) {
   if (!set) return;
   const act = (set.usingLower ? set.lowerActions.get(set.current) : set.actions.get(set.current))
@@ -93,7 +93,7 @@ function refreshAnimPose(set: AnimSet | null) {
   act.paused = wasPaused;
 }
 
-/** Aplica a postura de mãos (duas mãos em armas longas/pesadas e carga) sobre o fotograma atual do mixer. */
+/** Applies the hand pose (two hands on long/heavy weapons and cargo) over the mixer's current frame. */
 export function updatePlayerPose(player: PlayerEntity, dt = 0) {
   const anim = player.anim;
   if (!anim || !player.handPose || !player.equippedModel) return;
@@ -107,12 +107,12 @@ export function updatePlayerPose(player: PlayerEntity, dt = 0) {
   applyHandPose(player.handPose, player.grip, player.equippedModel, activeClip, time, dt, duration, anim.current);
 }
 
-/** Troca o corpo sem perder a posição, a animação em curso ou a arma. A roupa é reposta por `syncPlayerAppearance`. */
+/** Swaps the body without losing position, current animation or weapon. Clothing is restored by `syncPlayerAppearance`. */
 export function replacePlayerModel(player: PlayerEntity, asset: ModelAsset) {
   const { group, grip, anim } = player;
   const next = createPlayer(asset);
   next.group.position.copy(group.position);
-  // Copiar os ângulos e não o quaternião: o jogo só altera `rotation.y`.
+  // Copy the angles, not the quaternion: the game only changes `rotation.y`.
   next.group.rotation.copy(group.rotation);
   for (const child of [...grip.children]) next.grip.add(child);
 

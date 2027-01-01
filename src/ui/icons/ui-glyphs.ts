@@ -1,4 +1,4 @@
-// ── Interface: traço de 24×24 na cor do texto ─────────────────────────────
+// ── Interface: 24×24 stroke in the text colour ─────────────────────────────
 
 const UI = {
   heart: '<path d="M12 20.2S3.6 15.3 3.6 9.3A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8.4 2.3c0 6-8.4 10.9-8.4 10.9Z"/>',
@@ -68,7 +68,7 @@ export function icon(name: UiIcon, className = '') {
   return svg;
 }
 
-/** Troca o desenho apenas quando o estado muda. */
+/** Swaps the drawing only when the state changes. */
 export function setIcon(host: Element, name: UiIcon) {
   const current = host.querySelector<SVGElement>('.icon');
   if (current?.dataset.icon === name) return;

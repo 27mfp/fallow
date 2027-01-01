@@ -6,22 +6,22 @@ export function changeVital(vitals: Vitals, key: keyof Vitals, delta: number) {
   vitals[key] = clamp(vitals[key] + delta);
 }
 
-/** Consome um item já validado, aplicando o efeito aos vitais ou abrindo a caixa de munições. */
+/** Consumes an already validated item, applying the effect to vitals or opening the ammo box. */
 export function useInventoryItem(
   id: ItemId, vitals: Vitals, remove: () => void, addAmmo: (amount: number) => void,
 ): string {
   if (id === 'ammo_box') {
     remove();
     addAmmo(AMMO_PER_BOX);
-    return `Caixa aberta · +${AMMO_PER_BOX} balas.`;
+    return `Ammo box opened · +${AMMO_PER_BOX} ammo.`;
   }
   const effects = ITEMS[id].consume;
-  if (!effects) return 'Este item não é consumível.';
+  if (!effects) return 'This item is not consumable.';
   const keys = Object.keys(effects) as (keyof typeof effects)[];
-  if (keys.every(key => vitals[key] >= 100)) return 'Os vitais afetados já estão no máximo.';
+  if (keys.every(key => vitals[key] >= 100)) return 'The affected vitals are already full.';
   remove();
   for (const key of keys) changeVital(vitals, key, effects[key] ?? 0);
-  return `Usaste ${ITEMS[id].name.toLowerCase()}.`;
+  return `You used ${ITEMS[id].name.toLowerCase()}.`;
 }
 
 export function tickVitals(vitals: Vitals, dt: number, sprinting: boolean, recovering: boolean) {

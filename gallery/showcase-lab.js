@@ -6,51 +6,51 @@ import {
 } from './showcase-bundle.js';
 
 const CHARACTERS = [
-  ['survivor_male', 'Sobrevivente (M)'],
-  ['survivor_female', 'Sobrevivente (F)'],
-  ['survivor', 'Sobrevivente (clássico)'],
-  ['raider', 'Saqueador'],
-  ['trader', 'Comerciante'],
-  ['scavenger', 'Catador'],
+  ['survivor_male', 'Survivor (M)'],
+  ['survivor_female', 'Survivor (F)'],
+  ['survivor', 'Survivor (classic)'],
+  ['raider', 'Raider'],
+  ['trader', 'Trader'],
+  ['scavenger', 'Scavenger'],
   ['zombie_a', 'Zombie A'],
   ['zombie_b', 'Zombie B'],
   ['zombie_c', 'Zombie C'],
-  ['boss', 'Chefe'],
+  ['boss', 'Boss'],
 ];
 
 const WEAPONS = [
-  ['knife', 'Faca de combate'],
-  ['melee_axe', 'Machado'],
-  ['wooden_bat', 'Taco de madeira'],
-  ['barbed_bat', 'Taco com arame farpado'],
-  ['pistol', 'Pistola 9 mm'],
-  ['rifle', 'Rifle de assalto'],
-  ['shotgun', 'Caçadeira'],
+  ['knife', 'Combat knife'],
+  ['melee_axe', 'Axe'],
+  ['wooden_bat', 'Wooden bat'],
+  ['barbed_bat', 'Barbed-wire bat'],
+  ['pistol', '9 mm pistol'],
+  ['rifle', 'Assault rifle'],
+  ['shotgun', 'Shotgun'],
 ];
 
 const ITEMS = [
-  ['medkit', 'Estojo de primeiros socorros'], ['bandage', 'Ligadura'], ['ammo_box', 'Caixa de munições'],
-  ['backpack', 'Mochila'], ['food_can', 'Lata de conserva'], ['water_bottle', 'Garrafa de água'],
-  ['cooked_meal', 'Refeição cozinhada'], ['book', 'Livro'], ['key', 'Chave'], ['gpu', 'Placa gráfica'],
-  ['laptop', 'Portátil'], ['crypto_coin', 'Moeda cripto'], ['drug_plant', 'Planta ilícita'],
-  ['drug_pack', 'Embalagem de droga'], ['flashlight', 'Lanterna'], ['battery', 'Bateria'], ['tire', 'Pneu'],
-  ['fuel_can', 'Bidão de combustível'], ['scrap_parts', 'Sucata'], ['wood_planks', 'Tábuas'],
-  ['nails_box', 'Caixa de pregos'], ['duct_tape', 'Fita americana'], ['cloth_rags', 'Trapos'],
-  ['rope', 'Corda'], ['wire_spool', 'Bobina de fio'], ['circuit_board', 'Placa de circuito'],
-  ['steel_pipe', 'Tubo de aço'], ['gunpowder', 'Pólvora'], ['alcohol_bottle', 'Garrafa de álcool'],
-  ['seeds_pack', 'Pacote de sementes'], ['hammer', 'Martelo'], ['wrench', 'Chave de bocas'],
-  ['lockpick_set', 'Conjunto de gazuas'], ['blueprint', 'Projeto técnico'], ['armor_vest', 'Colete balístico'],
-  ['weapon_scope', 'Mira ótica'], ['weapon_silencer', 'Silenciador'], ['molotov', 'Molotov'],
-  ['barbed_wire', 'Arame farpado'], ['barrel', 'Barril'],
-  ['tshirt', 'Camisola'], ['tactical_jacket', 'Casaco tático'], ['jeans', 'Calças de ganga'],
-  ['police_pants', 'Calças de polícia'], ['chest_rig', 'Arnês tático'], ['tactical_pouch', 'Bolsa tática'],
-  ['small_bag', 'Mala pequena'], ['large_backpack', 'Mala grande'], ['boots', 'Botas de combate'],
-  ['sneakers', 'Sapatilhas'], ['belt', 'Cinto'], ['beanie', 'Gorro'], ['cap', 'Boné'],
-  ['boonie_hat', 'Chapéu de abas'], ['sunglasses', 'Óculos de sol'], ['balaclava', 'Balaclava'],
-  ['water_collector', 'Recolhedor de água'], ['generator', 'Gerador'],
-  ['cargo_weapon_case', 'Caixa de armas'], ['cargo_money_bag', 'Saco de dinheiro'],
-  ['cargo_jewelry_box', 'Estojo de joias'], ['cargo_art_statue', 'Estátua dourada'],
-  ['cargo_safe', 'Cofre'],
+  ['medkit', 'First aid kit'], ['bandage', 'Bandage'], ['ammo_box', 'Ammo box'],
+  ['backpack', 'Backpack'], ['food_can', 'Canned food'], ['water_bottle', 'Water bottle'],
+  ['cooked_meal', 'Cooked meal'], ['book', 'Book'], ['key', 'Key'], ['gpu', 'Graphics card'],
+  ['laptop', 'Laptop'], ['crypto_coin', 'Crypto coin'], ['drug_plant', 'Drug plant'],
+  ['drug_pack', 'Drug pack'], ['flashlight', 'Flashlight'], ['battery', 'Battery'], ['tire', 'Tire'],
+  ['fuel_can', 'Fuel can'], ['scrap_parts', 'Scrap parts'], ['wood_planks', 'Wood planks'],
+  ['nails_box', 'Box of nails'], ['duct_tape', 'Duct tape'], ['cloth_rags', 'Cloth rags'],
+  ['rope', 'Rope'], ['wire_spool', 'Wire spool'], ['circuit_board', 'Circuit board'],
+  ['steel_pipe', 'Steel pipe'], ['gunpowder', 'Gunpowder'], ['alcohol_bottle', 'Alcohol bottle'],
+  ['seeds_pack', 'Seed packet'], ['hammer', 'Hammer'], ['wrench', 'Wrench'],
+  ['lockpick_set', 'Lockpick set'], ['blueprint', 'Blueprint'], ['armor_vest', 'Ballistic vest'],
+  ['weapon_scope', 'Scope'], ['weapon_silencer', 'Silencer'], ['molotov', 'Molotov'],
+  ['barbed_wire', 'Barbed wire'], ['barrel', 'Barrel'],
+  ['tshirt', 'T-shirt'], ['tactical_jacket', 'Tactical jacket'], ['jeans', 'Jeans'],
+  ['police_pants', 'Police pants'], ['chest_rig', 'Chest rig'], ['tactical_pouch', 'Tactical pouch'],
+  ['small_bag', 'Small bag'], ['large_backpack', 'Large backpack'], ['boots', 'Combat boots'],
+  ['sneakers', 'Sneakers'], ['belt', 'Belt'], ['beanie', 'Beanie'], ['cap', 'Cap'],
+  ['boonie_hat', 'Boonie hat'], ['sunglasses', 'Sunglasses'], ['balaclava', 'Balaclava'],
+  ['water_collector', 'Water collector'], ['generator', 'Generator'],
+  ['cargo_weapon_case', 'Weapon case'], ['cargo_money_bag', 'Money bag'],
+  ['cargo_jewelry_box', 'Jewelry box'], ['cargo_art_statue', 'Gold statue'],
+  ['cargo_safe', 'Safe'],
 ];
 
 const ATTACK_BY_ITEM = {
@@ -101,86 +101,86 @@ function fmt(value, digits = 3) {
 export function mount(panel) {
   panel.innerHTML = `
     <div class="section-title">
-      <h2>Laboratório de Animação</h2>
-      <p>Simula cada personagem com qualquer arma ou item na mão. Revê os clips fotograma a fotograma, muda o ângulo da câmara e ajusta a pega para corrigir animações.</p>
+      <h2>Animation Lab</h2>
+      <p>Test each character holding any weapon or item. Step through each animation frame by frame, change the camera angle and adjust the item's position in the hand.</p>
     </div>
     <div class="lab-grid">
       <div class="lab-stage">
-        <canvas id="lab-canvas" aria-label="Pré-visualização 3D do personagem com item na mão"></canvas>
+        <canvas id="lab-canvas" aria-label="3D preview of the character holding an item"></canvas>
         <div class="lab-hud">
           <span id="lab-clip-label">Idle</span>
           <span id="lab-frame-label">0 / 0</span>
         </div>
       </div>
-      <aside class="lab-controls surface" aria-label="Controlos do laboratório">
+      <aside class="lab-controls surface" aria-label="Animation lab controls">
         <div class="lab-row">
-          <label class="lab-field">Personagem
+          <label class="lab-field">Character
             <select id="lab-character">
               ${CHARACTERS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
             </select>
           </label>
-          <label class="lab-field" id="lab-outfit-field">Fato
+          <label class="lab-field" id="lab-outfit-field">Outfit
             <select id="lab-outfit">
               <option value="base">Base</option>
-              <option value="civil" selected>Civil</option>
-              <option value="policia">Polícia</option>
-              <option value="tatico">Tático</option>
+              <option value="civil" selected>Civilian</option>
+              <option value="policia">Police</option>
+              <option value="tatico">Tactical</option>
             </select>
           </label>
         </div>
-        <label class="lab-field">Item na mão
+        <label class="lab-field">Item in hand
           <select id="lab-item">
-            <option value="">Sem item</option>
-            <optgroup label="Armas">
+            <option value="">No item</option>
+            <optgroup label="Weapons">
               ${WEAPONS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
             </optgroup>
-            <optgroup label="Itens">
+            <optgroup label="Items">
               ${ITEMS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
             </optgroup>
           </select>
         </label>
-        <p class="hint" id="lab-item-info">Sem item na mão.</p>
+        <p class="hint" id="lab-item-info">No item in hand.</p>
 
         <div class="lab-block">
-          <span class="lab-label">Animação</span>
+          <span class="lab-label">Animation</span>
           <div class="button-row" id="lab-clips"></div>
         </div>
 
         <div class="lab-block">
-          <span class="lab-label">Reprodução</span>
+          <span class="lab-label">Playback</span>
           <div class="button-row">
-            <button type="button" id="lab-play" aria-pressed="true">Pausa</button>
+            <button type="button" id="lab-play" aria-pressed="true">Pause</button>
             <button type="button" id="lab-prev">◀ −1</button>
             <button type="button" id="lab-next">+1 ▶</button>
-            <button type="button" id="lab-attack">Ataque da arma</button>
+            <button type="button" id="lab-attack">Weapon attack</button>
           </div>
-          <input type="range" id="lab-frame" min="0" max="0" step="1" value="0" aria-label="Fotograma">
+          <input type="range" id="lab-frame" min="0" max="0" step="1" value="0" aria-label="Frame">
           <div class="lab-inline">
-            <label class="lab-check"><input type="checkbox" id="lab-loop" checked> Repetir</label>
-            <label class="lab-check"><input type="checkbox" id="lab-treadmill" checked> Chão rolante</label>
-            <label class="lab-range">Velocidade <input type="range" id="lab-speed" min="0.1" max="1.6" step="0.05" value="1"><output id="lab-speed-out">1.00×</output></label>
+            <label class="lab-check"><input type="checkbox" id="lab-loop" checked> Loop</label>
+            <label class="lab-check"><input type="checkbox" id="lab-treadmill" checked> Moving floor</label>
+            <label class="lab-range">Speed <input type="range" id="lab-speed" min="0.1" max="1.6" step="0.05" value="1"><output id="lab-speed-out">1.00×</output></label>
           </div>
         </div>
 
         <div class="lab-block">
-          <span class="lab-label">Câmara</span>
+          <span class="lab-label">Camera</span>
           <div class="button-row">
-            <button type="button" data-cam="frente">Frente</button>
-            <button type="button" data-cam="lado">Lado</button>
+            <button type="button" data-cam="frente">Front</button>
+            <button type="button" data-cam="lado">Side</button>
             <button type="button" data-cam="3/4" aria-pressed="true">3/4</button>
-            <button type="button" data-cam="tras">Trás</button>
-            <button type="button" data-cam="mao">Mão (zoom)</button>
+            <button type="button" data-cam="tras">Back</button>
+            <button type="button" data-cam="mao">Hand (zoom)</button>
           </div>
         </div>
 
         <div class="lab-block">
-          <span class="lab-label">Pega do item</span>
+          <span class="lab-label">Item placement</span>
           <div class="lab-grid-3">
             ${['x', 'y', 'z'].map(axis => `<label class="lab-range">${axis.toUpperCase()} <input type="range" data-grip="pos-${axis}" min="-0.6" max="0.6" step="0.005" value="0"><output data-grip-out="pos-${axis}">0.000</output></label>`).join('')}
-            ${['x', 'y', 'z'].map(axis => `<label class="lab-range">Rot ${axis.toUpperCase()} <input type="range" data-grip="rot-${axis}" min="-180" max="180" step="1" value="0"><output data-grip-out="rot-${axis}">0°</output></label>`).join('')}
-            <label class="lab-range">Escala <input type="range" data-grip="scale" min="0.2" max="3" step="0.05" value="1.25"><output data-grip-out="scale">1.25×</output></label>
+            ${['x', 'y', 'z'].map(axis => `<label class="lab-range">Rotate ${axis.toUpperCase()} <input type="range" data-grip="rot-${axis}" min="-180" max="180" step="1" value="0"><output data-grip-out="rot-${axis}">0°</output></label>`).join('')}
+            <label class="lab-range">Scale <input type="range" data-grip="scale" min="0.2" max="3" step="0.05" value="1.25"><output data-grip-out="scale">1.25×</output></label>
           </div>
-          <button type="button" id="lab-grip-reset">Repor pega</button>
+          <button type="button" id="lab-grip-reset">Reset item position</button>
         </div>
       </aside>
     </div>`;
@@ -220,7 +220,7 @@ export function mount(panel) {
   fill.position.set(-5, 4, -5);
   scene.add(fill);
 
-  // Textura de grelha com marcas a cada 0,5 m para ver facilmente o contacto dos pés no chão rolante.
+  // Grid texture with marks every 0.5 m so you can easily see the feet touch the moving floor.
   const floorTexCanvas = document.createElement('canvas');
   floorTexCanvas.width = 256; floorTexCanvas.height = 256;
   const fctx = floorTexCanvas.getContext('2d');
@@ -255,7 +255,7 @@ export function mount(panel) {
   ring.position.y = 0.002;
   scene.add(ring);
 
-  // Distância de ciclo (m) por clip para o chão rolante acompanhar os pés a qualquer velocidade.
+  // Cycle distance (m) per clip so the moving floor follows the feet at any speed.
   const TREADMILL_CYCLE = { Walk: 1.388, Jog: 2.55, Run: 2.65, CrouchWalk: 1.18 };
   let treadmillDist = 0;
   let lastClipTime = 0;
@@ -323,11 +323,11 @@ export function mount(panel) {
   }
 
   function itemInfoText(id) {
-    if (!id) return 'Sem item na mão.';
+    if (!id) return 'No item in hand.';
     const weapon = ATTACK_BY_ITEM[id];
-    const kind = WEAPONS.some(([w]) => w === id) ? 'Arma' : 'Item';
-    const attack = weapon ? ` · clip de ataque: ${weapon}` : '';
-    return `${kind}${attack} · ajusta a pega abaixo se o modelo não encaixar na mão.`;
+    const kind = WEAPONS.some(([w]) => w === id) ? 'Weapon' : 'Item';
+    const attack = weapon ? ` · attack animation: ${weapon}` : '';
+    return `${kind}${attack} · adjust the placement below if the item does not sit right in the hand.`;
   }
 
   function evalMixerNow() {
@@ -347,7 +347,7 @@ export function mount(panel) {
     const t = action && duration > 0 ? (((action.time % duration) + duration) % duration) : 0;
     if (clipName === 'Jump' && duration > 0) {
       const u = Math.max(0, Math.min(1, t / duration));
-      // O clip UAL já eleva a anca (~0,30 m); somamos apenas o arco complementar para manter o enquadramento.
+      // The UAL clip already lifts the hips (~0.30 m); we add only the remaining arc to keep the model in frame.
       characterModel.position.y = 0.26 * Math.sin(Math.PI * u);
     } else {
       characterModel.position.y = 0;
@@ -407,7 +407,7 @@ export function mount(panel) {
       if (token !== itemToken || !characterModel) return;
       const hand = findHand(characterModel);
       if (!hand) {
-        itemInfo.textContent = 'Este personagem não tem o osso Arm.R para segurar itens.';
+        itemInfo.textContent = 'This character has no Arm.R bone to hold items.';
         return;
       }
       itemModel = skeletonClone(asset.scene);
@@ -419,7 +419,7 @@ export function mount(panel) {
       applyGrip();
       itemInfo.textContent = itemInfoText(itemName);
     } catch (error) {
-      if (token === itemToken) itemInfo.textContent = `Não foi possível carregar ${itemName}: ${error}`;
+      if (token === itemToken) itemInfo.textContent = `Could not load ${itemName}: ${error}`;
     }
   }
 
@@ -435,7 +435,7 @@ export function mount(panel) {
     action.time = frame / 24;
     action.paused = true;
     playing = false;
-    playBtn.textContent = 'Reproduzir';
+    playBtn.textContent = 'Play';
     playBtn.setAttribute('aria-pressed', 'false');
     frameSlider.value = String(frame);
     evalMixerNow();
@@ -530,7 +530,7 @@ export function mount(panel) {
       frame = 0;
     }
     action.paused = !playing;
-    playBtn.textContent = playing ? 'Pausa' : 'Reproduzir';
+    playBtn.textContent = playing ? 'Pause' : 'Play';
     playBtn.setAttribute('aria-pressed', String(playing));
   });
   prevBtn.addEventListener('click', () => setFrame(frame - 1));
@@ -623,6 +623,17 @@ export function mount(panel) {
       if (characterModel) renderer.render(scene, camera);
       return canvas.toDataURL('image/png');
     },
+    state() {
+      const quat = bone => bone.quaternion.toArray().map(n => Number(n.toFixed(3)));
+      return {
+        item: itemName, clip: clipName, frame,
+        hasRig: Boolean(handPoseRig), hasGrip: Boolean(grip),
+        armR: handPoseRig ? quat(handPoseRig.armR) : null,
+        upperR: handPoseRig ? quat(handPoseRig.upperR) : null,
+        foreR: handPoseRig ? quat(handPoseRig.foreR) : null,
+        carryState: handPoseRig ? handPoseRig.hasCarryState : null,
+      };
+    },
   };
 
   let last = performance.now();
@@ -646,7 +657,7 @@ export function mount(panel) {
   resize();
   requestAnimationFrame(frameLoop);
   void loadCharacter().catch(error => {
-    itemInfo.textContent = `Não foi possível carregar o personagem: ${error}`;
+    itemInfo.textContent = `Could not load the character: ${error}`;
   });
 
   return {

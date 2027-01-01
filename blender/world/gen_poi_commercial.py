@@ -1,18 +1,18 @@
-"""Gera 4 edifícios POI de Comércio & Lazer (Lote 22) da Zona Morta.
+"""Generates 4 commercial and leisure landmark buildings (Set 22) for Fallow.
 
-Uso (executar a partir de zona-morta/):
+Usage (run from zona-morta/):
     blender --background --python blender/world/gen_poi_commercial.py
     blender --background --python blender/world/gen_poi_commercial.py -- convenience_store nightclub_bar
 
-Convenções:
-- 1 unidade Blender = 1 metro, origem centrada na base, minY = 0.0000 em glTF.
-- Frente voltada para +Y em Blender (-Z em glTF), porta principal centrada em x = 0 (>= 1.4 m).
-- Flat shading, Principled BSDF sem texturas, importa lib.py sem a modificar.
-- Prefixos de cutaway obrigatórios em todos os objetos:
-  roof* (cobertura, platibandas, letreiros superiores, HVAC),
-  wall_ext_* (paredes exteriores, montras, toldos, colunas, apliques),
-  interior_* (chão, divisórias e mobiliário interior),
-  stair_ext_* (escadas, rampas e degraus exteriores).
+Conventions:
+- 1 Blender unit = 1 metre, origin at the centre of the base, minY = 0.0000 in glTF.
+- Front faces +Y in Blender (-Z in glTF), main door centred at x = 0 (>= 1.4 m).
+- Flat shading, Principled BSDF with no textures, imports lib.py without changing it.
+- Required cutaway prefixes on all objects:
+  roof* (roof, low roof walls, top signs, HVAC),
+  wall_ext_* (outer walls, shop windows, awnings, columns, wall lights),
+  interior_* (floor, dividers and interior furniture),
+  stair_ext_* (outside stairs, ramps and steps).
 """
 import os
 import sys
@@ -41,7 +41,7 @@ from lib import (  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
-# Materiais locais (sem alterar lib.py)
+# Local materials (without changing lib.py)
 # ---------------------------------------------------------------------------
 def _hex_rgba(hex_rgb):
     h = hex_rgb.lstrip("#")
@@ -54,7 +54,7 @@ def _hex_rgba(hex_rgb):
 
 
 def local_mat(name, hex_rgb, rough=0.85, metal=0.0, emission=0.0):
-    """Cria (ou reutiliza) material Principled BSDF local com cor hex RGB."""
+    """Creates (or reuses) a local Principled BSDF material with an RGB hex colour."""
     if name in bpy.data.materials:
         return bpy.data.materials[name]
     m = bpy.data.materials.new(name)
@@ -71,7 +71,7 @@ def local_mat(name, hex_rgb, rough=0.85, metal=0.0, emission=0.0):
 
 
 # ---------------------------------------------------------------------------
-# Auxiliares de malha (auto-contidos, coerentes com gen_buildings.py)
+# Mesh helpers (self-contained, consistent with gen_buildings.py)
 # ---------------------------------------------------------------------------
 def _append_box(verts, faces, cx, cy, cz, sx, sy, sz, skip_face=None):
     hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
@@ -158,7 +158,7 @@ def rooftop_hvac(prefix, x, y, z_base, w, d, h, body_m, trim_m,
         cyl(f"{prefix}_fan", r, 0.08, (x, y, zb + h + 0.04), trim_m, verts=fan_verts)
         box(f"{prefix}_fan_bar", (r * 1.9, 0.05, 0.03),
             (x, y, zb + h + 0.095), trim_m)
-    # Grelha lateral no lado -X e +X para volume em vista 3/4
+    # Side grille on the -X and +X sides for depth in the 3/4 view
     gv, gf = [], []
     for i in range(3):
         gz = zb + h * (0.28 + i * 0.22)
@@ -361,7 +361,7 @@ def sloped_awning(prefix, x, y_wall, z_top, w, proj, drop,
 
 def striped_awning(prefix, x, y_wall, z_top, w, proj, drop,
                    mats_seq, frame_m, num_stripes=9, brackets=4):
-    """Toldo inclinado com faixas alternadas de cor (sem z-fighting)."""
+    """Sloped awning with alternating colour stripes (no flicker from overlapping faces)."""
     y0, y1 = y_wall, y_wall + proj
     z0, z1 = z_top, z_top - drop
     t = 0.08
@@ -378,7 +378,7 @@ def striped_awning(prefix, x, y_wall, z_top, w, proj, drop,
         sx = x - w * 0.5 + sw * (i + 0.5)
         profile_x(f"{prefix}_s{i}", pts, sw, x_center=sx, mat_ref=mats_seq[i % len(mats_seq)])
     box(f"{prefix}_bar", (w + 0.06, 0.07, 0.08), (x, y0 + 0.035, z0 - 0.02), frame_m)
-    # Trim inferior discreto na aba
+    # Subtle bottom trim on the flap
     box(f"{prefix}_hem", (w + 0.04, 0.04, 0.04), (x, y1 - 0.035, z1 - 0.25), frame_m)
     for i in range(brackets):
         bx = x - w * 0.44 + (w * 0.88) * i / max(1, brackets - 1)
@@ -410,7 +410,7 @@ def wall_sconce(prefix, x, y, z, side, mount_m, glow_m, along="X"):
 
 def interior_shelf(prefix, x, y, z_base, w, d, h, frame_m, shelf_m,
                    stock_m1=None, stock_m2=None, stock_m3=None, levels=3, along="X"):
-    """Estante interior/gôndola parametrizada com orientação X ou Y."""
+    """Parametric interior shelf/display unit with X or Y orientation."""
     def pt(u, v, z):
         return (x + u, y + v, z) if along == "X" else (x + v, y + u, z)
 
@@ -444,7 +444,7 @@ def interior_shelf(prefix, x, y, z_base, w, d, h, frame_m, shelf_m,
             step_u = (w - 0.24) / float(slots)
             for si in range(slots):
                 if (li + si) % 5 == 4:
-                    continue  # pequeno espaço gasto/saqueado
+                    continue  # small worn/looted space
                 mi = (li * 2 + si) % len(stock_mats)
                 u = -w * 0.5 + 0.12 + step_u * (si + 0.5)
                 bh = 0.20 + 0.06 * ((li + si) % 2)
@@ -459,7 +459,7 @@ def interior_shelf(prefix, x, y, z_base, w, d, h, frame_m, shelf_m,
 
 
 def tile_floor(prefix, w, d, z_top, thick, mat_a, mat_b, nx, ny):
-    """Pavimento em grelha/xadrez com 2 materiais (apenas face superior, zero z-fighting)."""
+    """Grid/checkerboard floor with 2 materials (top face only, no flicker from overlapping faces)."""
     va, fa = [], []
     vb, fb = [], []
     tw = w / float(nx)
@@ -479,7 +479,7 @@ def tile_floor(prefix, w, d, z_top, thick, mat_a, mat_b, nx, ny):
 
 
 def stair_flight(prefix, x, y, z, run, rise, width, steps, tread_m, rail_m, along_y=False):
-    """Lanço exterior de escadas com degraus, longarinas laterais e corrimão."""
+    """Outside stair flight with steps, side beams and handrail."""
     def pt(u, v, h):
         return (x - v, y + u, z + h) if along_y else (x + u, y + v, z + h)
 
@@ -492,7 +492,7 @@ def stair_flight(prefix, x, y, z, run, rise, width, steps, tread_m, rail_m, alon
         _append_box(v, f, p[0], p[1], p[2], sx, sy, 0.08)
     make_mesh(f"{prefix}_steps", v, f, mat_ref=tread_m)
 
-    # Corta qualquer canto inferior de longarina que passe abaixo de z=0 (garante minY = 0.0000)
+    # Cuts any lower side beam corner that goes below z=0 (ensures minY = 0.0000)
     pv, pf = [], []
     length = math.hypot(run, rise)
     pitch = -math.atan2(rise, run)
@@ -516,7 +516,7 @@ def stair_flight(prefix, x, y, z, run, rise, width, steps, tread_m, rail_m, alon
 
 
 def exterior_landing(prefix, x, y, z, w, d, deck_m, rail_m, open_sides=()):
-    """Patamar metálico com colunas até ao chão e guarda-corpos."""
+    """Metal landing with columns down to the ground and railings."""
     box(f"{prefix}_deck", (w, d, 0.12), (x, y, z - 0.06), deck_m)
     pv, pf = [], []
     hx, hy = w * 0.5 - 0.04, d * 0.5 - 0.04
@@ -543,7 +543,7 @@ def exterior_landing(prefix, x, y, z, w, d, deck_m, rail_m, open_sides=()):
 
 def _wall_side_with_opening(name, x_center, width_y, thick_x, height, base_z,
                             mat_ref, door_y=0.0, door_w=2.4, door_h=2.7):
-    """Parede lateral (paralela ao eixo Y) com vão de portão/porta."""
+    """Side wall (parallel to the Y axis) with a gate/door opening."""
     y_min, y_max = -width_y * 0.5, width_y * 0.5
     o_min, o_max = door_y - door_w * 0.5, door_y + door_w * 0.5
     l1 = o_min - y_min
@@ -560,7 +560,7 @@ def _wall_side_with_opening(name, x_center, width_y, thick_x, height, base_z,
 
 
 # ---------------------------------------------------------------------------
-# 1. CONVENIENCE STORE (~10.4 x 9.2 x 4.8 m) — Loja de Conveniência 24h (T1)
+# 1. CONVENIENCE STORE (~10.4 x 9.2 x 4.8 m) — 24h convenience store (T1)
 # ---------------------------------------------------------------------------
 def convenience_store():
     reset_scene()
@@ -589,22 +589,22 @@ def convenience_store():
     top_z = base_z + H
     hw, hd = W * 0.5, D * 0.5
 
-    # Soco/passeio e pavimento claro em grelha (opaco no cutaway)
+    # Base/sidewalk and light grid floor (opaque in cutaway)
     box("interior_slab", (10.28, 8.28, base_z), (0.0, 0.0, base_z * 0.5), conc_d)
     box("interior_floor_base", (W - 0.34, D - 0.34, 0.036), (0.0, 0.0, base_z + 0.018), tile_b)
     tile_floor("interior_floor", W - 0.34, D - 0.34, base_z + 0.04, 0.04, tile_a, tile_b, 8, 6)
-    # Tapete escuro à entrada
+    # Dark doormat at the entrance
     box("interior_entry_mat", (2.10, 0.90, 0.014), (0.0, hd - 0.85, base_z + 0.047), metal)
-    # Degrau frontal largo para acesso ao soco
+    # Wide front step up to the base
     box("stair_ext_entry_step", (2.80, 0.34, 0.11), (0.0, hd + 0.28, 0.055), conc)
 
-    # Paredes exteriores (vão de porta dupla central x=0 com 2.24 m de largura)
+    # Outer walls (central double door opening at x=0, 2.24 m wide)
     wall_front("wall_ext_front", W, 0.30, H, base_z, wall, hd - 0.15, 2.24, 2.52, 0.0)
     box("wall_ext_back", (W, 0.30, H), (0.0, -(hd - 0.15), base_z + H * 0.5), wall)
     box("wall_ext_l", (0.30, D - 0.60, H), (-(hw - 0.15), 0.0, base_z + H * 0.5), wall)
     box("wall_ext_r", (0.30, D - 0.60, H), (hw - 0.15, 0.0, base_z + H * 0.5), wall)
 
-    # Pilastras de canto + embasamento escuro sob montras + 3 faixas desbotadas horizontais
+    # Flat corner columns + dark base under shop windows + 3 faded horizontal stripes
     pv, pf = [], []
     for sx in (-1.0, 1.0):
         for sy in (-1.0, 1.0):
@@ -617,7 +617,7 @@ def convenience_store():
                     skip_face="-X" if sx > 0 else "+X")
     make_mesh("wall_ext_dado_pilasters", pv, pf, mat_ref=conc_d)
 
-    # Friso tri-cor desbotado ao longo da fachada superior e laterais (verde / bege / vermelho-ferrugem)
+    # Faded three-colour band along the upper front and sides (green / beige / rust red)
     for tag, bm, zb in (("g", green_f, 3.16), ("b", beige_f, 3.02), ("r", rust_f, 2.88)):
         fv, ff = [], []
         _append_box(fv, ff, 0.0, hd + 0.032, base_z + zb, W + 0.12, 0.06, 0.13, skip_face="-Y")
@@ -626,39 +626,39 @@ def convenience_store():
         _append_box(fv, ff, hw + 0.032, 0.0, base_z + zb, 0.06, D + 0.12, 0.13, skip_face="-X")
         make_mesh(f"wall_ext_stripe_{tag}", fv, ff, mat_ref=bm)
 
-    # Porta dupla envidraçada central (x=0) e montras largas com mullions
+    # Central glazed double door (x=0) and wide shop windows with mullions
     double_glass_door("wall_ext_door", 0.0, hd, base_z, 2.20, 2.50, +1.0,
                       glass_lit, metal, chrome, kick_h=0.34, transom_h=0.36)
     for tag, sx in (("l", -1.0), ("r", 1.0)):
         storefront_bay(f"wall_ext_storefront_{tag}", sx * 3.10, hd, base_z + 1.62,
                        2.92, 1.88, +1.0, glass, metal, mullions=2, transom_h=0.36)
-    # Cartazes de promoção gastos no interior dos vidros das montras
+    # Worn promotion posters inside the shop window glass
     wall_quad("wall_ext_poster_l1", -3.55, hd + 0.028, base_z + 1.82, 0.56, 0.72, "X", +1.0, rust_f)
     wall_quad("wall_ext_poster_l2", -2.55, hd + 0.028, base_z + 1.56, 0.48, 0.62, "X", +1.0, beige_f)
     wall_quad("wall_ext_poster_r1", 2.58, hd + 0.028, base_z + 1.82, 0.56, 0.72, "X", +1.0, green_f)
     wall_quad("wall_ext_poster_r2", 3.60, hd + 0.028, base_z + 1.48, 0.52, 0.54, "X", +1.0, amber)
 
-    # Toldo inclinado com 3 faixas alternadas desbotadas (verde / bege / vermelho-ferrugem)
+    # Sloped awning with 3 alternating faded stripes (green / beige / rust red)
     striped_awning("wall_ext_awning", 0.0, hd, base_z + 2.82, 9.20, 0.96, 0.32,
                    (green_f, beige_f, rust_f), metal, num_stripes=9, brackets=4)
 
-    # Apliques de parede fora do toldo nos pilares frontais + câmara CCTV abaixo do toldo
+    # Wall lights outside the awning on the front pillars + CCTV camera below the awning
     wall_sconce("wall_ext_sconce_l", -4.74, hd, base_z + 2.08, +1.0, metal, amber)
     wall_sconce("wall_ext_sconce_r", 4.74, hd, base_z + 2.08, +1.0, metal, amber)
     cctv_camera("wall_ext_cctv", 4.65, hd + 0.04, base_z + 2.38, metal, conc, metal_l, rot_z=math.radians(24.0))
 
-    # Máquina de gelo encostada à parede lateral direita (+X) + caixotes de garrafas
+    # Ice machine against the right side wall (+X) + bottle crates
     ix, iy = hw + 0.28, 1.35
     box("wall_ext_ice_body", (0.56, 1.28, 1.48), (ix, iy, base_z + 0.74), beige_f)
     box("wall_ext_ice_trim", (0.58, 1.30, 0.14), (ix, iy, base_z + 1.44), ice_blue)
     rbox("wall_ext_ice_lid", (0.48, 1.20, 0.08), (ix + 0.05, iy, base_z + 1.22),
          ice_blue, rot=(0.0, math.radians(16.0), 0.0))
     box("wall_ext_ice_vent", (0.05, 0.72, 0.42), (ix + 0.28, iy, base_z + 0.40), metal)
-    # 2 caixotes empilhados junto à máquina de gelo
+    # 2 stacked crates by the ice machine
     box("wall_ext_crate_a", (0.48, 0.62, 0.34), (hw + 0.28, 0.18, base_z + 0.17), crate_m)
     box("wall_ext_crate_b", (0.46, 0.58, 0.32), (hw + 0.28, 0.16, base_z + 0.50), rust_f)
 
-    # Janelas altas laterais + porta de serviço traseira com pala + quadro elétrico
+    # Tall side windows + back service door with canopy + electrical panel
     detailed_window("wall_ext_win_l", -hw, -1.55, base_z + 2.25, 1.65, 0.68, "Y", -1.0,
                     glass, metal, sill_m=conc_d, lintel_m=conc_d, muntins="v")
     detailed_window("wall_ext_win_r", hw, -1.85, base_z + 2.25, 1.65, 0.68, "Y", +1.0,
@@ -668,13 +668,13 @@ def convenience_store():
          metal, rot=(math.radians(14.0), 0.0, 0.0))
     box("wall_ext_elec_box", (0.50, 0.16, 0.68), (2.75, -(hd + 0.08), base_z + 1.48), metal_l)
 
-    # Cobertura plana com platibanda (tudo roof_*)
+    # Flat roof with low roof wall (all roof_*)
     par_z, cop_top = parapet_roof(
         "roof_conv", 10.14, 8.14, top_z, slab_t=0.22, par_h=0.40, par_t=0.22,
         roof_m=roof_m, par_m=wall, cop_m=metal,
     )
 
-    # Letreiro retangular luminoso no topo frontal (roof_conv_sign*) com 3 faixas e "24H"
+    # Lit rectangular sign on the front top (roof_conv_sign*) with 3 stripes and "24H"
     sy = hd + 0.14
     sz = par_z + 0.54
     box("roof_conv_sign_frame", (5.80, 0.26, 0.98), (0.0, sy, sz), metal)
@@ -682,7 +682,7 @@ def convenience_store():
     wall_quad("roof_conv_sign_st_g", -0.68, sy + 0.168, sz + 0.20, 3.85, 0.15, "X", +1.0, green_f)
     wall_quad("roof_conv_sign_st_b", -0.68, sy + 0.168, sz + 0.02, 3.85, 0.13, "X", +1.0, beige_f)
     wall_quad("roof_conv_sign_st_r", -0.68, sy + 0.168, sz - 0.16, 3.85, 0.15, "X", +1.0, rust_f)
-    # Emblema "24" em bloco à direita do letreiro
+    # Block "24" emblem to the right of the sign
     box("roof_conv_sign_badge", (1.12, 0.06, 0.62), (1.96, sy + 0.17, sz), green_f)
     wall_quad("roof_conv_sign_badge_in", 1.96, sy + 0.205, sz, 0.96, 0.46, "X", +1.0, rust_f)
     wall_quad("roof_conv_sign_bar1", 1.72, sy + 0.212, sz, 0.18, 0.30, "X", +1.0, beige_f)
@@ -693,28 +693,28 @@ def convenience_store():
         box(f"roof_conv_lamp_head_{lx:.1f}", (0.20, 0.16, 0.09), (lx, sy + 0.32, sz + 0.49), metal)
         box(f"roof_conv_lamp_glow_{lx:.1f}", (0.16, 0.12, 0.04), (lx, sy + 0.32, sz + 0.44), amber)
 
-    # Unidades de telhado (AC, exaustor, alçapão)
+    # Roof units (AC, extractor, hatch)
     rooftop_hvac("roof_conv_ac", 2.45, -1.65, par_z, 1.56, 1.12, 0.68,
                  metal_l, metal, duct_dir=(-1.0, 0.0), duct_len=1.25)
     roof_exhaust_vent("roof_conv_vent", -2.95, -1.95, par_z, 0.26, 0.48, metal_l, metal)
     box("roof_conv_hatch", (0.96, 0.96, 0.22), (-0.85, -2.55, par_z + 0.11), metal)
 
-    # Interior (interior_*): balcão de caixa frontal-esquerdo, 2 gôndolas paralelas e arca frigorífica traseira
+    # Interior (interior_*): front-left checkout counter, 2 parallel shelves and back freezer
     fz = base_z + 0.04
-    # Balcão em L no canto frontal esquerdo (deixa corredor central x=0 com > 2.6 m!)
+    # L-shaped counter in the front left corner (leaves a central aisle at x=0 with > 2.6 m!)
     box("interior_counter_main", (2.35, 0.70, 0.94), (-3.15, 1.75, fz + 0.47), wood_d)
     box("interior_counter_top", (2.45, 0.80, 0.07), (-3.15, 1.75, fz + 0.975), beige_f)
     box("interior_counter_ret", (0.68, 1.15, 0.94), (-3.98, 2.55, fz + 0.47), wood_d)
     box("interior_counter_reg", (0.44, 0.38, 0.28), (-2.65, 1.75, fz + 1.15), metal)
     box("interior_counter_screen", (0.28, 0.06, 0.22), (-2.65, 1.62, fz + 1.32), glass_lit)
-    # Pequeno expositor de snacks encostado à frente do balcão
+    # Small snack display against the front of the counter
     box("interior_counter_rack", (1.20, 0.24, 0.62), (-3.35, 2.22, fz + 0.31), rust_f)
-    # Prateleira traseira de tabaco atrás do balcão
+    # Back tobacco shelf behind the counter
     interior_shelf("interior_behind_counter", -4.22, -0.35, fz, 1.95, 0.46, 1.75,
                    metal, metal_l, stock_m1=rust_f, stock_m2=beige_f, stock_m3=green_f,
                    levels=3, along="Y")
 
-    # 2 gôndolas baixas paralelas orientadas em Y (corredor entre elas = 1.46 m!)
+    # 2 low parallel shelves running along Y (aisle between them = 1.46 m!)
     interior_shelf("interior_gondola_a", 1.10, 0.20, fz, 2.65, 0.54, 1.38,
                    metal, beige_f, stock_m1=green_f, stock_m2=rust_f, stock_m3=amber,
                    levels=3, along="Y")
@@ -722,7 +722,7 @@ def convenience_store():
                    metal, beige_f, stock_m1=crate_m, stock_m2=beige_f, stock_m3=rust_f,
                    levels=3, along="Y")
 
-    # Arca frigorífica de bebidas encostada à parede traseira
+    # Drinks freezer against the back wall
     cx, cy = 0.0, -(hd - 0.56)
     box("interior_cooler_body", (6.20, 0.78, 2.02), (cx, cy, fz + 1.01), beige_f)
     box("interior_cooler_trim", (6.24, 0.80, 0.18), (cx, cy, fz + 2.00), ice_blue)
@@ -739,7 +739,7 @@ def convenience_store():
 
 
 # ---------------------------------------------------------------------------
-# 2. HARDWARE STORE (~12.4 x 10.2 x 5.4 m) — Ferragens & Equipamentos (T1/T2)
+# 2. HARDWARE STORE (~12.4 x 10.2 x 5.4 m) — Hardware & equipment (T1/T2)
 # ---------------------------------------------------------------------------
 def hardware_store():
     reset_scene()
@@ -765,22 +765,22 @@ def hardware_store():
     top_z = base_z + H
     hw, hd = W * 0.5, D * 0.5
 
-    # Soco + piso betão industrial + faixas amarelas de zona de carga
+    # Base + industrial concrete floor + yellow loading zone stripes
     box("interior_slab", (11.66, 9.66, base_z), (0.0, 0.0, base_z * 0.5), conc_d)
     box("interior_floor", (W - 0.36, D - 0.36, 0.04), (0.0, 0.0, base_z + 0.02), conc)
-    # Faixas de segurança junto ao portão lateral de carga (-X)
+    # Safety stripes by the side loading gate (-X)
     box("interior_hazard_a", (0.14, 3.40, 0.012), (-hw + 1.10, -0.70, base_z + 0.046), yellow)
     box("interior_hazard_b", (0.90, 0.14, 0.012), (-hw + 0.65, 1.00, base_z + 0.046), yellow)
     box("interior_hazard_c", (0.90, 0.14, 0.012), (-hw + 0.65, -2.40, base_z + 0.046), yellow)
 
-    # Paredes exteriores (vão frontal x=0 com 2.26 m; vão lateral -X de carga com 2.60 m)
+    # Outer walls (front opening at x=0, 2.26 m; side loading opening at -X, 2.60 m)
     wall_front("wall_ext_front", W, 0.32, H, base_z, wall, hd - 0.16, 2.26, 2.58, 0.0)
     box("wall_ext_back", (W, 0.32, H), (0.0, -(hd - 0.16), base_z + H * 0.5), wall)
     _wall_side_with_opening("wall_ext_l", -(hw - 0.16), D - 0.64, 0.32, H, base_z,
                             wall, door_y=-0.70, door_w=2.60, door_h=2.76)
     box("wall_ext_r", (0.32, D - 0.64, H), (hw - 0.16, 0.0, base_z + H * 0.5), wall)
 
-    # Embasamento de betão + pilastras de canto
+    # Concrete base + flat corner columns
     dv, df = [], []
     for sx in (-1.0, 1.0):
         for sy in (-1.0, 1.0):
@@ -793,7 +793,7 @@ def hardware_store():
         _append_box(dv, df, sx * 3.35, hd + 0.025, base_z + 0.36, 4.30, 0.07, 0.72, skip_face="-Y")
     make_mesh("wall_ext_dado_pilasters", dv, df, mat_ref=conc_d)
 
-    # Nervuras verticais de chapa canelada nas fachadas (+X, -Y e topo frontal)
+    # Vertical corrugated sheet ribs on the fronts (+X, -Y and front top)
     rv, rf = [], []
     for y in (-3.6, -2.7, -1.8, -0.9, 0.0, 0.9, 1.8, 2.7, 3.6):
         _append_box(rv, rf, hw + 0.035, y, base_z + 2.08, 0.06, 0.12, 2.52, skip_face="-X")
@@ -803,7 +803,7 @@ def hardware_store():
         _append_box(rv, rf, x, hd + 0.028, base_z + 3.24, 0.10, 0.05, 0.56, skip_face="-Y")
     make_mesh("wall_ext_corrugation", rv, rf, mat_ref=rib_m)
 
-    # Faixa horizontal laranja-ferrugem desbotada em toda a volta
+    # Faded rust-orange horizontal stripe all around
     ov, of = [], []
     _append_box(ov, of, 0.0, hd + 0.042, base_z + 2.86, W + 0.14, 0.08, 0.40, skip_face="-Y")
     _append_box(ov, of, 0.0, -(hd + 0.042), base_z + 2.86, W + 0.14, 0.08, 0.40, skip_face="+Y")
@@ -811,21 +811,21 @@ def hardware_store():
     _append_box(ov, of, hw + 0.042, 0.0, base_z + 2.86, 0.08, D + 0.14, 0.40, skip_face="-X")
     make_mesh("wall_ext_orange_band", ov, of, mat_ref=orange)
 
-    # Porta principal dupla metálica em +Y (x=0)
+    # Metal double main door at +Y (x=0)
     framed_door("wall_ext_door", 0.0, hd, base_z, 2.20, 2.52, +1.0,
                 orange_d, metal, chrome, bars=0, double_split=True)
-    # Visores estreitos nas 2 folhas
+    # Narrow vision panels in both leaves
     for sgn in (-1.0, 1.0):
         wall_quad(f"wall_ext_door_lite_{sgn:+.0f}", sgn * 0.52, hd + 0.06, base_z + 1.66,
                   0.42, 0.64, "X", +1.0, glass)
-    # Pala metálica industrial sobre entrada + foco
+    # Industrial metal canopy over the entrance + light
     rbox("wall_ext_front_canopy", (3.60, 0.64, 0.09), (0.0, hd + 0.30, base_z + 2.74),
          metal, rot=(math.radians(10.0), 0.0, 0.0))
     wall_sconce("wall_ext_sconce_l", -1.42, hd, base_z + 2.25, +1.0, metal, amber)
     wall_sconce("wall_ext_sconce_r", 1.42, hd, base_z + 2.25, +1.0, metal, amber)
     box("stair_ext_entry_step", (2.80, 0.34, 0.12), (0.0, hd + 0.28, 0.06), conc)
 
-    # Montra gradeada à esquerda (x = -3.35)
+    # Barred shop window on the left (x = -3.35)
     storefront_bay("wall_ext_storefront_l", -3.35, hd, base_z + 1.72, 2.96, 1.82, +1.0,
                    glass, metal, mullions=2, transom_h=0.34)
     gv, gf = [], []
@@ -836,44 +836,44 @@ def hardware_store():
         _append_box(gv, gf, -3.35, hd + 0.115, bz, 3.06, 0.055, 0.055, skip_face="-Y")
     make_mesh("wall_ext_storefront_grille", gv, gf, mat_ref=metal)
 
-    # Direita da fachada: janela alta horizontal gradeada + expositor de tubos
+    # Right side of the front: tall wide barred window + pipe display
     detailed_window("wall_ext_win_r", 3.35, hd, base_z + 2.02, 2.40, 0.96, "X", +1.0,
                     glass, metal, sill_m=conc_d, lintel_m=conc_d, muntins="v")
-    # Rack exterior baixo com tubos metálicos
+    # Low outside rack with metal pipes
     box("wall_ext_pipe_rack_l", (0.14, 0.42, 0.68), (2.45, hd + 0.22, base_z + 0.34), orange_d)
     box("wall_ext_pipe_rack_r", (0.14, 0.42, 0.68), (4.25, hd + 0.22, base_z + 0.34), orange_d)
     for k, (dy, dz) in enumerate(((0.14, 0.52), (0.30, 0.52), (0.22, 0.64))):
         cyl(f"wall_ext_pipe_{k}", 0.055, 2.15, (3.35, hd + dy, base_z + dz),
             metal_l if k != 1 else orange, verts=6, rot=(0.0, math.pi * 0.5, 0.0))
 
-    # Portão de carga metálico lateral (-X) + rampa/degraus exteriores (stair_ext_*)
+    # Side metal loading gate (-X) + outside ramp/steps (stair_ext_*)
     framed_door("wall_ext_cargo_gate", -hw, -0.70, base_z, 2.54, 2.70, -1.0,
                 rib_m, metal, bars=3, along="Y")
-    # Rampa/plataforma lateral de carga em -X (encostada ao soco em -5.83 sem z-fighting!)
+    # Side loading ramp/platform at -X (against the base at -5.83 without flicker from overlapping faces!)
     box("stair_ext_dock_plat", (0.72, 3.00, base_z), (-5.83 - 0.36, -0.70, base_z * 0.5), conc)
-    # Rampa inclinada para carrinhos em -Y da plataforma
+    # Sloped trolley ramp on the -Y side of the platform
     ramp_pts = [(-3.70, 0.0), (-2.20, 0.0), (-2.20, base_z), (-3.70, 0.02)]
     profile_x("stair_ext_dock_ramp", ramp_pts, 0.70, x_center=-5.83 - 0.36, mat_ref=conc_d)
-    # 2 degraus de acesso à plataforma pelo lado +Y
+    # 2 steps up to the platform on the +Y side
     box("stair_ext_dock_step1", (0.70, 0.32, 0.16), (-5.83 - 0.36, 0.96, 0.08), conc)
     box("stair_ext_dock_step2", (0.70, 0.32, 0.09), (-5.83 - 0.36, 1.28, 0.045), conc_d)
-    # Guarda-corpos/pilaretes de proteção fora da rampa e degraus
+    # Railings/protective posts outside the ramp and steps
     for by in (-3.92, 1.62):
         cyl(f"wall_ext_bollard_{by:.2f}", 0.13, 0.88, (-5.83 - 0.62, by, 0.44), orange, verts=8)
-    # Pala do portão de carga
+    # Loading gate canopy
     rbox("wall_ext_cargo_canopy", (0.76, 3.10, 0.08), (-hw - 0.36, -0.70, base_z + 2.94),
          metal, rot=(0.0, math.radians(-14.0), 0.0))
 
-    # Porta de serviço traseira + janela alta lateral direita
+    # Back service door + tall right side window
     framed_door("wall_ext_back_door", 2.95, -hd, base_z, 1.18, 2.18, -1.0, metal_l, metal, chrome)
     detailed_window("wall_ext_win_side_r", hw, -1.40, base_z + 2.38, 2.40, 0.82, "Y", +1.0,
                     glass, metal, sill_m=conc_d, lintel_m=conc_d, muntins="v")
 
-    # Telhado ligeiramente inclinado (mais alto à frente +Y) — tudo roof_hw_*
+    # Slightly sloped roof (higher at the front +Y) — all roof_hw_*
     rx = hw + 0.24
     rz_f = top_z + 0.48
     rz_b = top_z + 0.08
-    # Fecho / empenas entre top_z das paredes e o telhado inclinado (sem vão preto!)
+    # Closure / triangular roof ends between the wall top_z and the sloped roof (no black gap!)
     box("roof_hw_apron_f", (W + 0.36, 0.24, rz_f - top_z + 0.06),
         (0.0, hd - 0.06, top_z + (rz_f - top_z) * 0.5 + 0.01), wall)
     box("roof_hw_apron_b", (W + 0.36, 0.24, rz_b - top_z + 0.06),
@@ -883,13 +883,13 @@ def hardware_store():
         profile_x(f"roof_hw_apron_{tag}", apron_pts, 0.26, x_center=sgn * (hw - 0.06), mat_ref=wall)
     slope_pts = [(-hd - 0.24, rz_b), (hd + 0.24, rz_f), (hd + 0.24, rz_f + 0.22), (-hd - 0.24, rz_b + 0.22)]
     profile_x("roof_hw_slab", slope_pts, W + 0.48, x_center=0.0, mat_ref=roof_m)
-    # Nervuras longitudinais metálicas na água inclinada
+    # Metal lengthwise ribs on the sloped roof
     pitch_r = math.atan2(rz_f - rz_b, D + 0.48)
     nv, nf = [], []
     for nx in (-4.8, -3.6, -2.4, -1.2, 0.0, 1.2, 2.4, 3.6, 4.8):
         rbox(f"roof_hw_rib_{nx:.1f}", (0.10, D + 0.44, 0.08),
              (nx, 0.0, (rz_f + rz_b) * 0.5 + 0.25), metal, rot=(pitch_r, 0.0, 0.0))
-    # Platibanda frontal e laterais baixas
+    # Front low roof wall and low sides
     box("roof_hw_parapet_f", (W + 0.48, 0.26, 0.52), (0.0, hd + 0.11, rz_f + 0.34), wall)
     box("roof_hw_coping_f", (W + 0.56, 0.34, 0.08), (0.0, hd + 0.11, rz_f + 0.64), orange)
     for tag, sgn in (("l", -1.0), ("r", 1.0)):
@@ -897,7 +897,7 @@ def hardware_store():
                    (hd + 0.24, rz_f + 0.52), (-hd - 0.24, rz_b + 0.38)]
         profile_x(f"roof_hw_parapet_{tag}", par_pts, 0.24, x_center=sgn * (rx - 0.12), mat_ref=metal)
 
-    # 2 extratores industriais e tubos no telhado
+    # 2 industrial extractors and pipes on the roof
     roof_z_mid = (rz_f + rz_b) * 0.5 + 0.22
     roof_exhaust_vent("roof_hw_extr_l", -3.20, -1.40, roof_z_mid - 0.06, 0.42, 0.52, metal_l, metal)
     roof_exhaust_vent("roof_hw_extr_r", 3.10, -1.40, roof_z_mid - 0.06, 0.42, 0.52, metal_l, metal)
@@ -906,14 +906,14 @@ def hardware_store():
         box(f"roof_hw_pipe_sup_{px:.1f}", (0.14, 0.32, 0.16), (px, -2.55, roof_z_mid - 0.16), orange_d)
     rooftop_hvac("roof_hw_ac", 0.0, -0.35, roof_z_mid - 0.02, 1.60, 1.12, 0.66, conc, metal)
 
-    # Letreiro superior grande com SILHUETA 3D DE CHAVE INGLESA (roof_hw_sign*)
+    # Large top sign with a 3D WRENCH SILHOUETTE (roof_hw_sign*)
     sy = hd + 0.18
     sz = rz_f + 0.62
     box("roof_hw_sign_frame", (6.20, 0.26, 1.08), (0.0, sy, sz), metal)
     box("roof_hw_sign_board", (5.92, 0.30, 0.90), (0.0, sy + 0.01, sz), conc_d)
     wall_quad("roof_hw_sign_band", 0.55, sy + 0.17, sz - 0.16, 4.10, 0.22, "X", +1.0, orange)
     wall_quad("roof_hw_sign_txt", 0.55, sy + 0.17, sz + 0.16, 3.60, 0.18, "X", +1.0, chrome)
-    # Silhueta 3D de chave inglesa à esquerda do letreiro (inclinada a 25°, limpa)
+    # 3D wrench silhouette to the left of the sign (tilted 25°, clean)
     wx, wy, wz = -1.96, sy + 0.19, sz - 0.03
     ang_w = math.radians(24.0)
     ca, sa = math.cos(ang_w), math.sin(ang_w)
@@ -927,13 +927,13 @@ def hardware_store():
         box(f"roof_hw_lamp_arm_{lx:.1f}", (0.06, 0.36, 0.06), (lx, sy + 0.20, sz + 0.58), metal)
         box(f"roof_hw_lamp_glow_{lx:.1f}", (0.22, 0.14, 0.06), (lx, sy + 0.34, sz + 0.52), amber)
 
-    # Interior (interior_*): balcão, 2 estantes altas de materiais e zona de pranchas de madeira
+    # Interior (interior_*): counter, 2 tall material shelves and a lumber area
     fz = base_z + 0.04
     box("interior_counter_base", (3.20, 0.78, 0.96), (3.10, 2.05, fz + 0.48), wood_d)
     box("interior_counter_top", (3.30, 0.88, 0.08), (3.10, 2.05, fz + 1.00), orange)
     box("interior_counter_reg", (0.44, 0.36, 0.26), (2.25, 2.05, fz + 1.17), metal)
 
-    # 2 estantes altas de ferramentas/materiais (pallet racks laranja/metal)
+    # 2 tall tool/material shelves (orange/metal pallet racks)
     interior_shelf("interior_rack_r", 4.60, -1.05, fz, 3.85, 0.82, 2.30,
                    orange, wood, stock_m1=metal_l, stock_m2=orange_d, stock_m3=wood_l,
                    levels=4, along="Y")
@@ -941,14 +941,14 @@ def hardware_store():
                    orange, wood, stock_m1=yellow, stock_m2=metal, stock_m3=wood_l,
                    levels=4, along="Y")
 
-    # Zona de pranchas de madeira sobre cavaletes ao fundo
+    # Lumber area on sawhorses at the back
     lx, ly = 1.45, -3.55
     for dx in (-1.35, 0.0, 1.35):
         box(f"interior_horse_{dx:.2f}", (0.14, 0.88, 0.42), (lx + dx, ly, fz + 0.21), metal)
     box("interior_lumber_a", (3.90, 0.86, 0.24), (lx, ly, fz + 0.54), wood_l)
     box("interior_lumber_b", (3.60, 0.66, 0.20), (lx - 0.10, ly - 0.04, fz + 0.76), wood)
     box("interior_lumber_c", (3.20, 0.48, 0.16), (lx + 0.12, ly + 0.04, fz + 0.94), wood_l)
-    # Caixa de ferramentas/palete junto ao portão de carga
+    # Tool box/pallet by the loading gate
     box("interior_pallet", (1.20, 1.00, 0.16), (-3.85, -3.45, fz + 0.08), wood_d)
     box("interior_pallet_box_a", (0.58, 0.62, 0.52), (-4.05, -3.45, fz + 0.42), orange_d)
     box("interior_pallet_box_b", (0.48, 0.54, 0.40), (-3.50, -3.40, fz + 0.36), metal_l)
@@ -957,7 +957,7 @@ def hardware_store():
 
 
 # ---------------------------------------------------------------------------
-# 3. JEWELRY STORE (~10.6 x 9.4 x 5.2 m) — Joalharia (Tier 2)
+# 3. JEWELRY STORE (~10.6 x 9.4 x 5.2 m) — Jewellery shop (Tier 2)
 # ---------------------------------------------------------------------------
 def jewelry_store():
     reset_scene()
@@ -982,32 +982,32 @@ def jewelry_store():
     top_z = base_z + H
     hw, hd = W * 0.5, D * 0.5
 
-    # Soco elegante em pedra escura + pavimento mármore xadrez (opaco no cutaway)
+    # Elegant dark stone base + checkerboard marble floor (opaque in cutaway)
     box("interior_slab", (10.48, 8.60, base_z), (0.0, 0.0, base_z * 0.5), stone_l)
     box("interior_floor_base", (W - 0.36, D - 0.36, 0.036), (0.0, 0.0, base_z + 0.018), floor_b)
     tile_floor("interior_floor", W - 0.36, D - 0.36, base_z + 0.04, 0.04, floor_a, floor_b, 8, 6)
     box("stair_ext_entry_step", (2.60, 0.34, 0.12), (0.0, hd + 0.28, 0.06), stone_l)
 
-    # Paredes em mármore escuro (vão central x=0 com 2.04 m)
+    # Dark marble walls (central opening at x=0, 2.04 m)
     wall_front("wall_ext_front", W, 0.32, H, base_z, marble, hd - 0.16, 2.04, 2.58, 0.0)
     box("wall_ext_back", (W, 0.32, H), (0.0, -(hd - 0.16), base_z + H * 0.5), marble)
     box("wall_ext_l", (0.32, D - 0.64, H), (-(hw - 0.16), 0.0, base_z + H * 0.5), marble)
     box("wall_ext_r", (0.32, D - 0.64, H), (hw - 0.16, 0.0, base_z + H * 0.5), marble)
 
-    # Pilastras verticais caneladas em pedra clara + bases/capitéis dourados
+    # Grooved vertical flat columns in light stone + gold bases/tops
     pv, pf = [], []
     gv, gf = [], []
     for px in (-4.82, -1.48, 1.48, 4.82):
         _append_box(pv, pf, px, hd + 0.06, base_z + H * 0.5, 0.38, 0.16, H, skip_face="-Y")
         _append_box(gv, gf, px, hd + 0.08, base_z + 0.14, 0.44, 0.20, 0.28, skip_face="-Y")
         _append_box(gv, gf, px, hd + 0.08, base_z + H - 0.16, 0.46, 0.22, 0.18, skip_face="-Y")
-    # Pilastras de canto traseiras + friso de pedra a toda a volta
+    # Back flat corner columns + stone band all around
     for sx in (-1.0, 1.0):
         _append_box(pv, pf, sx * (hw - 0.04), -(hd - 0.04), base_z + H * 0.5, 0.34, 0.34, H, skip_face="-Z")
         _append_box(pv, pf, sx * (hw + 0.03), 0.0, base_z + 0.32, 0.08, D + 0.08, 0.64,
                     skip_face="-X" if sx > 0 else "+X")
     _append_box(pv, pf, 0.0, -(hd + 0.03), base_z + 0.32, W + 0.08, 0.08, 0.64, skip_face="+Y")
-    # Cornija/faixa dourada sob a platibanda (cantos fechados sem buraco!)
+    # Gold top trim/band under the low roof wall (closed corners with no gap!)
     _append_box(gv, gf, 0.0, hd + 0.06, base_z + 3.24, W + 0.24, 0.11, 0.12, skip_face="-Y")
     _append_box(gv, gf, 0.0, -(hd + 0.06), base_z + 3.24, W + 0.24, 0.11, 0.12, skip_face="+Y")
     _append_box(gv, gf, -(hw + 0.06), 0.0, base_z + 3.24, 0.11, D + 0.24, 0.12, skip_face="+X")
@@ -1015,19 +1015,19 @@ def jewelry_store():
     make_mesh("wall_ext_pilasters", pv, pf, mat_ref=stone_l)
     make_mesh("wall_ext_gold_trim", gv, gf, mat_ref=gold)
 
-    # Porta dupla envidraçada central (x=0) com moldura dourada
+    # Central glazed double door (x=0) with a gold frame
     double_glass_door("wall_ext_door", 0.0, hd, base_z, 1.98, 2.54, +1.0,
                       glass_lit, gold, gold, kick_h=0.38, transom_h=0.36)
 
-    # Montras estreitas de joalharia com molduras douradas e grades ornamentais finas
+    # Narrow jewellery windows with gold frames and fine decorative grilles
     orn_v, orn_f = [], []
     for tag, sx in (("l", -1.0), ("r", 1.0)):
         mx = sx * 3.15
         storefront_bay(f"wall_ext_storefront_{tag}", mx, hd, base_z + 1.66,
                        2.18, 1.94, +1.0, glass, gold, mullions=1, transom_h=0.0)
-        # Base de pedra sob cada montra
+        # Stone base under each window
         box(f"wall_ext_win_plinth_{tag}", (2.42, 0.14, 0.62), (mx, hd + 0.05, base_z + 0.31), stone_l)
-        # Grades ornamentais finas (barras verticais + 2 barras horizontais + losangos centrais)
+        # Fine decorative grilles (vertical bars + 2 horizontal bars + centre diamonds)
         for i in range(5):
             bx = mx - 0.88 + i * 0.44
             _append_box(orn_v, orn_f, bx, hd + 0.10, base_z + 1.66, 0.032, 0.032, 1.96, skip_face="-Y")
@@ -1038,27 +1038,27 @@ def jewelry_store():
                  (mx + dx, hd + 0.11, base_z + 1.66), gold, rot=(0.0, math.pi * 0.25, 0.0))
     make_mesh("wall_ext_orn_grille", orn_v, orn_f, mat_ref=metal)
 
-    # Toldo bordô-escuro elegante sobre a porta dupla central
+    # Elegant dark burgundy awning over the central double door
     sloped_awning("wall_ext_awning", 0.0, hd, base_z + 2.94, 3.24, 0.86, 0.32,
                   burgundy, gold, gold, brackets=2)
-    # Lanternas clássicas douradas a flanquear a entrada + câmara CCTV discreta
+    # Classic gold lanterns flanking the entrance + discreet CCTV camera
     wall_sconce("wall_ext_sconce_l", -1.48, hd + 0.10, base_z + 2.22, +1.0, gold, amber)
     wall_sconce("wall_ext_sconce_r", 1.48, hd + 0.10, base_z + 2.22, +1.0, gold, amber)
     cctv_camera("wall_ext_cctv_r", 4.28, hd + 0.02, base_z + 3.00, metal, marble, glass_lit, rot_z=math.radians(24.0))
 
-    # Janelas estreitas altas laterais (segurança) + porta blindada traseira
+    # Tall narrow side windows (security) + back security door
     for tag, sx in (("l", -1.0), ("r", 1.0)):
         detailed_window(f"wall_ext_win_side_{tag}", sx * hw, -0.80, base_z + 2.35, 1.15, 0.90,
                         "Y", sx, glass, gold, sill_m=stone_l, lintel_m=stone_l, muntins="v")
     framed_door("wall_ext_back_door", 2.85, -hd, base_z, 1.10, 2.16, -1.0, metal, gold, gold, bars=1)
     box("wall_ext_back_light", (0.28, 0.12, 0.10), (2.85, -(hd + 0.06), base_z + 2.36), amber)
 
-    # Cobertura com platibanda trabalhada (tudo roof_jewel_*)
+    # Roof with decorative low roof wall (all roof_jewel_*)
     par_z, cop_top = parapet_roof(
         "roof_jewel", 10.36, 8.56, top_z, slab_t=0.24, par_h=0.46, par_t=0.24,
         roof_m=roof_m, par_m=marble, cop_m=stone_l,
     )
-    # Cornija escalonada dourada sob o topo da platibanda (cantos fechados!)
+    # Stepped gold top trim under the top of the low roof wall (closed corners!)
     cv, cf = [], []
     cz = par_z + 0.34
     _append_box(cv, cf, 0.0, hd + 0.21, cz, 10.54, 0.10, 0.10, skip_face="-Y")
@@ -1067,34 +1067,34 @@ def jewelry_store():
     _append_box(cv, cf, hw + 0.21, 0.0, cz, 0.10, 8.74, 0.10, skip_face="-X")
     make_mesh("roof_jewel_cornice_gold", cv, cf, mat_ref=gold)
 
-    # Letreiro superior emoldurado + EMBLEMA 3D DE DIAMANTE FACETADO (roof_jewel_sign*)
+    # Framed top sign + FACETED 3D DIAMOND EMBLEM (roof_jewel_sign*)
     sy = hd + 0.14
     sz = par_z + 0.56
     box("roof_jewel_sign_frame", (5.20, 0.24, 0.90), (0.0, sy, sz), gold)
     box("roof_jewel_sign_board", (4.94, 0.28, 0.72), (0.0, sy + 0.01, sz), marble)
     wall_quad("roof_jewel_sign_in_l", -1.42, sy + 0.16, sz, 1.56, 0.12, "X", +1.0, gold)
     wall_quad("roof_jewel_sign_in_r", 1.42, sy + 0.16, sz, 1.56, 0.12, "X", +1.0, gold)
-    # Suporte e diamante 3D facetado TOTALMENTE ACIMA/À FRENTE do letreiro (zero intersecção!)
+    # Support and faceted 3D diamond COMPLETELY ABOVE/IN FRONT of the sign (no overlap!)
     dx, dy, dz = 0.0, sy + 0.22, sz + 0.02
     box("roof_jewel_sign_ped", (0.76, 0.22, 0.12), (dx, sy + 0.04, sz + 0.44), gold)
     cone("roof_jewel_diamond_bot", 0.04, 0.36, 0.32, (dx, dy, dz), diamond, verts=8)
     cone("roof_jewel_diamond_top", 0.36, 0.18, 0.15, (dx, dy, dz + 0.235), diamond, verts=8)
-    # Garra dourada simples a segurar apenas o pavilhão inferior do diamante
+    # Simple gold claw holding only the lower part of the diamond
     for sx in (-1.0, 1.0):
         rbox(f"roof_jewel_prong_{sx:+.0f}", (0.04, 0.04, 0.24),
              (dx + sx * 0.27, dy, dz - 0.04), gold, rot=(0.0, sx * math.radians(-28.0), 0.0))
 
-    # Unidade AC compacta e alçapão técnico
+    # Compact AC unit and service hatch
     rooftop_hvac("roof_jewel_ac", 2.65, -1.75, par_z, 1.42, 1.06, 0.64, metal_l, metal)
     box("roof_jewel_hatch", (0.96, 0.96, 0.22), (-2.65, -2.05, par_z + 0.11), metal)
 
-    # Interior (interior_*): 3 vitrines em U + divisória traseira com porta reforçada de cofre
+    # Interior (interior_*): 3 U-shaped display cases + back divider with a reinforced vault door
     fz = base_z + 0.04
     def display_case(tag, x, y, w, d):
         box(f"interior_case_base_{tag}", (w, d, 0.78), (x, y, fz + 0.39), marble)
         box(f"interior_case_trim_{tag}", (w + 0.04, d + 0.04, 0.06), (x, y, fz + 0.80), gold)
         box(f"interior_case_velvet_{tag}", (w - 0.08, d - 0.08, 0.08), (x, y, fz + 0.87), velvet)
-        # Almofadas/peças de exposição bem visíveis por cima do veludo no cutaway
+        # Display pads/pieces clearly visible on the velvet in the cutaway
         count = 3 if max(w, d) > 2.2 else 2
         for i in range(count):
             t = -0.32 + 0.64 * i / max(1, count - 1)
@@ -1103,25 +1103,25 @@ def jewelry_store():
             box(f"interior_case_pad_{tag}_{i}", (0.20, 0.20, 0.10),
                 (px, py, fz + 0.96), burgundy if i % 2 == 0 else gold)
 
-    # 3 vitrines em U deixando corredor frontal amplo (> 3.8 m em x) e circulação até ao cofre
+    # 3 U-shaped display cases leaving a wide front aisle (> 3.8 m in x) and a path to the vault
     display_case("l", -2.25, 1.05, 0.62, 2.25)
     display_case("r", 2.25, 1.05, 0.62, 2.25)
     display_case("c", 0.0, -0.35, 3.05, 0.62)
 
-    # Parede divisória traseira (altura 2.15 m para ótima leitura no cutaway!) com vão para porta de cofre
+    # Back divider wall (2.15 m high for a clear cutaway view!) with an opening for the vault door
     py_div = -1.95
     box("interior_div_l", (4.15, 0.22, 2.15), (-2.72, py_div, fz + 1.075), marble)
     box("interior_div_r", (4.15, 0.22, 2.15), (2.72, py_div, fz + 1.075), marble)
     box("interior_div_cap", (9.60, 0.26, 0.08), (0.0, py_div, fz + 2.19), gold)
-    # Porta reforçada de cofre/escritório ao centro (vão ~1.30 m -> folha pesada de aço)
+    # Reinforced vault/office door in the centre (opening ~1.30 m -> heavy steel leaf)
     box("interior_vault_frame", (1.50, 0.30, 2.12), (0.0, py_div, fz + 1.06), steel_vault)
     box("interior_vault_door", (1.22, 0.34, 1.98), (0.0, py_div + 0.04, fz + 1.00), metal_l)
-    # Volante de cofre 3D em dourado
+    # Gold 3D vault wheel
     cyl("interior_vault_wheel", 0.22, 0.06, (0.28, py_div + 0.24, fz + 1.10),
         gold, verts=8, rot=(math.pi * 0.5, 0.0, 0.0))
     box("interior_vault_spoke_h", (0.48, 0.05, 0.045), (0.28, py_div + 0.26, fz + 1.10), gold)
     box("interior_vault_spoke_v", (0.045, 0.05, 0.48), (0.28, py_div + 0.26, fz + 1.10), gold)
-    # Sala traseira: cofre forte à direita e secretária à esquerda
+    # Back room: strongbox on the right and desk on the left
     box("interior_back_safe", (1.10, 0.88, 1.65), (3.45, -(hd - 0.82), fz + 0.825), steel_vault)
     box("interior_back_safe_dial", (0.18, 0.06, 0.18), (3.45, -(hd - 1.28), fz + 1.05), gold)
     box("interior_back_desk", (1.75, 0.72, 0.78), (-3.15, -(hd - 0.88), fz + 0.39), burgundy)
@@ -1131,7 +1131,7 @@ def jewelry_store():
 
 
 # ---------------------------------------------------------------------------
-# 4. NIGHTCLUB BAR (~13.2 x 11.2 x 5.8 m) — Bar de Strip / Clube (Tier 2)
+# 4. NIGHTCLUB BAR (~13.2 x 11.2 x 5.8 m) — Strip bar / club (Tier 2)
 # ---------------------------------------------------------------------------
 def nightclub_bar():
     reset_scene()
@@ -1157,19 +1157,19 @@ def nightclub_bar():
     top_z = base_z + H
     hw, hd = W * 0.5, D * 0.5
 
-    # Soco + pavimento interior escuro + passadeira bordô de entrada
+    # Base + dark interior floor + burgundy entrance runner
     box("interior_slab", (13.02, 9.42, base_z), (0.0, 0.0, base_z * 0.5), conc_d)
     box("interior_floor", (W - 0.36, D - 0.36, 0.04), (0.0, 0.0, base_z + 0.02), floor_m)
     box("interior_carpet", (1.95, 2.55, 0.014), (0.0, hd - 1.55, base_z + 0.047), velvet)
     box("stair_ext_entry_step", (2.90, 0.36, 0.12), (0.0, hd + 0.28, 0.06), conc_d)
 
-    # Paredes negro-antracite (vão de porta central x=0 com 2.24 m)
+    # Black-charcoal walls (central door opening at x=0, 2.24 m)
     wall_front("wall_ext_front", W, 0.34, H, base_z, wall, hd - 0.17, 2.24, 2.54, 0.0)
     box("wall_ext_back", (W, 0.34, H), (0.0, -(hd - 0.17), base_z + H * 0.5), wall)
     box("wall_ext_l", (0.34, D - 0.68, H), (-(hw - 0.17), 0.0, base_z + H * 0.5), wall)
     box("wall_ext_r", (0.34, D - 0.68, H), (hw - 0.17, 0.0, base_z + H * 0.5), wall)
 
-    # Pilastras pesadas em tijolo cinza-chumbo + embasamento preto
+    # Heavy lead-grey brick flat columns + black base
     pv, pf = [], []
     for px in (-6.08, -2.55, 2.55, 6.08):
         _append_box(pv, pf, px, hd + 0.05, base_z + H * 0.5, 0.42, 0.14, H, skip_face="-Y")
@@ -1180,40 +1180,40 @@ def nightclub_bar():
     _append_box(pv, pf, 0.0, -(hd + 0.03), base_z + 0.36, W + 0.08, 0.08, 0.72, skip_face="+Y")
     make_mesh("wall_ext_pilasters", pv, pf, mat_ref=brick_d)
 
-    # Frestas/vitrais opacos escurecidos (quase sem janelas) na fachada e laterais
+    # Darkened opaque slits/windows (almost no windows) on the front and sides
     for tag, sx in (("l", -1.0), ("r", 1.0)):
         detailed_window(f"wall_ext_slit_{tag}", sx * hw, 0.85, base_z + 2.65, 1.45, 0.48,
                         "Y", sx, glass_dk, metal, sill_m=brick_d, lintel_m=brick_d, muntins="v")
-        # Fino friso magenta no lado da parede
+        # Thin magenta trim on the side of the wall
         wall_quad(f"wall_ext_side_neon_{tag}", sx * (hw + 0.045), 0.85, base_z + 2.34, 1.60, 0.06, "Y", sx, magenta)
 
-    # Porta dupla reforçada central (x=0)
+    # Reinforced central double door (x=0)
     framed_door("wall_ext_door", 0.0, hd, base_z, 2.20, 2.50, +1.0,
                 velvet, metal, gold, bars=0, double_split=True)
-    # Pequenos puxadores verticais em latão nas 2 folhas
+    # Small vertical brass handles on both leaves
     for sgn in (-1.0, 1.0):
         box(f"wall_ext_door_bar_{sgn:+.0f}", (0.045, 0.08, 0.56), (sgn * 0.22, hd + 0.08, base_z + 1.18), gold)
 
-    # Marquise iluminada sobre a porta dupla (w=4.60, proj=1.18)
+    # Lit entrance canopy over the double door (w=4.60, proj=1.18)
     my = hd + 0.58
     mz = base_z + 2.94
     box("wall_ext_marquee_body", (4.60, 1.22, 0.44), (0.0, my, mz), brick_d)
     box("wall_ext_marquee_lip", (4.72, 1.30, 0.09), (0.0, my, mz + 0.24), metal)
-    # Tubos luminosos magenta e âmbar na testa da marquise
+    # Magenta and amber light tubes on the front of the canopy
     box("wall_ext_marquee_neon_top", (4.54, 0.06, 0.07), (0.0, my + 0.64, mz + 0.12), magenta)
     box("wall_ext_marquee_neon_bot", (4.54, 0.06, 0.07), (0.0, my + 0.64, mz - 0.12), amber_n)
-    # 5 lâmpadas sob a marquise (batch numa só malha sem face superior)
+    # 5 lamps under the canopy (batched in one mesh with no top face)
     bv, bf = [], []
     for i in range(5):
         lx = -1.70 + i * 0.85
         _append_box(bv, bf, lx, my + 0.12, mz - 0.24, 0.14, 0.14, 0.05, skip_face="+Z")
     make_mesh("wall_ext_marquee_bulbs", bv, bf, mat_ref=amber_n)
-    # Tirantes inclinados ancorados na fachada
+    # Sloped tie rods anchored to the front
     for sx in (-1.0, 1.0):
         rbox(f"wall_ext_marquee_rod_{sx:+.0f}", (0.055, 1.32, 0.055),
              (sx * 1.95, hd + 0.56, mz + 0.58), metal, rot=(math.radians(-38.0), 0.0, 0.0))
 
-    # 2 pares de postes com corda de veludo bordô (batch para poupar tris!)
+    # 2 pairs of posts with burgundy velvet rope (batched to save tris!)
     sbv, sbf = [], []
     for side_tag, sx in (("l", -1.0), ("r", 1.0)):
         px_in, px_out = sx * 1.48, sx * 2.52
@@ -1230,7 +1230,7 @@ def nightclub_bar():
              (px_out - sx * 0.18, py_st, 0.72), velvet, rot=(0.0, -sx * math.radians(24.0), 0.0))
     make_mesh("wall_ext_stanchions", sbv, sbf, mat_ref=gold)
 
-    # Cartazes emoldurados vazios/gastos na fachada (batch de molduras sem face traseira)
+    # Empty/worn framed posters on the front (frames batched without a back face)
     pfv, pff = [], []
     for tag, px, pm in (("l1", -3.65, poster_a), ("l2", -4.95, poster_b),
                         ("r1", 3.65, poster_b), ("r2", 4.95, poster_a)):
@@ -1240,34 +1240,34 @@ def nightclub_bar():
                   magenta if "1" in tag else amber_n)
     make_mesh("wall_ext_poster_frames", pfv, pff, mat_ref=metal)
 
-    # Traseira: porta de emergência superior + porta de serviço térrea + escada exterior metálica (stair_ext_*)
+    # Back: upper emergency door + ground service door + outside metal stairs (stair_ext_*)
     framed_door("wall_ext_back_door", -3.85, -hd, base_z, 1.18, 2.18, -1.0, metal_l, metal, gold)
     wall_sconce("wall_ext_back_lamp", -2.95, -hd, base_z + 2.24, -1.0, metal, amber_n)
-    # Porta de emergência do piso superior/mezanino à direita traseira
+    # Upper floor/mezzanine emergency door at the back right
     framed_door("wall_ext_emer_door", 4.35, -hd, 2.05, 1.12, 1.98, -1.0, metal_l, metal, gold)
-    # Patamar e escada metálica exterior de emergência (y ∈ [-5.62, -4.50])
+    # Outside metal emergency landing and stairs (y ∈ [-5.62, -4.50])
     exterior_landing("stair_ext_emer_plat", 4.35, -(hd + 0.56), 2.05, 1.56, 1.12,
                      metal_l, metal, open_sides=("-X", "+Y"))
     stair_flight("stair_ext_emer", 3.57, -(hd + 0.56), 0.0, run=-2.95, rise=2.05,
                  width=1.04, steps=6, tread_m=metal_l, rail_m=metal, along_y=False)
 
-    # Cobertura plana com platibanda + letreiro grande com néon magenta/âmbar (roof_club_*)
+    # Flat roof with low roof wall + large sign with magenta/amber neon (roof_club_*)
     par_z, cop_top = parapet_roof(
         "roof_club", 12.96, 9.36, top_z, slab_t=0.24, par_h=0.46, par_t=0.24,
         roof_m=roof_m, par_m=wall, cop_m=metal,
     )
 
-    # Letreiro grande de clube (moldura geométrica art-déco + tubos acento magenta + âmbar)
+    # Large club sign (geometric art-deco frame + magenta + amber accent tubes)
     sy = hd + 0.14
     sz = par_z + 0.66
     for sx in (-2.55, 0.0, 2.55):
         box(f"roof_club_sign_sup_{sx:.2f}", (0.18, 0.24, 0.44), (sx, sy - 0.06, par_z + 0.22), metal)
-    # Painel escalonado geométrico (base larga + coroa central)
+    # Stepped geometric panel (wide base + central crown)
     box("roof_club_sign_frame", (6.80, 0.28, 1.06), (0.0, sy, sz), metal)
     box("roof_club_sign_crown", (3.60, 0.28, 0.46), (0.0, sy, sz + 0.68), metal)
     box("roof_club_sign_board", (6.48, 0.32, 0.86), (0.0, sy + 0.01, sz), wall)
     box("roof_club_sign_crown_in", (3.26, 0.32, 0.34), (0.0, sy + 0.01, sz + 0.66), wall)
-    # Tubos acento magenta-desbotado e âmbar (batch sem faces traseiras -> poupa tris!)
+    # Faded magenta and amber accent tubes (batched without back faces -> saves tris!)
     nmv, nmf = [], []
     _append_box(nmv, nmf, 0.0, sy + 0.20, sz + 0.28, 6.30, 0.08, 0.10, skip_face="-Y")
     _append_box(nmv, nmf, 0.0, sy + 0.20, sz - 0.28, 6.30, 0.08, 0.10, skip_face="-Y")
@@ -1279,7 +1279,7 @@ def nightclub_bar():
         _append_box(nav, naf, sx, sy + 0.20, sz, 0.09, 0.08, 0.56, skip_face="-Y")
     make_mesh("roof_club_neon_amb", nav, naf, mat_ref=amber_n)
 
-    # 2 unidades HVAC grandes + condutas + extratores no telhado
+    # 2 large HVAC units + ducts + extractors on the roof
     rooftop_hvac("roof_club_hvac_l", -3.85, -1.65, par_z, 1.85, 1.24, 0.80,
                  metal_l, metal, duct_dir=(1.0, 0.0), duct_len=1.50, twin_fans=True)
     rooftop_hvac("roof_club_hvac_r", 3.65, -1.55, par_z, 1.65, 1.18, 0.76,
@@ -1287,42 +1287,42 @@ def nightclub_bar():
     roof_exhaust_vent("roof_club_vent_a", -0.60, -2.65, par_z, 0.30, 0.48, metal_l, metal, verts=6)
     roof_exhaust_vent("roof_club_vent_b", 0.55, -2.65, par_z, 0.24, 0.42, metal_l, metal, verts=6)
 
-    # Interior (interior_*): hall, bar comprido direita, palco octogonal com varão, 2 cabinas VIP
+    # Interior (interior_*): hall, long bar on the right, octagonal stage with pole, 2 VIP booths
     fz = base_z + 0.04
-    # Hall de entrada: divisórias laterais + bilheteira com tampo escuro/friso latão
+    # Entrance hall: side dividers + ticket desk with dark top/brass trim
     box("interior_entry_div_l", (1.60, 0.18, 1.35), (-2.35, 2.55, fz + 0.675), brick_d)
     box("interior_entry_div_r", (1.60, 0.18, 1.35), (2.35, 2.55, fz + 0.675), brick_d)
     box("interior_ticket_desk", (1.35, 0.68, 1.02), (-4.45, 2.75, fz + 0.51), wood_d)
     box("interior_ticket_top", (1.42, 0.76, 0.07), (-4.45, 2.75, fz + 1.055), brick_d)
 
-    # Balcão de bar comprido na lateral direita com bancos e prateleira de garrafas
+    # Long bar counter on the right side with stools and a bottle shelf
     bx, by = 3.85, -0.35
     box("interior_bar_base", (0.86, 5.10, 1.02), (bx, by, fz + 0.51), wood_d)
     box("interior_bar_top", (0.98, 5.22, 0.09), (bx, by, fz + 1.065), brick_d)
     box("interior_bar_rail", (0.06, 5.05, 0.06), (bx - 0.52, by, fz + 0.22), gold)
-    # 4 bancos altos de bar (geometria leve de 6 lados)
+    # 4 tall bar stools (light 6-sided geometry)
     for i in range(4):
         sy_s = by - 1.80 + i * 1.20
         cyl(f"interior_stool_leg_{i}", 0.05, 0.72, (bx - 0.86, sy_s, fz + 0.36), metal_l, verts=5)
         cyl(f"interior_stool_base_{i}", 0.18, 0.04, (bx - 0.86, sy_s, fz + 0.02), metal, verts=6)
         cyl(f"interior_stool_seat_{i}", 0.22, 0.10, (bx - 0.86, sy_s, fz + 0.76), velvet, verts=6)
-    # Prateleira traseira de bebidas encostada à parede direita
+    # Back drinks shelf against the right wall
     interior_shelf("interior_bar_back", hw - 0.52, -0.35, fz, 4.40, 0.52, 2.05,
                    metal, wood_d, stock_m1=amber_n, stock_m2=magenta, stock_m3=chrome,
                    levels=3, along="Y")
 
-    # Palco elevado octogonal ao centro-esquerda com varão metálico cromado e rebordo luminoso
+    # Raised octagonal stage at centre-left with a chrome pole and lit edge
     stx, sty = -1.15, 0.05
     cyl("interior_stage_base", 1.62, 0.34, (stx, sty, fz + 0.17), brick_d, verts=8)
     cyl("interior_stage_rim", 1.65, 0.06, (stx, sty, fz + 0.35), magenta, verts=8)
     cyl("interior_stage_deck", 1.56, 0.04, (stx, sty, fz + 0.37), floor_m, verts=8)
-    # Pequenos degraus de acesso ao palco (lado +Y)
+    # Small steps up to the stage (+Y side)
     box("interior_stage_step", (1.10, 0.38, 0.19), (stx, sty + 1.66, fz + 0.095), brick_d)
-    # Varão cromado vertical ao centro do palco
+    # Vertical chrome pole in the centre of the stage
     cyl("interior_stage_pole", 0.036, 2.75, (stx, sty, fz + 0.39 + 1.375), chrome, verts=6)
     cyl("interior_stage_pole_base", 0.16, 0.04, (stx, sty, fz + 0.41), chrome, verts=6)
 
-    # 2 cabinas VIP com sofás encostados à parede esquerda e fundo
+    # 2 VIP booths with sofas against the left and back walls
     def vip_booth(tag, x, y, along_x=True):
         if along_x:
             box(f"interior_vip_seat_{tag}", (2.30, 0.72, 0.44), (x, y, fz + 0.22), velvet)
@@ -1357,6 +1357,6 @@ if __name__ == "__main__":
     names = argv if argv else list(BUILDERS.keys())
     for n in names:
         if n not in BUILDERS:
-            raise SystemExit(f"Edifício desconhecido: {n}")
+            raise SystemExit(f"Unknown building: {n}")
         BUILDERS[n]()
-    print("[zm] POIs comércio & lazer concluídos")
+    print("[zm] shops and leisure buildings finished")
