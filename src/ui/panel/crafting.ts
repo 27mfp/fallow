@@ -17,7 +17,9 @@ export function renderCrafting(ctx: PanelRenderContext) {
     setPressed(filter, station === state.station);
     return filter;
   }));
-  const reachable = state.station === 'hand' || near(state.station);
+  const reachable = state.station === 'hand' || near(state.station)
+    || state.nearby.some(point => ctx.crafting.recipes(state.station)
+      .some(recipe => recipe.upgradeTarget?.station === point.kind));
   const rows: HTMLElement[] = ctx.crafting.recipes(state.station).map(recipe => recipeCard(ctx, recipe, reachable));
   if (!reachable) rows.unshift(el('p', `Aproxima-te da estação para fabricar: ${STATION_NAMES[state.station]}.`, 'station-note'));
   replaceContents(get('recipe-list'), rows);

@@ -348,6 +348,11 @@ export class Inventory {
     this.containers = containersFor(this.clothing);
     this.containers.safe = safe;
     this.hotbar.fill(null);
+    for (const id of this.quickItems()) {
+      const free = this.hotbar.indexOf(null);
+      if (free === -1) break;
+      if (!this.hotbar.includes(id)) this.hotbar[free] = id;
+    }
     this.equipped = null;
     this.ammo = 0;
     this.vitals = { ...FULL_VITALS };

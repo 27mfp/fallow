@@ -27,8 +27,11 @@ export class Crafting {
 
   check(recipe: CraftRecipe, nearby: readonly StationPoint[]) {
     const check = canCraft(recipe, id => this.countAtStation(id, nearby), this.skills, this.blueprints());
+    const target = recipe.upgradeTarget?.station;
+    const nearStation = recipe.station === 'hand'
+      || nearby.some(point => point.kind === recipe.station || point.kind === target);
     let reason: string | null = null;
-    if (recipe.station !== 'hand' && !nearby.some(point => point.kind === recipe.station)) {
+    if (!nearStation) {
       reason = `Aproxima-te da estação: ${STATION_NAMES[recipe.station]}.`;
     } else if (recipe.upgradeTarget) {
       reason = this.stations.blockedReason(recipe.upgradeTarget);

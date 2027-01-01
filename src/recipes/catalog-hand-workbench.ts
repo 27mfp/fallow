@@ -236,13 +236,6 @@ export const RECIPES_HAND_WORKBENCH: readonly CraftRecipe[] = [
     output: item('drug_lab'), skill: 'electronics', minSkillLevel: 7, xpReward: 42, craftTimeSec: 40,
   },
   {
-    id: 'workbench_stage_1', name: 'Bancada nível 1 — torno mecânico', description: 'Fixa um torno pesado à bancada para trabalhos de metal e madeira.',
-    station: 'workbench', category: 'estacao',
-    upgradeTarget: { station: 'workbench', stage: 'level_1_vise' },
-    ingredients: [item('scrap_parts', 3), item('nails_box'), item('wood_planks')], tools: ['hammer'],
-    output: item('workbench'), skill: 'mechanics', minSkillLevel: 2, xpReward: 22, craftTimeSec: 22,
-  },
-  {
     id: 'workbench_stage_2', name: 'Bancada nível 2 — painel de ferramentas', description: 'Monta um pegboard organizado para acelerar montagens na bancada.',
     station: 'workbench', category: 'estacao',
     upgradeTarget: { station: 'workbench', stage: 'level_2_pegboard' },
