@@ -272,6 +272,60 @@ export class Inventory {
     return [...new Set(stackList(this.containers).map(stack => stack.id))].filter(isQuickItem);
   }
 
+  /** Junta pilhas iguais e arruma os bolsos por categoria e nome, sem tocar no contentor seguro. */
+  sortPockets() {
+    const containers = copyContainers(this.containers);
+    const stacks: Stack[] = [];
+    for (const slot of BODY) {
+      for (const stack of containers[slot]) if (stack) stacks.push({ ...stack });
+      containers[slot] = emptyCells(containers[slot].length);
+    }
+    if (!stacks.length) return false;
+    const rank = { weapon: 0, clothing: 1, consumable: 2, material: 3, loot: 4 } as const;
+    stacks.sort((a, b) => rank[ITEMS[a.id].category] - rank[ITEMS[b.id].category]
+      || ITEMS[a.id].name.localeCompare(ITEMS[b.id].name, 'pt') || a.id.localeCompare(b.id));
+    const merged: Stack[] = [];
+    for (const stack of stacks) {
+      const max = ITEMS[stack.id].maxStack;
+      let quantity = stack.quantity;
+      for (const target of merged) {
+        if (target.id !== stack.id || target.quantity >= max) continue;
+        const amount = Math.min(quantity, max - target.quantity);
+        target.quantity += amount;
+        quantity -= amount;
+        if (!quantity) break;
+      }
+      if (quantity) merged.push({ id: stack.id, quantity });
+    }
+    if (merged.some(stack => insert(containers, stack, BODY))) return false;
+    this.commit(containers);
+    return true;
+  }
+
+  /** Divide uma pilha ao meio para o primeiro espaço livre compatível. */
+  splitHalf({ container, index }: SlotRef) {
+    const current = this.containers[container][index];
+    if (!current || current.quantity < 2) return false;
+    const amount = Math.floor(current.quantity / 2);
+    const containers = copyContainers(this.containers);
+    const source = containers[container][index]!;
+    const order = container === 'safe' ? ['safe' as const] : [container, ...BODY.filter(slot => slot !== container)];
+    let placed = false;
+    for (const slot of order) {
+      if (!accepts(slot, source.id)) continue;
+      const cells = containers[slot];
+      const free = cells.findIndex(cell => cell === null);
+      if (free === -1) continue;
+      cells[free] = { id: source.id, quantity: amount };
+      placed = true;
+      break;
+    }
+    if (!placed) return false;
+    source.quantity -= amount;
+    this.commit(containers);
+    return true;
+  }
+
   useItem(id: ItemId, ref = this.firstSlot(id)): string {
     if (!ref || this.stackAt(ref)?.id !== id) return 'Item indisponível.';
     const target = ref;

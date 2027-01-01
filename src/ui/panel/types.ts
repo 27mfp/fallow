@@ -17,6 +17,8 @@ export interface PanelActions {
   reload: () => void;
   assign: (index: number, id: ItemId | null) => void;
   dropOne: (ref: SlotRef) => void;
+  split: (ref: SlotRef) => void;
+  sort: () => void;
   pickup: (entry: Pickup) => void;
   search: (containerId: string) => void;
   takeAll: (containerId: string) => void;

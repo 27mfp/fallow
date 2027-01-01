@@ -1,5 +1,6 @@
 import type { Container } from '../../containers';
 import type { ContainerId } from '../../inventory';
+import type { ItemCategory } from '../../items';
 import type { StationKind } from '../../recipes';
 import type { StationPoint } from '../../stations';
 import type { GroundEntry, PanelTab } from './types';
@@ -17,4 +18,6 @@ export class PanelState {
   /** Móvel com o conteúdo à vista. */
   opened: string | null = null;
   hovered: HTMLElement | null = null;
+  query = '';
+  category: ItemCategory | 'all' = 'all';
 }

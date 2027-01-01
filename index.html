@@ -39,6 +39,11 @@
         <p id="panel-load"></p>
         <meter id="panel-weight" min="0" aria-label="Peso transportado"></meter>
       </header>
+      <div class="inventory-tools">
+        <input id="item-search" type="search" placeholder="Filtrar itens…" aria-label="Filtrar itens" autocomplete="off" spellcheck="false">
+        <button id="sort-pockets" type="button" aria-label="Ordenar bolsos" title="Juntar pilhas e ordenar bolsos">Ordenar</button>
+      </div>
+      <div id="item-filters" class="filter-chips" role="group" aria-label="Filtrar por categoria"></div>
       <div id="body-sections" class="scroll-area"></div>
       <div id="safe-section"></div>
     </aside>

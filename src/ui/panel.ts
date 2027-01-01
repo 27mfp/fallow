@@ -2,8 +2,9 @@ import type { Models } from '../assets';
 import type { Container } from '../containers';
 import type { Crafting } from '../crafting';
 import type { Gender } from '../entities';
-import { get, setPressed } from '../dom';
+import { button, get, setPressed } from '../dom';
 import type { Inventory, ContainerId } from '../inventory';
+import type { ItemCategory } from '../items';
 import { getItemIcon } from './icons/item-thumbnails';
 import { icon } from './icons/ui-glyphs';
 import { renderBody } from './panel/body';
@@ -16,7 +17,7 @@ import { renderSkills } from './panel/skills';
 import { SlotBuilder } from './panel/slots';
 import { PanelState } from './panel/state';
 import {
-  GENDERS, PANELS, TABS, TAB_ICONS, type GroundEntry, type PanelActions, type PanelTab,
+  CATEGORY_NAMES, GENDERS, PANELS, TABS, TAB_ICONS, type GroundEntry, type PanelActions, type PanelTab,
 } from './panel/types';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
@@ -59,8 +60,40 @@ export class InventoryPanel {
     }
     for (const gender of GENDERS) get(`gender-${gender}`).addEventListener('click', () => this.actions.gender(gender));
     get('inventory-close').append(icon('close'));
+    this.buildFilters();
+    get('sort-pockets').prepend(icon('grid'));
+    get('sort-pockets').addEventListener('click', () => actions.sort());
+    const search = get<HTMLInputElement>('item-search');
+    search.addEventListener('input', () => {
+      this.state.query = search.value;
+      this.applyFilter();
+    });
     this.slots.mark(get('ground-zone'), { targets: [{ kind: 'ground' }] });
     this.interactions.listen();
+  }
+
+  private buildFilters() {
+    const options: { id: ItemCategory | 'all'; label: string }[] = [
+      { id: 'all', label: 'Todos' },
+      ...Object.entries(CATEGORY_NAMES).map(([id, label]) => ({ id: id as keyof typeof CATEGORY_NAMES, label })),
+    ];
+    const host = get('item-filters');
+    host.replaceChildren(...options.map(option => {
+      const control = button(option.label, () => {
+        this.state.category = option.id;
+        this.applyFilter();
+      }, `filter-${option.id}`);
+      setPressed(control, option.id === this.state.category);
+      return control;
+    }));
+  }
+
+  private applyFilter() {
+    for (const chip of get('item-filters').querySelectorAll<HTMLElement>('button')) {
+      setPressed(chip, chip.dataset.action === `filter-${this.state.category}`);
+    }
+    this.renderBody();
+    this.renderGround();
   }
 
   get tab() { return this.state.tab; }

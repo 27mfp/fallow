@@ -8,6 +8,10 @@ import { weaponDamage } from './format';
 import type { PanelState } from './state';
 import { CATEGORY_NAMES, type MenuEntry, type PanelActions, type SlotNode, type TileOptions } from './types';
 
+function normalize(value: string) {
+  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
 /** Constrói tiles, dicas e menus de opções a partir do inventário. */
 export class SlotBuilder {
   private nodes = new WeakMap<Element, SlotNode>();
@@ -55,7 +59,10 @@ export class SlotBuilder {
     } else {
       tile.classList.add('empty');
     }
-    if (options.source) tile.classList.add(`item-${ITEMS[options.source.id].category}`);
+    if (options.source) {
+      tile.classList.add(`item-${ITEMS[options.source.id].category}`);
+      if (!this.matchesFilter(options.source.id)) tile.classList.add('filtered-out');
+    }
     if (options.image) tile.append(image(options.image));
     else if (options.placeholder) tile.append(svgIcon(options.placeholder, 'placeholder'));
     if (corner) tile.append(el('kbd', corner));
@@ -63,10 +70,30 @@ export class SlotBuilder {
     return tile;
   }
 
+  private matchesFilter(id: ItemSource['id']) {
+    const { query, category } = this.state;
+    if (category !== 'all' && ITEMS[id].category !== category) return false;
+    const term = normalize(query.trim());
+    if (!term) return true;
+    return normalize(`${ITEMS[id].name} ${ITEMS[id].description}`).includes(term);
+  }
+
   itemTip(source: ItemSource) {
     const item = ITEMS[source.id];
     const lines: string[] = [];
     if (item.weapon) lines.push(`Dano ${weaponDamage(item.weapon)} · Alcance ${formatNumber(item.weapon.range)} m`);
+    const equipped = this.inventory.equipped;
+    if (item.weapon && equipped && equipped !== source.id && ITEMS[equipped].weapon) {
+      const other = ITEMS[equipped].weapon!;
+      const delta = (label: string, from: number, to: number, suffix = '') => {
+        const diff = to - from;
+        const sign = diff > 0 ? '+' : diff < 0 ? '−' : '';
+        lines.push(`${label} ${formatNumber(from)} → ${formatNumber(to)}${suffix} (${sign}${formatNumber(Math.abs(diff))}${suffix})`);
+      };
+      lines.push(`Equipado: ${ITEMS[equipped].name}`);
+      delta('Dano', other.damage, item.weapon.damage);
+      delta('Alcance', other.range, item.weapon.range, ' m');
+    }
     if (item.containerSlots) lines.push(`${item.containerSlots} slots`);
     if (item.damageReduction) lines.push(`−${Math.round(item.damageReduction * 100)}% de dano recebido`);
     if (item.carryBonus) lines.push(`+${kg(item.carryBonus)} de peso máximo`);
@@ -149,6 +176,7 @@ export class SlotBuilder {
       if (free !== undefined && !this.hasShortcut(source.id)) send(`Atribuir ao atalho ${free + 1}`, { kind: 'hotbar', index: free }, 'grid');
     }
     if (source.kind === 'cell' && source.quantity > 1) {
+      add({ label: 'Dividir metade', icon: 'grid', run: () => this.actions.split(source.ref) });
       add({ label: 'Largar 1', icon: 'ground', run: () => this.actions.dropOne(source.ref) });
     }
     send(source.quantity > 1 ? `Largar ${source.quantity}` : 'Largar', { kind: 'ground' }, 'ground');

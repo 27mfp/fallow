@@ -60,6 +60,31 @@
 #hud .gender-switch button[aria-pressed="false"]:hover { color: var(--text); background: var(--raised); }
 #panel-weight.low { --meter: var(--amber); }
 
+.inventory-tools { display: flex; gap: 6px; padding: 8px 10px 0; }
+#item-search {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  background: var(--slot);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+#item-search::placeholder { color: var(--muted); }
+#item-search:focus-visible { outline: 2px solid #e8efb9; outline-offset: 1px; }
+#sort-pockets { flex: none; min-height: 28px; padding: 3px 9px; font-size: 11px; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 10px 8px; border-bottom: 1px solid var(--border); }
+#hud .filter-chips button { min-height: 22px; padding: 2px 7px; font-size: 10px; box-shadow: none; background: transparent; border-color: transparent; color: var(--muted); }
+#hud .filter-chips button:hover { color: var(--text); background: var(--slot); }
+#hud .filter-chips button[aria-pressed="true"] { color: #e3efb5; background: rgba(169, 187, 104, 0.2); border-color: rgba(169, 187, 104, 0.5); }
+.tile.filtered-out { opacity: 0.3; border-style: dashed; }
+.tile.filtered-out:hover { opacity: 0.6; }
+
 #body-sections { flex: 1; }
 .body-section { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 #body-sections .body-section.vacant { padding-block: 4px; }

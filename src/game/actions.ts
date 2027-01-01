@@ -231,6 +231,25 @@ export function createActions(deps: ActionDeps) {
     if (inventory.stowWeapon()) deps.refresh();
   }
 
+  function sort() {
+    if (!inventory.sortPockets()) {
+      reject('Não há itens nos bolsos para ordenar.');
+      return;
+    }
+    audio.playUiClick();
+    deps.hud.toast('Bolsos ordenados.');
+    deps.refresh();
+  }
+
+  function split(ref: SlotRef) {
+    if (!inventory.splitHalf(ref)) {
+      reject('Sem espaço livre para dividir a pilha.');
+      return;
+    }
+    audio.playUiClick();
+    deps.refresh();
+  }
+
   function reload() { useItem('ammo_box'); }
 
   function useItem(id: ItemId, ref?: SlotRef) {
@@ -294,6 +313,6 @@ export function createActions(deps: ActionDeps) {
 
   return {
     reject, pickup, pickupNearest, search, openContainer, openNearestContainer, takeAll, dropStacks,
-    transfer, dropOne, assign, stow, reload, useItem, reward, craft, interact, useStation, selectSlot,
+    transfer, dropOne, assign, stow, reload, useItem, reward, craft, interact, useStation, selectSlot, sort, split,
   };
 }

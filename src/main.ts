@@ -69,7 +69,8 @@ const actions = createActions({
 });
 hud = new Hud(inventory, crafting, {
   slot: actions.selectSlot, use: actions.useItem, reload: actions.reload, stow: actions.stow, assign: actions.assign,
-  dropOne: actions.dropOne, pickup: actions.pickup, search: actions.search, takeAll: actions.takeAll, transfer: actions.transfer,
+  dropOne: actions.dropOne, split: actions.split, sort: actions.sort,
+  pickup: actions.pickup, search: actions.search, takeAll: actions.takeAll, transfer: actions.transfer,
   toggle: toggleInventory, station: actions.useStation, craft: actions.craft, flashlight: toggleFlashlight, mute: toggleMute,
   gender: setGender,
 });
