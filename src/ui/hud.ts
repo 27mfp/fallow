@@ -10,6 +10,8 @@ import { ITEMS } from '../items';
 import type { Container } from '../containers';
 import { InventoryPanel } from './panel';
 import type { GroundEntry, PanelActions, PanelTab } from './panel/types';
+import { Minimap } from './minimap';
+import type { World } from '../world';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
 
@@ -17,6 +19,22 @@ const VITALS: Record<keyof Vitals, [string, UiIcon]> = {
   hp: ['Vida', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Fome', 'food'], thirst: ['Sede', 'drop'], energy: ['Energia', 'moon'],
 };
 const LOW_VITAL = 25;
+interface Moodle { id: string; label: string; icon: UiIcon; severity: 'warn' | 'bad' }
+function computeMoodles(inventory: Inventory, atmosphere: AtmosphereState, weight: number, maxWeight: number): Moodle[] {
+  const v = inventory.vitals;
+  const list: Moodle[] = [];
+  const add = (id: string, label: string, name: UiIcon, severity: Moodle['severity']) => list.push({ id, label, icon: name, severity });
+  if (v.hp <= 35) add('hp', v.hp <= 15 ? 'Em risco' : 'Ferido', 'heart', v.hp <= 15 ? 'bad' : 'warn');
+  if (v.hunger <= 35) add('hunger', v.hunger <= 15 ? 'Esfomeado' : 'Com fome', 'food', v.hunger <= 15 ? 'bad' : 'warn');
+  if (v.thirst <= 35) add('thirst', v.thirst <= 15 ? 'Desidratado' : 'Com sede', 'drop', v.thirst <= 15 ? 'bad' : 'warn');
+  if (v.stamina <= 25) add('stamina', 'Exausto', 'bolt', 'warn');
+  if (v.energy <= 25) add('energy', 'Sonolento', 'moon', 'warn');
+  if (weight > maxWeight * 0.85) add('weight', 'Sobrecarregado', 'weight', weight > maxWeight ? 'bad' : 'warn');
+  if ((atmosphere.weather === 'chuva' || atmosphere.weather === 'tempestade') && atmosphere.rainIntensity > 0.35) {
+    add('rain', 'Molhado', 'rain', 'warn');
+  }
+  return list;
+}
 const PHASES: Record<DayPhase, string> = {
   madrugada: 'Madrugada', manha: 'Manhã', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
 };
@@ -45,6 +63,10 @@ export class Hud {
   private revision = -1;
   private worldTip = get('item-tooltip');
   private worldTipKey = '';
+  private moodles = get('moodles');
+  private moodleKey = '';
+  private damageDirection = get('damage-direction');
+  private minimap = new Minimap(get<HTMLCanvasElement>('minimap-canvas'));
 
   constructor(private inventory: Inventory, crafting: Crafting, actions: HudActions) {
     this.panel = new InventoryPanel(inventory, crafting, actions);
@@ -141,11 +163,38 @@ export class Hud {
       setText(value, String(next));
       row.classList.toggle('low', next <= LOW_VITAL);
     }
+    this.updateMoodles(atmosphere);
     this.updateAmmo();
     if (this.revision === this.inventory.revision) return;
     this.revision = this.inventory.revision;
     this.updateCarry();
     this.updateHotbar();
+  }
+
+  private updateMoodles(atmosphere: AtmosphereState) {
+    const moodles = computeMoodles(this.inventory, atmosphere, this.inventory.getTotalWeight(), this.inventory.maxWeight);
+    const key = moodles.map(moodle => `${moodle.id}:${moodle.severity}`).join('|');
+    if (key === this.moodleKey) return;
+    this.moodleKey = key;
+    this.moodles.hidden = !moodles.length;
+    this.moodles.replaceChildren(...moodles.map(moodle => {
+      const chip = el('span', '', `moodle moodle-${moodle.severity}`);
+      chip.title = moodle.label;
+      chip.append(icon(moodle.icon), el('span', moodle.label));
+      return chip;
+    }));
+  }
+
+  /** Indicador direcional de dano; o ângulo é medido a partir do topo do ecrã. */
+  damageFrom(angle: number) {
+    this.damageDirection.style.setProperty('--angle', `${angle}rad`);
+    this.damageDirection.classList.remove('flash');
+    void this.damageDirection.offsetWidth;
+    this.damageDirection.classList.add('flash');
+  }
+
+  updateMinimap(world: World, pos: { x: number; z: number }, aim: { x: number; z: number }) {
+    this.minimap.update(world, pos, aim);
   }
 
   private updateAtmosphere({ timeOfDay, phase, weather }: AtmosphereState) {

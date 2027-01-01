@@ -142,6 +142,7 @@ function updateHud(dt: number) {
   const nearby = world?.nearbyStations(pos) ?? [];
   const target = interactionTarget(world, pos, nearest, nearby[0]);
   hud.update(target && promptFor(target), Math.min(1, motion.damageTimer * 2.8), atmosphere.getState(), audio.isMuted());
+  if (world) hud.updateMinimap(world, pos, aim);
   if (hud.isOpen && world) {
     hud.updatePanel(nearby, world.pickups.nearby(pos).map(entry => ({
       entry, reachable: world!.pickups.reachable(pos, entry),

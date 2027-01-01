@@ -11,7 +11,12 @@
 <div id="stage"></div>
 <div id="hud" hidden>
   <div id="damage" aria-hidden="true"></div>
+  <div id="damage-direction" aria-hidden="true"></div>
+  <section id="minimap" aria-label="Mapa da zona">
+    <canvas id="minimap-canvas" width="132" height="132"></canvas>
+  </section>
   <section class="status-card" aria-label="Estado do sobrevivente">
+    <div id="moodles" aria-label="Estado"></div>
     <div id="vitals"></div>
     <div class="load-row">
       <span id="armor-badge" class="stat" hidden><strong id="armor"></strong></span>

@@ -56,7 +56,7 @@ export async function buildWorld(
   const pickups = new Pickups(models, colliders, WORLD_LIMIT, heightAt, savedPickups, seedStations, seededAccessories);
 
   return {
-    models, player, mobs, pickups, containers, lamps, heightAt,
+    models, player, mobs, pickups, containers, lamps, heightAt, stationPoints,
     setLamps: intensity => {
       for (const material of lampMaterials) material.emissiveIntensity = intensity;
     },

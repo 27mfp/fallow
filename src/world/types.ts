@@ -74,6 +74,7 @@ export interface World {
   lamps: { x: number; z: number }[];
   setLamps: (intensity: number) => void;
   nearbyStations: (pos: { x: number; z: number }) => StationPoint[];
+  stationPoints: StationPoint[];
   surfaceAt: (x: number, z: number) => 'grass' | 'asphalt' | 'wood' | 'dirt';
   heightAt: (x: number, z: number) => number;
   pickups: Pickups;

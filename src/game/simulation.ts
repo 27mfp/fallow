@@ -241,9 +241,15 @@ export function createSimulation(deps: SimulationDeps) {
     motion.graceTimer = Math.max(0, motion.graceTimer - dt);
     inventory.tick(dt, sprint && player.moving, !player.attackTimer);
     const danger = updateAtmosphere(dt);
-    updateMobs(dt, world.mobs, pos, world.colliders, WORLD_LIMIT, damage => {
+    updateMobs(dt, world.mobs, pos, world.colliders, WORLD_LIMIT, (damage, source) => {
       if (motion.graceTimer > 0 || !inventory.vitals.hp) return;
       inventory.changeVital('hp', -damage * (1 - inventory.armor));
+      const dx = source.x - pos.x, dz = source.z - pos.z;
+      const length = Math.hypot(dx, dz) || 1;
+      const fx = -Math.sin(deps.cam.yaw), fz = -Math.cos(deps.cam.yaw);
+      const rx = -fz, rz = fx;
+      const angle = Math.atan2((dx * rx + dz * rz) / length, (dx * fx + dz * fz) / length);
+      hud.damageFrom(angle);
       audio.playPlayerHurt();
       motion.damageTimer = 0.4;
       motion.graceTimer = 0.45;

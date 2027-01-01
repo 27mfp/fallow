@@ -50,7 +50,7 @@ export function updateMobs(
   player: { x: number; z: number },
   colliders: RectCollider[],
   limit: number,
-  onHit: (damage: number) => void,
+  onHit: (damage: number, source: { x: number; z: number }) => void,
   danger?: DangerModifiers,
   onGroan?: (variant: 'a' | 'b' | 'c' | 'boss') => void,
   playerCrouched = false,
@@ -66,7 +66,7 @@ export function updateMobs(
       if (mob.strikePending && mob.attackTimer <= 0.30) {
         mob.strikePending = false;
         if (Math.hypot(player.x - mob.pos.x, player.z - mob.pos.z) <= mob.attackRange &&
-            hasClearPath(mob.pos, player, colliders)) onHit(MOB_SPECS[mob.kind].damage);
+            hasClearPath(mob.pos, player, colliders)) onHit(MOB_SPECS[mob.kind].damage, { x: mob.pos.x, z: mob.pos.z });
       }
       if (mob.aggro > 0) turnToward(mob, angleTo(mob.pos.x, mob.pos.z, player.x, player.z), dt);
       mob.group.position.set(mob.pos.x, 0, mob.pos.z);
