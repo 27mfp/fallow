@@ -21,6 +21,7 @@ blender --background --python blender/world/gen_cargo_and_bases.py  # 6 Cargo, 2
 
 Each script exports directly to `assets/models/<name>.glb` and prints the
 triangle count of each asset. Regenerating is idempotent (overwrites).
+Every export is passed through `glb_optimize.py` (see below).
 
 ## Files
 
@@ -32,6 +33,13 @@ triangle count of each asset. Regenerating is idempotent (overwrites).
 - `world/gen_cargo_and_bases.py` — exports the six Cargo objects, the stations
   `cargo_workbench` and `grow_table` and the bases `trailer_base` and `mansion_base`.
   Accepts names after `--` to regenerate only the listed models.
+- `glb_optimize.py` — shared GLB optimizer, called by every generator after export.
+  It stores normals as normalized bytes (`KHR_mesh_quantization`), skin weights as
+  normalized shorts, drops constant animation tracks, removes `TEXCOORD_0` and
+  packs accessors into a few shared bufferViews. Node names, meshes, skins and
+  the names of clips with moving tracks stay unchanged, so the rig validator and
+  Blender re-import keep working. Textured files are skipped. Run it on existing files with
+  `bun run optimize:models` (or `python3 blender/glb_optimize.py --characters`).
 
 ## Conventions
 
