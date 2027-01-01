@@ -26,9 +26,8 @@ function matches(trigger: QuestTrigger, event: Exclude<QuestEvent, { type: 'posi
       return event.type === 'pickup';
     case 'craft':
       return event.type === 'craft' && event.outputId === trigger.outputId;
-    case 'upgrade':
-      return event.type === 'craft' && event.upgradeTarget?.station === trigger.station
-        && event.upgradeTarget.stage === trigger.stage;
+    case 'market':
+      return event.type === 'market';
   }
 }
 

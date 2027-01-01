@@ -33,8 +33,8 @@ export class QuestJournal {
   private listKey = '';
   private trackerKey = '';
 
-  constructor(private quests: QuestLog, private hudRoot: HTMLElement) {
-    this.toggleButton = button('', () => this.toggle());
+  constructor(private quests: QuestLog, private hudRoot: HTMLElement, private onToggle?: () => void) {
+    this.toggleButton = button('', () => this.onToggle ? this.onToggle() : this.toggle());
     this.toggleButton.id = 'quests-toggle';
     this.toggleButton.setAttribute('aria-label', 'Diário de objetivos');
     this.toggleButton.title = 'Diário de objetivos · J';

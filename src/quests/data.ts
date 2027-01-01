@@ -13,7 +13,7 @@ export type QuestId =
   | 'primeiro_saque'
   | 'refeicao_quente'
   | 'ligadura'
-  | 'melhoria_esconderijo';
+  | 'mercado_negro';
 
 export interface QuestReward {
   skillId: SkillId;
@@ -24,7 +24,7 @@ export type QuestTrigger =
   | { kind: 'proximity'; x: number; z: number; radius: number }
   | { kind: 'pickup' }
   | { kind: 'craft'; outputId: string }
-  | { kind: 'upgrade'; station: string; stage: string };
+  | { kind: 'market' };
 
 export interface QuestDef {
   id: QuestId;
@@ -41,7 +41,8 @@ export interface QuestCompletion {
 export type QuestEvent =
   | { type: 'position'; x: number; z: number }
   | { type: 'pickup' }
-  | { type: 'craft'; outputId: string; upgradeTarget?: { station: string; stage: string } };
+  | { type: 'craft'; outputId: string }
+  | { type: 'market' };
 
 export const QUESTS: readonly QuestDef[] = [
   {
@@ -73,11 +74,11 @@ export const QUESTS: readonly QuestDef[] = [
     trigger: { kind: 'craft', outputId: 'bandage' },
   },
   {
-    id: 'melhoria_esconderijo',
-    title: 'Melhorar o esconderijo',
-    description: 'Aumenta a reserva de água do recolhedor na bancada do esconderijo.',
-    reward: { skillId: 'mechanics', xp: 30 },
-    trigger: { kind: 'upgrade', station: 'water_collector', stage: 'level_2_water' },
+    id: 'mercado_negro',
+    title: 'Mercado Negro',
+    description: 'Compra ou vende algo no mercado negro por rádio do esconderijo.',
+    reward: { skillId: 'trading', xp: 30 },
+    trigger: { kind: 'market' },
   },
 ];
 

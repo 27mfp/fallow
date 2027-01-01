@@ -156,7 +156,7 @@ export class BlackMarket {
   sell(id: ItemId, qty: number, inventory: Inventory): TradeResult {
     const price = this.sellPriceOf(id);
     if (price === null) return this.reject('Sem comprador para este item.');
-    const owned = inventory.countItem(id);
+    const owned = inventory.storedCount(id);
     let sold = 0;
     let reason = '';
     for (let i = 0; i < qty && sold < owned; i++) {

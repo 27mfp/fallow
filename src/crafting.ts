@@ -25,13 +25,17 @@ export class Crafting {
     return id === 'water_collector' && nearby.some(point => point.kind === id) ? Math.max(1, this.count(id)) : this.count(id);
   }
 
+  /** Receita alcançável a partir das estações próximas; melhorias também aceitam a estação-alvo. */
+  canReach(recipe: CraftRecipe, nearby: readonly StationPoint[]) {
+    const target = recipe.upgradeTarget?.station;
+    return recipe.station === 'hand'
+      || nearby.some(point => point.kind === recipe.station || point.kind === target);
+  }
+
   check(recipe: CraftRecipe, nearby: readonly StationPoint[]) {
     const check = canCraft(recipe, id => this.countAtStation(id, nearby), this.skills, this.blueprints());
-    const target = recipe.upgradeTarget?.station;
-    const nearStation = recipe.station === 'hand'
-      || nearby.some(point => point.kind === recipe.station || point.kind === target);
     let reason: string | null = null;
-    if (!nearStation) {
+    if (!this.canReach(recipe, nearby)) {
       reason = `Aproxima-te da estação: ${STATION_NAMES[recipe.station]}.`;
     } else if (recipe.upgradeTarget) {
       reason = this.stations.blockedReason(recipe.upgradeTarget);

@@ -119,8 +119,8 @@ export class Hud {
     get('inventory-close').addEventListener('click', () => actions.toggle());
     get('flashlight-toggle').addEventListener('click', actions.flashlight);
     get('sound-toggle').addEventListener('click', actions.mute);
-    this.help = new HelpPanel({ toggleMute: actions.mute, isMuted: () => this.muted });
-    this.quests = new QuestJournal(questLog, this.root);
+    this.help = new HelpPanel({ toggleHelp: () => this.toggleHelp(), toggleMute: actions.mute, isMuted: () => this.muted });
+    this.quests = new QuestJournal(questLog, this.root, () => this.toggleQuests());
     this.root.hidden = false;
   }
 
@@ -136,6 +136,7 @@ export class Hud {
       this.updateExpanded();
     }
     this.quests.close();
+    this.help.close();
     this.marketPanel.open();
   }
   closeMarket() {
@@ -143,7 +144,10 @@ export class Hud {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
-  toggleHelp() { this.help.toggleOpen(); }
+  toggleHelp() {
+    if (this.marketPanel.isOpen) this.marketPanel.close();
+    this.help.toggleOpen();
+  }
   closeHelp() { this.help.close(); }
   toggleQuests() {
     if (this.help.isOpen) return false;

@@ -103,6 +103,11 @@ export class Inventory {
     return this.countStored(id) + (Object.values(this.clothing).includes(id) ? 1 : 0);
   }
 
+  /** Unidades guardadas nos contentores, sem contar roupa vestida. */
+  storedCount(id: ItemId) {
+    return this.countStored(id);
+  }
+
   addItems(items: readonly Stack[]) {
     if (items.some(({ quantity }) => !Number.isSafeInteger(quantity) || quantity <= 0)) return false;
     const containers = copyContainers(this.containers);

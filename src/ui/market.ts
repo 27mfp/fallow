@@ -87,7 +87,7 @@ export class MarketPanel {
   private sellRows() {
     const rows: HTMLElement[] = [];
     for (const id of ITEM_IDS) {
-      const count = this.inventory.countItem(id);
+      const count = this.inventory.storedCount(id);
       if (!count) continue;
       const price = this.market.sellPriceOf(id);
       const row = el('article', '', price === null ? 'market-row unsellable' : 'market-row');

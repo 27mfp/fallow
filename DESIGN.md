@@ -115,6 +115,7 @@ A lista de POIs está decidida. A repartição por distrito, o loot e o risco s�
 - Comprar: armas, munições, coletes, blueprints, kits médicos, peças de carro.
 
 ## Quests e objetivos
+> Estado: o jogo inclui um **diário de objetivos** inicial com 5 passos (estação, primeiro saque, refeição quente, ligadura e primeira troca no mercado negro), tracker no HUD, painel com `J`, recompensas de XP e progresso guardado. A cadeia principal, contratos e diárias continuam no roadmap.
 - **Cadeia principal (10 passos)**: sobreviver à primeira noite → estação → primeiro comboio → trazer 3 itens da cidade → gerador → rig de cripto → vender no mercado negro → limpar o centro comercial → chefe do hospital → o que aconteceu à cidade.
 - **Contratos do mercado negro**: 3 ativos, renovam a cada 24h (entregar loot, limpar POI, blueprint, chefe, componente raro).
 - **Objetivos de raid** (opcionais) e **quests de POI** (chaves, cofres, notas, sobreviventes).

@@ -5,6 +5,7 @@ import {
 } from './settings';
 
 export interface HelpActions {
+  toggleHelp: () => void;
   toggleMute: () => void;
   isMuted: () => boolean;
 }
@@ -27,7 +28,7 @@ export class HelpPanel {
     applyUiSettings(this.settings);
     get('help-close').append(icon('close'));
     this.toggleButton.prepend(icon('book'));
-    this.toggleButton.addEventListener('click', () => this.toggleOpen());
+    this.toggleButton.addEventListener('click', () => this.actions.toggleHelp());
     get('help-close').addEventListener('click', () => this.close());
     this.root.addEventListener('click', event => {
       if (event.target === this.root) this.close();

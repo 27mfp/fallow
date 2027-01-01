@@ -738,7 +738,7 @@ async function containersCheck(browser) {
   const deposited = await page.evaluate(() => window.__zm.containers().find(c => c.id === 'house_a:fridge-0').items);
   assert(deposited.length === 1 && deposited[0].id === 'food_can' && deposited[0].quantity === 1,
     'contentores: guardar item coloca-o no móvel aberto');
-  assert((await itemCounts(page)).food_can ?? 0 === (beforeTake.food_can ?? 0), 'contentores: guardar transfere sem duplicar');
+  assert(((await itemCounts(page)).food_can ?? 0) === (beforeTake.food_can ?? 0), 'contentores: guardar transfere sem duplicar');
 
   await page.locator('#nearby-list .ground-bag.container .cells .tile[role="button"]').first().dblclick();
   await step(page, 1);
@@ -1163,6 +1163,114 @@ async function uiCheck(browser) {
   await page.close();
 }
 
+async function marketQuestsCheck(browser) {
+  const { page, errors } = await open(browser, '&x=13&z=17.2&zoom=6');
+  await step(page, 1, 0);
+
+  const first = await page.evaluate(() => window.__zm.quests());
+  assert(first.completed.includes('estacao') && first.active === 'primeiro_saque',
+    'objetivos: proximidade da estação conclui o primeiro objetivo');
+  assert(await pickItem(page, 'tshirt'), 'objetivos: recolher um item para o primeiro saque');
+  const second = await page.evaluate(() => window.__zm.quests());
+  assert(second.active === 'refeicao_quente', 'objetivos: primeiro saque avança a cadeia');
+  assert(await pickItem(page, 'food_can'), 'objetivos: recolher comida para a refeição');
+  await page.evaluate(() => { window.__zm.setPos(-29.8, -9.5); window.__zm.step(0, 1); });
+  await step(page, 1);
+  const meal = await page.evaluate(() => window.__zm.craft('cooked_meal'));
+  assert(meal.ok === true, 'objetivos: cozinhar refeição na fogueira');
+  assert(await pickItem(page, 'cloth_rags'), 'objetivos: recolher trapos para a ligadura');
+  assert(await pickItem(page, 'alcohol_bottle'), 'objetivos: recolher álcool para a ligadura');
+  const bandage = await page.evaluate(() => window.__zm.craft('bandage'));
+  assert(bandage.ok === true, 'objetivos: fabricar ligadura à mão');
+  const fourth = await page.evaluate(() => window.__zm.quests());
+  assert(fourth.active === 'mercado_negro' && fourth.completed.length === 4,
+    'objetivos: refeição e ligadura concluem os objetivos intermédios');
+  await page.keyboard.press('j');
+  await step(page, 1);
+  assert(await page.locator('#quests').isVisible(), 'objetivos: J abre o diário');
+  assert((await page.locator('#quests-list .quest-card').count()) === 5, 'objetivos: diário lista os cinco objetivos');
+  await page.keyboard.press('Escape');
+  await step(page, 1);
+  assert(await page.locator('#quests').isHidden(), 'objetivos: Esc fecha o diário');
+
+  await page.evaluate(() => { window.__zm.setPos(-18.5, -11.7); window.__zm.step(0, 1); });
+  await step(page, 1);
+  assert((await page.locator('#interaction').innerText()).includes('Abrir Mercado Negro'),
+    'mercado: rádio mostra o prompt de interação');
+  await page.keyboard.press('e');
+  await step(page, 1);
+  assert(await page.locator('#market').isVisible(), 'mercado: E abre o Mercado Negro');
+  await page.keyboard.press('h');
+  await step(page, 1);
+  assert(await page.locator('#help').isVisible() && await page.locator('#market').isHidden(),
+    'mercado: H fecha o mercado e abre a ajuda');
+  await page.keyboard.press('Escape');
+  await step(page, 1);
+  await page.keyboard.press('e');
+  await step(page, 1);
+  assert(await page.locator('#market').isVisible(), 'mercado: E reabre o mercado');
+
+  await page.locator('#market-tab-sell').click();
+  await step(page, 1);
+  assert(await page.locator('[data-action="market-sell-tshirt"]').count() === 0,
+    'mercado: roupa vestida não aparece na lista de venda');
+  await page.keyboard.press('Escape');
+  await step(page, 1);
+  assert(await pickItem(page, 'water_bottle'), 'mercado: recolher água para vender');
+  await page.evaluate(() => { window.__zm.setPos(-18.5, -11.7); window.__zm.step(0, 1); });
+  await step(page, 1);
+  await page.keyboard.press('e');
+  await step(page, 1);
+  await page.locator('#market-tab-sell').click();
+  await step(page, 1);
+  await page.locator('[data-action="market-sell-water_bottle"]').click();
+  await step(page, 1);
+  await page.locator('[data-action="market-sell-knife"]').click();
+  await step(page, 1);
+  let state = await page.evaluate(() => ({ inv: window.__zm.inventory(), market: window.__zm.market(), quests: window.__zm.quests() }));
+  const coinsAfterSell = state.inv.stacks.find(stack => stack.id === 'crypto_coin')?.quantity ?? 0;
+  assert(coinsAfterSell === 12 && state.market.traded === 12, 'mercado: vender itens credita moedas e valor negociado');
+  assert(state.quests.completed.includes('mercado_negro') && state.quests.active === null,
+    'objetivos: primeira troca no mercado conclui a cadeia');
+
+  await page.locator('#market-tab-buy').click();
+  await step(page, 1);
+  await page.locator('[data-action="market-buy-bandage"]').click();
+  await step(page, 1);
+  state = await page.evaluate(() => ({ inv: window.__zm.inventory(), market: window.__zm.market() }));
+  const coinsAfterBuy = state.inv.stacks.find(stack => stack.id === 'crypto_coin')?.quantity ?? 0;
+  assert(coinsAfterBuy === 6 && state.market.stock.bandage === 5,
+    'mercado: comprar debita moedas e reduz o stock');
+  await page.keyboard.press('Escape');
+  await step(page, 1);
+  assert(await page.locator('#market').isHidden(), 'mercado: Esc fecha o mercado');
+
+  await page.evaluate(() => { window.__zm.setPos(-23.8, -12.3); window.__zm.step(0, 1); });
+  await step(page, 1);
+  await page.keyboard.press('c');
+  await step(page, 1);
+  await page.locator('[data-action="filter-workbench"]').click();
+  await step(page, 1);
+  assert(await page.locator('#recipe-list [data-action="workbench_stage_1"]').count() === 0 &&
+    await page.locator('#recipe-list [data-action="gpu_rig"]').count() === 1,
+  'estacoes: bancada sem receita redundante e com estrutura do rig');
+  assert(await page.evaluate(() => window.__zm.stations().extras.base === false),
+    'estacoes: rig de GPUs começa sem estrutura base');
+  await closePanel(page);
+
+  await page.evaluate(() => { window.__zm.setPos(-28.8, -12.3); window.__zm.step(0, 1); });
+  await step(page, 1);
+  await page.keyboard.press('e');
+  await step(page, 1);
+  await page.locator('[data-action="filter-workbench"]').click();
+  await step(page, 1);
+  assert(await page.locator('#recipe-list .station-note').count() === 0,
+    'estacoes: melhorias ficam alcançáveis junto da estação-alvo');
+
+  assert(errors.length === 0, `sem erros de consola no mercado e objetivos (${errors.join('; ')})`);
+  await page.close();
+}
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   await movement(browser);
@@ -1176,6 +1284,7 @@ try {
   await vitalsDeathCheck(browser);
   await saveLoadCheck(browser);
   await uiCheck(browser);
+  await marketQuestsCheck(browser);
   await cutawayCheck(browser);
   console.log('VERIFICAÇÃO OK');
 } finally {

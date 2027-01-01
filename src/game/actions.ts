@@ -281,7 +281,7 @@ export function createActions(deps: ActionDeps) {
     if (result.ok) {
       audio.playCraftSuccess();
       reward(result.events);
-      if (recipe) deps.questEvent?.({ type: 'craft', outputId: recipe.output.itemId, upgradeTarget: recipe.upgradeTarget });
+      if (recipe) deps.questEvent?.({ type: 'craft', outputId: recipe.output.itemId });
       deps.refresh();
     } else audio.playError();
     return result;
@@ -312,6 +312,7 @@ export function createActions(deps: ActionDeps) {
     }
     audio.playUiClick();
     reward(gainSkillXp(skills, 'trading', result.xp));
+    deps.questEvent?.({ type: 'market' });
     deps.refresh();
     return result;
   }
