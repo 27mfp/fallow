@@ -13,7 +13,8 @@ import { audio } from './audio';
 import { AtmosphereController } from './atmosphere';
 import { STATION_ACTIONS, Stations } from './stations';
 import { Crafting } from './crafting';
-import { createSkillsState, deserializeSkills, gainSkillXp, serializeSkills } from './skills';
+import { SKILL_NAMES, createSkillsState, deserializeSkills, gainSkillXp, serializeSkills } from './skills';
+import { QuestLog, type QuestEvent } from './quests';
 import { createActions } from './game/actions';
 import { installDebug } from './game/debug';
 import { bindInput, type ControlState, type PointerState } from './game/input';
@@ -36,6 +37,7 @@ const saved = loadSave();
 const inventory = new Inventory(saved.inventory);
 const stations = new Stations(saved.stations);
 const skills = deserializeSkills(typeof saved.skills === 'string' ? saved.skills : null) ?? createSkillsState();
+const quests = new QuestLog(saved.quests);
 const crafting = new Crafting(inventory, skills, stations);
 const combat = new Combat();
 const canvas = document.querySelector<HTMLCanvasElement>('#stage canvas')!;
@@ -65,7 +67,7 @@ let hud!: Hud;
 const actions = createActions({
   getWorld: () => world, pos, inventory, crafting, skills,
   get hud() { return hud; },
-  refresh, persist, updateHud,
+  refresh, persist, updateHud, questEvent: recordQuestEvent,
 });
 hud = new Hud(inventory, crafting, {
   slot: actions.selectSlot, use: actions.useItem, reload: actions.reload, stow: actions.stow, assign: actions.assign,
@@ -73,7 +75,7 @@ hud = new Hud(inventory, crafting, {
   pickup: actions.pickup, search: actions.search, takeAll: actions.takeAll, transfer: actions.transfer,
   toggle: toggleInventory, station: actions.useStation, craft: actions.craft, flashlight: toggleFlashlight, mute: toggleMute,
   gender: setGender,
-});
+}, quests);
 hud.setGender(gender);
 
 const simulation = createSimulation({
@@ -95,6 +97,9 @@ bindInput({
   toggleHelp: () => hud.toggleHelp(),
   helpOpen: () => hud.isHelpOpen,
   closeHelp: () => hud.closeHelp(),
+  toggleQuests,
+  questsOpen: () => hud.isQuestsOpen,
+  closeQuests: () => hud.closeQuests(),
   toggleMute,
   toggleFlashlight,
   jump: simulation.jump,
@@ -113,6 +118,7 @@ function persist() {
     inventory: inventory.snapshot(), pickups: world.pickups.snapshot(),
     skills: serializeSkills(skills), stations: stations.snapshot(),
     accessories: world.pickups.seededAccessories, containers: world.containers.save(),
+    quests: quests.snapshot(),
   });
   motion.saveTimer = 0;
 }
@@ -141,6 +147,7 @@ function setGender(next: Gender) {
 }
 
 function updateHud(dt: number) {
+  if (world) recordQuestEvent({ type: 'position', x: pos.x, z: pos.z });
   const nearest = world?.pickups.update(dt, pos) ?? null;
   const nearby = world?.nearbyStations(pos) ?? [];
   const target = interactionTarget(world, pos, nearest, nearby[0]);
@@ -158,6 +165,29 @@ function toggleInventory(tab?: PanelTab) {
   audio.playUiClick();
   updateHud(0);
   return open;
+}
+
+function toggleQuests() {
+  const open = hud.toggleQuests();
+  audio.playUiClick();
+  updateHud(0);
+  return open;
+}
+
+function recordQuestEvent(event: QuestEvent) {
+  const completions = quests.notify(event);
+  if (!completions.length) return;
+  for (const { quest } of completions) {
+    const events = gainSkillXp(skills, quest.reward.skillId, quest.reward.xp);
+    audio.playCraftSuccess();
+    hud.toast(`Objetivo concluído · ${quest.title} · +${quest.reward.xp} XP ${SKILL_NAMES[quest.reward.skillId]}`);
+    for (const levelEvent of events) {
+      if (levelEvent.type !== 'level-up') continue;
+      audio.playSkillLevelUp();
+      hud.toast(`${SKILL_NAMES[levelEvent.skillId]} · Nível ${levelEvent.level}`);
+    }
+  }
+  if (world) persist();
 }
 
 function toggleFlashlight() {
@@ -190,7 +220,7 @@ async function start() {
   if (inventory.migratedOverflow.length) actions.dropStacks(inventory.migratedOverflow);
   if (debug) {
     installDebug({
-      pos, aim, cam, setZoom, getWorld: () => world, hud, inventory, stations, atmosphere,
+      pos, aim, cam, setZoom, getWorld: () => world, hud, inventory, stations, atmosphere, quests,
       craft: actions.craft, pickupNearest: actions.pickupNearest, openNearestContainer: actions.openNearestContainer,
       toggleInventory, updateAtmosphere: simulation.updateAtmosphere, updateHud,
       simulate: simulation.simulate, attack, refresh, setGender, getGender: () => gender,

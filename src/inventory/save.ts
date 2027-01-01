@@ -9,6 +9,7 @@ export interface SaveData {
   stations: unknown;
   accessories: ItemId[];
   containers: unknown[];
+  quests?: unknown;
 }
 
 export function loadSave(): Partial<SaveData> {

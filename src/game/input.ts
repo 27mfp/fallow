@@ -24,6 +24,9 @@ export interface InputDeps {
   toggleHelp(): void;
   helpOpen(): boolean;
   closeHelp(): void;
+  toggleQuests(): void;
+  questsOpen(): boolean;
+  closeQuests(): void;
   toggleMute(): void;
   toggleFlashlight(): void;
   jump(): void;
@@ -73,6 +76,25 @@ export function bindInput(deps: InputDeps) {
       return;
     }
     if (isEditableTarget(e.target)) return;
+    if (deps.questsOpen()) {
+      if (key === 'escape' || key === 'j') {
+        e.preventDefault();
+        if (!e.repeat) deps.closeQuests();
+        return;
+      }
+      if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
+        if (!deps.ready()) return;
+        if (key === 'shift' && !e.repeat && !keys.has('shift')) {
+          control.shiftHeldTime = 0;
+          control.shiftTracked = true;
+        }
+        keys.add(key);
+        return;
+      }
+      const onButton = e.target instanceof HTMLButtonElement;
+      if (key === 'tab' || (key === ' ' && !onButton)) e.preventDefault();
+      return;
+    }
     if (key === 'h') {
       e.preventDefault();
       deps.toggleHelp();
@@ -85,6 +107,11 @@ export function bindInput(deps: InputDeps) {
       } else if (key === 'tab' || key === ' ') {
         e.preventDefault();
       }
+      return;
+    }
+    if (key === 'j') {
+      e.preventDefault();
+      if (!e.repeat) deps.toggleQuests();
       return;
     }
     const onButton = e.target instanceof HTMLButtonElement;
@@ -148,7 +175,7 @@ export function bindInput(deps: InputDeps) {
   addEventListener('pagehide', () => deps.persist());
 
   canvas.addEventListener('wheel', e => {
-    if (hud.isOpen) return;
+    if (hud.isModalOpen) return;
     e.preventDefault();
     deps.zoomBy(e.deltaY * 0.01);
   }, { passive: false });
@@ -165,7 +192,7 @@ export function bindInput(deps: InputDeps) {
     canvas.style.cursor = '';
   });
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || hud.isOpen) return;
+    if (e.button !== 0 || hud.isModalOpen) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     deps.attack();
   });

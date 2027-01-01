@@ -3,6 +3,7 @@ import type { AtmosphereController, Weather } from '../atmosphere';
 import { visibleOutfit, type Gender } from '../entities';
 import type { Inventory } from '../inventory';
 import { ITEMS, type ItemId } from '../items';
+import type { QuestLog } from '../quests';
 import { camera } from '../scene';
 import type { cam, setZoom } from '../scene';
 import type { Stations } from '../stations';
@@ -37,6 +38,11 @@ interface DebugApi {
   openNearestContainer: () => boolean;
   toggleInventory: () => boolean | void;
   stations: () => ReturnType<Stations['snapshot']>;
+  quests: () => ReturnType<QuestLog['snapshot']> & {
+    active: string | null;
+    total: number;
+    progress: ReturnType<QuestLog['activeProgress']>;
+  };
   craft: (id: string) => unknown;
   setTime: (hour: number) => void;
   setWeather: (weather: Weather) => void;
@@ -65,6 +71,7 @@ export interface DebugDeps {
   hud: Hud;
   inventory: Inventory;
   stations: Stations;
+  quests: QuestLog;
   atmosphere: AtmosphereController;
   craft: (id: string) => unknown;
   pickupNearest(): boolean;
@@ -110,6 +117,12 @@ export function installDebug(deps: DebugDeps) {
     openNearestContainer: deps.openNearestContainer,
     toggleInventory: deps.toggleInventory,
     stations: () => deps.stations.snapshot(),
+    quests: () => ({
+      ...deps.quests.snapshot(),
+      active: deps.quests.active?.id ?? null,
+      total: deps.quests.total,
+      progress: deps.quests.activeProgress(),
+    }),
     craft: deps.craft,
     setTime: hour => { deps.atmosphere.setTimeOfDay(hour); deps.updateAtmosphere(0); deps.updateHud(0); },
     setWeather: weather => { deps.atmosphere.setWeather(weather); deps.updateAtmosphere(0); deps.updateHud(0); },

@@ -4,6 +4,8 @@ import type { Crafting } from '../crafting';
 import type { Inventory, SlotRef, Stack } from '../inventory';
 import { ITEMS, type BodySlot, type ItemId } from '../items';
 import { pickupLabel, type Pickup } from '../pickups';
+import { RECIPES } from '../recipes';
+import type { QuestEvent } from '../quests';
 import { STATION_TAB, type StationProp } from '../stations';
 import { SKILL_NAMES, type SkillXpEvent, type SkillsState } from '../skills';
 import { canTransfer, type ItemSource, type ItemTarget } from '../transfer';
@@ -22,6 +24,7 @@ export interface ActionDeps {
   refresh(): void;
   persist(): void;
   updateHud(dt: number): void;
+  questEvent?(event: QuestEvent): void;
 }
 
 /** Ações de inventário, contentores, crafting e interação com o mundo. */
@@ -65,6 +68,7 @@ export function createActions(deps: ActionDeps) {
     world.pickups.remove(entry);
     playPickup(entry.stacks[0]?.id);
     deps.hud.toast(`Recolhido · ${pickupLabel(entry)}`);
+    deps.questEvent?.({ type: 'pickup' });
     deps.refresh();
     return true;
   }
@@ -156,6 +160,7 @@ export function createActions(deps: ActionDeps) {
     entry.ammo = 0;
     world.pickups.take(entry, index);
     playPickup(stack.id);
+    deps.questEvent?.({ type: 'pickup' });
     return true;
   }
 
@@ -268,11 +273,13 @@ export function createActions(deps: ActionDeps) {
   }
 
   function craft(recipeId: string) {
+    const recipe = RECIPES.find(candidate => candidate.id === recipeId);
     const result = crafting.craft(recipeId, deps.getWorld()?.nearbyStations(pos) ?? []);
     deps.hud.toast(result.message);
     if (result.ok) {
       audio.playCraftSuccess();
       reward(result.events);
+      if (recipe) deps.questEvent?.({ type: 'craft', outputId: recipe.output.itemId, upgradeTarget: recipe.upgradeTarget });
       deps.refresh();
     } else audio.playError();
     return result;

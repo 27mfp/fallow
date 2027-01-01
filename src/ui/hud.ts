@@ -12,6 +12,8 @@ import { InventoryPanel } from './panel';
 import type { GroundEntry, PanelActions, PanelTab } from './panel/types';
 import { Minimap } from './minimap';
 import { HelpPanel } from './help';
+import { QuestJournal } from './quests';
+import type { QuestLog } from '../quests';
 import type { World } from '../world';
 import type { StationKind } from '../recipes';
 import type { StationPoint } from '../stations';
@@ -69,10 +71,11 @@ export class Hud {
   private damageDirection = get('damage-direction');
   private minimap = new Minimap(get<HTMLCanvasElement>('minimap-canvas'));
   private help: HelpPanel;
+  private quests: QuestJournal;
   private muted = false;
   private lastMuted: boolean | null = null;
 
-  constructor(private inventory: Inventory, crafting: Crafting, actions: HudActions) {
+  constructor(private inventory: Inventory, crafting: Crafting, actions: HudActions, questLog: QuestLog) {
     this.panel = new InventoryPanel(inventory, crafting, actions);
     for (const [id, [label, name]] of Object.entries(VITALS) as [keyof Vitals, [string, UiIcon]][]) {
       const row = el('div', '', `vital vital-${id}`);
@@ -109,15 +112,28 @@ export class Hud {
     get('flashlight-toggle').addEventListener('click', actions.flashlight);
     get('sound-toggle').addEventListener('click', actions.mute);
     this.help = new HelpPanel({ toggleMute: actions.mute, isMuted: () => this.muted });
+    this.quests = new QuestJournal(questLog, this.root);
     this.root.hidden = false;
   }
 
   get isOpen() { return this.panel.isOpen; }
   get isHelpOpen() { return this.help.isOpen; }
-  get isModalOpen() { return this.panel.isOpen || this.help.isOpen; }
+  get isQuestsOpen() { return this.quests.isOpen; }
+  get isModalOpen() { return this.panel.isOpen || this.help.isOpen || this.quests.isOpen; }
 
   toggleHelp() { this.help.toggleOpen(); }
   closeHelp() { this.help.close(); }
+  toggleQuests() {
+    if (this.help.isOpen) return false;
+    if (this.quests.isOpen) {
+      this.quests.close();
+      return false;
+    }
+    if (this.panel.isOpen) return false;
+    this.quests.open();
+    return true;
+  }
+  closeQuests() { this.quests.close(); }
 
   setModels(models: Models) {
     this.models = models;
@@ -125,6 +141,7 @@ export class Hud {
   }
 
   open(tab: PanelTab, station?: StationKind) {
+    this.quests.close();
     this.panel.open(tab, station);
     this.updateExpanded();
     return true;
@@ -132,6 +149,7 @@ export class Hud {
 
   /** Abre o inventário com um móvel do mapa em destaque na coluna central. */
   openContainer(id: string) {
+    this.quests.close();
     this.panel.openContainer(id);
     this.updateExpanded();
   }
@@ -157,7 +175,7 @@ export class Hud {
   }
 
   update(prompt: Prompt | null, damage: number, atmosphere: AtmosphereState, muted: boolean) {
-    this.prompt.hidden = !prompt || this.isOpen;
+    this.prompt.hidden = !prompt || this.isModalOpen;
     if (prompt) {
       setText(this.prompt.lastElementChild!, prompt.label);
       setSource(this.prompt.querySelector('img')!, getItemIcon(prompt.icon, this.models));
@@ -180,6 +198,7 @@ export class Hud {
     }
     this.updateMoodles(atmosphere);
     this.updateAmmo();
+    this.quests.update();
     if (this.revision === this.inventory.revision) return;
     this.revision = this.inventory.revision;
     this.updateCarry();
