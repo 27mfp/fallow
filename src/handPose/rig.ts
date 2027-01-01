@@ -266,6 +266,11 @@ export function attackEnvelope(clipName: string, frame: number, clipDuration: nu
     if (frame <= 20) return 1;
     return 1 - smoothstep(20, 28, frame);
   }
+  if (clipName === 'PistolShoot') {
+    if (frame <= 2) return smoothstep(0, 2, frame);
+    if (frame <= 9) return 1;
+    return 1 - smoothstep(9, 15, frame);
+  }
   if (clipName === 'Attack') {
     const total = clipDuration > 0 ? clipDuration * 24 : 28;
     const u = frame / Math.max(1, total);

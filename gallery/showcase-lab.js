@@ -623,6 +623,17 @@ export function mount(panel) {
       if (characterModel) renderer.render(scene, camera);
       return canvas.toDataURL('image/png');
     },
+    state() {
+      const quat = bone => bone.quaternion.toArray().map(n => Number(n.toFixed(3)));
+      return {
+        item: itemName, clip: clipName, frame,
+        hasRig: Boolean(handPoseRig), hasGrip: Boolean(grip),
+        armR: handPoseRig ? quat(handPoseRig.armR) : null,
+        upperR: handPoseRig ? quat(handPoseRig.upperR) : null,
+        foreR: handPoseRig ? quat(handPoseRig.foreR) : null,
+        carryState: handPoseRig ? handPoseRig.hasCarryState : null,
+      };
+    },
   };
 
   let last = performance.now();

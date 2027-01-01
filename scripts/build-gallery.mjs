@@ -17,11 +17,13 @@ await build({
   plugins: [{
     name: 'modelos-estaticos',
     setup(build) {
-      // O jogo resolve os URL com import.meta.glob no Vite.
-      build.onResolve({ filter: /^\.\/assets$/ }, ({ resolveDir }) => {
-        if (resolve(resolveDir, 'assets.ts') === path('../src/assets.ts')) {
+      // O jogo resolve os URL com import.meta.glob no Vite; qualquer import de `src/assets` usa o stub.
+      build.onResolve({ filter: /(^|\/)assets(\.ts)?$/ }, ({ resolveDir, path: specifier }) => {
+        const file = resolve(resolveDir, specifier.endsWith('.ts') ? specifier : `${specifier}.ts`);
+        if (file === path('../src/assets.ts')) {
           return { path: 'modelos-estaticos', namespace: 'modelos-estaticos' };
         }
+        return null;
       });
       build.onLoad({ filter: /.*/, namespace: 'modelos-estaticos' }, () => ({
         contents: [

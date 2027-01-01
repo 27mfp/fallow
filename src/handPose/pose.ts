@@ -4,6 +4,39 @@ import {
   POLE_L, POLE_R, _e0, _v0, attackEnvelope, placeArmR, pumpFactor, solveArmIK, type HandPoseRig,
 } from './rig';
 
+const _corner = new THREE.Vector3();
+const _itemBoxCache = new WeakMap<THREE.Object3D, { sig: string; box: THREE.Box3 }>();
+
+function forEachCorner(box: THREE.Box3, visit: (x: number, y: number, z: number) => void) {
+  for (let i = 0; i < 8; i++) {
+    visit(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+  }
+}
+
+/** Caixa do item no espaço do `grip`, em cache enquanto a transformação local do item não mudar. */
+function itemBoxInGrip(grip: THREE.Object3D): THREE.Box3 | null {
+  const item = grip.children[0];
+  if (!item) return null;
+  const p = item.position, r = item.rotation, sc = item.scale;
+  const sig = [p.x, p.y, p.z, r.x, r.y, r.z, sc.x, sc.y, sc.z].join(',');
+  const cached = _itemBoxCache.get(item);
+  if (cached && cached.sig === sig) return cached.box;
+  grip.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(grip.matrixWorld).invert();
+  const box = new THREE.Box3();
+  item.traverse(obj => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const gb = mesh.geometry.boundingBox;
+    if (!gb) return;
+    const m = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
+    forEachCorner(gb, (x, y, z) => box.expandByPoint(_corner.set(x, y, z).applyMatrix4(m)));
+  });
+  _itemBoxCache.set(item, { sig, box });
+  return box;
+}
+
 /**
  * Aplica a postura de transporte/mira a duas mãos e o IK exato das mãos sobre a pose
  * já calculada pelo `AnimationMixer`. Deve ser chamado imediatamente após `mixer.update(dt)`.
@@ -32,9 +65,9 @@ export function applyHandPose(
   const frame = clipTime * 24;
   const s = rig.armScale;
 
-  // 1) Pistola em AttackShoot: prende a mão esquerda exatamente ao punho/guarda-gatilho.
+  // 1) Pistola: prende a mão esquerda exatamente ao punho/guarda-gatilho durante a mira/disparo.
   if (carry.mode === 'one_hand') {
-    if (carry.leftHand && clipName === 'AttackShoot') {
+    if (carry.leftHand && (clipName === 'AttackShoot' || clipName === 'PistolShoot')) {
       const w = attackEnvelope(clipName, frame, clipDuration);
       if (w > 1e-4) {
         rig.root.updateWorldMatrix(true, true);
@@ -81,19 +114,44 @@ export function applyHandPose(
     const bobY = inertiaAmp > 0 ? Math.sin(phase * 2 - 0.5) * inertiaAmp * s : 0;
     const swayX = inertiaAmp > 0 ? Math.cos(phase - 0.4) * inertiaAmp * 0.7 * s : 0;
 
-    const targetR = new THREE.Vector3(
-      cr[0] * s + swayX,
-      cr[1] * s + rig.smoothShiftY + bobY,
-      cr[2] * s + rig.smoothShiftZ,
-    );
-    solveArmIK(rig, 'R', targetR, POLE_R, carryWeight);
-
     _e0.set(
       THREE.MathUtils.degToRad(carry.carryRot[0] + rig.smoothPitchDeg),
       THREE.MathUtils.degToRad(carry.carryRot[1]),
       THREE.MathUtils.degToRad(carry.carryRot[2]),
     );
     const qCarryChest = new THREE.Quaternion().setFromEuler(_e0);
+
+    const targetR = new THREE.Vector3(
+      cr[0] * s + swayX,
+      cr[1] * s + rig.smoothShiftY + bobY,
+      cr[2] * s + rig.smoothShiftZ,
+    );
+
+    // Folga automática para carga a duas mãos: empurra o item para a frente o suficiente para a face de trás
+    // não entrar no tronco (e, em agachamento, nos joelhos que avançam). Armas mantêm as pegas afinadas.
+    const box = carry.mode === 'two_hand_carry' ? itemBoxInGrip(grip) : null;
+    if (box) {
+      let minZ = Infinity;
+      forEachCorner(box, (x, y, z) => {
+        const zRot = _corner.set(x, y, z).applyQuaternion(qCarryChest).z;
+        if (zRot < minZ) minZ = zRot;
+      });
+      // Em agachamento os joelhos avançam, por isso o item tem de ficar bem mais à frente do tronco.
+      const torsoFront = (crouched ? 0.29 : 0.150) * s + 0.014;
+      const needZ = torsoFront - minZ;
+      if (targetR.z < needZ) targetR.z = needZ;
+      // Limita ao alcance real do braço direito para a mão não descolar do item.
+      const sh = rig.upperR.position;
+      const dx = targetR.x - sh.x, dy = targetR.y - sh.y, dz = targetR.z - sh.z;
+      const maxReach = rig.laR + rig.lbR - 0.006;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > maxReach) {
+        const k = maxReach / dist;
+        targetR.set(sh.x + dx * k, sh.y + dy * k, sh.z + dz * k);
+      }
+    }
+
+    solveArmIK(rig, 'R', targetR, POLE_R, carryWeight);
     placeArmR(rig, qCarryChest, carryWeight);
   }
 
