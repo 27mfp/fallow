@@ -1,61 +1,61 @@
 import { audio } from './showcase-bundle.js';
 
 const groups = {
-  'Passos': {
-    Relva: () => audio.playFootstep('grass'),
-    Asfalto: () => audio.playFootstep('asphalt'),
-    Madeira: () => audio.playFootstep('wood'),
-    Terra: () => audio.playFootstep('dirt'),
+  'Footsteps': {
+    Grass: () => audio.playFootstep('grass'),
+    Asphalt: () => audio.playFootstep('asphalt'),
+    Wood: () => audio.playFootstep('wood'),
+    Dirt: () => audio.playFootstep('dirt'),
   },
-  'Corpo a corpo': {
-    'Golpe leve': () => audio.playMeleeSwing(),
-    'Golpe pesado': () => audio.playMeleeSwing(true),
-    Impacto: () => audio.playMeleeHit(),
-    'Impacto seco': () => audio.playMeleeHit(false),
+  'Melee': {
+    'Light swing': () => audio.playMeleeSwing(),
+    'Heavy swing': () => audio.playMeleeSwing(true),
+    Hit: () => audio.playMeleeHit(),
+    'Dull hit': () => audio.playMeleeHit(false),
   },
-  'Armas de fogo': {
-    Pistola: () => audio.playGunshot('pistol'),
+  'Firearms': {
+    Pistol: () => audio.playGunshot('pistol'),
     Rifle: () => audio.playGunshot('rifle'),
-    Caçadeira: () => audio.playGunshot('shotgun'),
-    'Disparo em seco': () => audio.playDryFire(),
-    Recarregar: () => audio.playReload(),
+    Shotgun: () => audio.playGunshot('shotgun'),
+    'Dry fire': () => audio.playDryFire(),
+    Reload: () => audio.playReload(),
   },
-  'Zombies e jogador': {
+  'Zombies and player': {
     'Zombie A': () => audio.playZombieGroan('a'),
     'Zombie B': () => audio.playZombieGroan('b'),
     'Zombie C': () => audio.playZombieGroan('c'),
-    Chefe: () => audio.playZombieGroan('boss'),
-    Ferimento: () => audio.playPlayerHurt(),
+    Boss: () => audio.playZombieGroan('boss'),
+    Hurt: () => audio.playPlayerHurt(),
   },
-  'Inventário': {
-    Recolher: () => audio.playPickup(),
+  'Inventory': {
+    Pickup: () => audio.playPickup(),
     Metal: () => audio.playPickup('metal'),
-    Tecido: () => audio.playPickup('cloth'),
-    Papel: () => audio.playPickup('paper'),
+    Cloth: () => audio.playPickup('cloth'),
+    Paper: () => audio.playPickup('paper'),
   },
-  'Progressão e interface': {
-    'Fabrico concluído': () => audio.playCraftSuccess(),
-    'Subida de nível': () => audio.playSkillLevelUp(),
-    'Clique de interface': () => audio.playUiClick(),
-    Erro: () => audio.playError(),
-    'Buzina do comboio': () => audio.playTrainHorn(),
+  'Progress and interface': {
+    'Craft complete': () => audio.playCraftSuccess(),
+    'Level up': () => audio.playSkillLevelUp(),
+    'Menu click': () => audio.playUiClick(),
+    Error: () => audio.playError(),
+    'Train horn': () => audio.playTrainHorn(),
   },
 };
 
 export function mount(panel) {
   panel.innerHTML = `
-    <div class="section-title"><h2>Áudio procedural</h2><p>Ambiente e efeitos sonoros do jogo</p></div>
+    <div class="section-title"><h2>Game audio</h2><p>Ambience and sound effects for the game</p></div>
     <div class="surface audio-controls">
-      <label class="range-control"><span>Volume mestre <output id="volume-value">80%</output></span>
+      <label class="range-control"><span>Master volume <output id="volume-value">80%</output></span>
         <input id="volume" type="range" min="0" max="100" value="80">
       </label>
-      <label class="range-control"><span>Chuva <output id="audio-rain-value">0%</output></span>
+      <label class="range-control"><span>Rain <output id="audio-rain-value">0%</output></span>
         <input id="audio-rain" type="range" min="0" max="100" value="0">
       </label>
       <label class="toggle"><input id="mute" type="checkbox"> Mute</label>
-      <label class="toggle"><input id="audio-night" type="checkbox"> Noite</label>
+      <label class="toggle"><input id="audio-night" type="checkbox"> Night</label>
     </div>
-    <h3>Efeitos sonoros</h3>
+    <h3>Sound effects</h3>
     <div class="sound-grid"></div>
     <p class="feedback" role="status"></p>`;
 
@@ -101,7 +101,7 @@ export function mount(panel) {
         await audio.unlock();
         play();
         status.textContent = mute.checked || volume.valueAsNumber === 0
-          ? `${label} · Som silenciado` : `Efeito selecionado · ${label}`;
+          ? `${label} · Sound muted` : `Sound selected · ${label}`;
       });
       buttons.append(button);
     }

@@ -47,8 +47,8 @@ const CATEGORIES = {
 };
 
 const CAT_LABEL = {
-  edificios: 'Edifício', veiculos: 'Veículo', props: 'Prop', interiores: 'Interior',
-  personagens: 'Personagem', armas: 'Arma', itens: 'Item', cargo: 'Cargo',
+  edificios: 'Building', veiculos: 'Vehicle', props: 'Prop', interiores: 'Interior',
+  personagens: 'Character', armas: 'Weapon', itens: 'Item', cargo: 'Cargo',
 };
 
 const allModels = [];
@@ -67,7 +67,7 @@ const viewerInfo = document.getElementById('viewer-info');
 const viewerAnims = document.getElementById('viewer-anims');
 const viewerControls = document.getElementById('viewer-controls');
 
-// --- Renderer partilhado para miniaturas (um só contexto WebGL) ---
+// --- Shared renderer for thumbnails (a single WebGL context) ---
 const thumbSize = 256;
 const thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 thumbRenderer.setSize(thumbSize, thumbSize);
@@ -77,7 +77,7 @@ thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
 const WORLD_FRONT_NEG_Z = new Set(['edificios', 'veiculos', 'props', 'interiores', 'cargo']);
 
 function thumbYawFor(cat) {
-  // Edifícios, veículos e props têm frente em -Z no glTF; personagens, armas e itens em +Z.
+  // Buildings, vehicles and props face -Z in glTF; characters, weapons and items face +Z.
   return WORLD_FRONT_NEG_Z.has(cat) ? -3 * Math.PI / 4 : Math.PI / 4;
 }
 
@@ -124,7 +124,7 @@ function frameModel(cam, object, isOrtho, aspect, yaw = Math.PI / 4) {
   const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
   const up = new THREE.Vector3().crossVectors(right, forward).normalize();
 
-  // Projeção exata dos 8 vértices da caixa no plano da câmara (evita cortes em cubos como crate/safe)
+  // Exact projection of the 8 box corners onto the camera plane (avoids clipping on cubes like crate/safe)
   const projX = Math.abs(right.x) * hx + Math.abs(right.y) * hy + Math.abs(right.z) * hz;
   const projY = Math.abs(up.x) * hx + Math.abs(up.y) * hy + Math.abs(up.z) * hz;
   const projZ = Math.abs(forward.x) * hx + Math.abs(forward.y) * hy + Math.abs(forward.z) * hz;
@@ -173,7 +173,7 @@ const OUTFIT_NODE_SET = new Set(OUTFIT_NODES);
 
 const OUTFIT_PRESETS = {
   base: {
-    label: 'Base (Nu)',
+    label: 'Base (Bare)',
     head: 'none',
     face: 'none',
     top: 'none',
@@ -184,7 +184,7 @@ const OUTFIT_PRESETS = {
     bag: 'none',
   },
   civil: {
-    label: 'Civil',
+    label: 'Civilian',
     head: 'head_cap',
     face: 'none',
     top: 'top_tshirt',
@@ -195,7 +195,7 @@ const OUTFIT_PRESETS = {
     bag: 'bag_small',
   },
   policia: {
-    label: 'Polícia',
+    label: 'Police',
     head: 'head_beanie',
     face: 'face_sunglasses',
     top: 'top_jacket',
@@ -206,7 +206,7 @@ const OUTFIT_PRESETS = {
     bag: 'bag_medium',
   },
   tatico: {
-    label: 'Tático',
+    label: 'Tactical',
     head: 'head_hat',
     face: 'face_mask',
     top: 'top_jacket',
@@ -222,7 +222,7 @@ function applyOutfit(model, state, female = false) {
   const visible = new Set(['body_head', 'body_torso', 'body_arms', 'body_legs']);
   const hasTop = state.top && state.top !== 'none';
   const hasPants = state.pants && state.pants !== 'none';
-  // No modelo feminino a peça inclui o top, tal como no jogo.
+  // On the female model the piece includes the top, as in the game.
   if (!hasPants || (female && !hasTop)) visible.add('underwear');
   const hasHead = state.head && state.head !== 'none';
   const hasGlasses = state.face === 'face_sunglasses' || state.face === 'both';
@@ -261,7 +261,7 @@ function countTriangles(object) {
   return Math.round(tris);
 }
 
-// --- Carregar tudo e desenhar as miniaturas ---
+// --- Load everything and draw the thumbnails ---
 const loaded = new Map();
 
 async function loadAll() {
@@ -318,18 +318,18 @@ function buildGrid() {
     const meta = document.createElement('span');
     meta.className = 'meta';
     const dims = entry.size;
-    const animTag = entry.animations.length ? ` · ${entry.animations.length} anims` : '';
-    meta.textContent = `${CAT_LABEL[entry.cat]} · ${entry.tris} tris · ${dims.x.toFixed(1)}×${dims.y.toFixed(1)}×${dims.z.toFixed(1)} m${animTag}`;
+    const animTag = entry.animations.length ? ` · ${entry.animations.length} animations` : '';
+    meta.textContent = `${CAT_LABEL[entry.cat]} · ${entry.tris} triangles · ${dims.x.toFixed(1)}×${dims.y.toFixed(1)}×${dims.z.toFixed(1)} m${animTag}`;
     card.append(canvas, name, meta);
     card.addEventListener('click', () => openViewer(entry));
     grid.appendChild(card);
     renderThumb(entry, canvas);
   }
-  countEl.textContent = `${shown} de ${allModels.length} modelos · ${loaded.size} carregados`;
+  countEl.textContent = `${shown} of ${allModels.length} models · ${loaded.size} loaded`;
   loading.style.display = 'none';
 }
 
-// --- Visualizador com rotação e animações ---
+// --- Viewer with rotation and animations ---
 let viewEntry = null;
 let viewMixer = null;
 let viewAction = null;
@@ -349,8 +349,8 @@ function openViewer(entry) {
   viewer.classList.add('open');
   viewerName.textContent = entry.name;
   viewerCat.textContent = CAT_LABEL[entry.cat];
-  viewerInfo.textContent = `${entry.tris} triângulos · ${entry.size.x.toFixed(2)}×${entry.size.y.toFixed(2)}×${entry.size.z.toFixed(2)} m` +
-    (entry.animations.length ? ` · animações: ${entry.animations.map(a => `${a.name} (${a.duration.toFixed(2)}s)`).join(', ')}` : ' · sem animações');
+  viewerInfo.textContent = `${entry.tris} triangles · ${entry.size.x.toFixed(2)}×${entry.size.y.toFixed(2)}×${entry.size.z.toFixed(2)} m` +
+    (entry.animations.length ? ` · animations: ${entry.animations.map(a => `${a.name} (${a.duration.toFixed(2)}s)`).join(', ')}` : ' · no animations');
 
   if (viewModel) viewScene.remove(viewModel);
   if (viewMixer) viewMixer.stopAllAction();
@@ -358,7 +358,7 @@ function openViewer(entry) {
   viewAction = null;
   viewModel = skeletonClone(entry.scene);
   viewScene.add(viewModel);
-  // Abrir sempre de frente conforme a convenção da categoria
+  // Always open from the front, following the category convention
   viewYaw = WORLD_FRONT_NEG_Z.has(entry.cat) ? Math.PI : 0;
   viewModel.rotation.y = viewYaw;
   orientStageLights(viewScene, Math.PI / 4);
@@ -381,7 +381,7 @@ function openViewer(entry) {
       });
       viewerAnims.appendChild(btn);
     }
-    // Começa na Idle se existir, senão na primeira
+    // Start on Idle if present, otherwise the first clip
     const first = entry.animations.find(c => c.name === 'Idle') ?? entry.animations[0];
     const btn = [...viewerAnims.querySelectorAll('button')].find(b => b.textContent === first.name);
     btn?.click();
@@ -481,7 +481,7 @@ function setupViewerControls(entry, model) {
     presetRow.className = 'provador-row';
     const presetLabel = document.createElement('span');
     presetLabel.className = 'ctrl-label';
-    presetLabel.textContent = 'Provador:';
+    presetLabel.textContent = 'Outfit:';
 
     const presetButtons = new Map();
     const presetGroup = document.createElement('div');
@@ -521,44 +521,44 @@ function setupViewerControls(entry, model) {
     gridEl.className = 'provador-grid';
 
     const slots = [
-      ['head', 'Cabeça', [
-        ['none', 'Nenhum'],
-        ['head_beanie', 'Gorro'],
-        ['head_cap', 'Boné'],
-        ['head_hat', 'Chapéu'],
+      ['head', 'Head', [
+        ['none', 'None'],
+        ['head_beanie', 'Beanie'],
+        ['head_cap', 'Cap'],
+        ['head_hat', 'Hat'],
       ]],
-      ['face', 'Rosto', [
-        ['none', 'Nenhum'],
-        ['face_sunglasses', 'Óculos'],
+      ['face', 'Face', [
+        ['none', 'None'],
+        ['face_sunglasses', 'Sunglasses'],
         ['face_mask', 'Balaclava'],
-        ['both', 'Ambos'],
+        ['both', 'Both'],
       ]],
-      ['top', 'Tronco', [
-        ['none', 'Nenhum'],
+      ['top', 'Torso', [
+        ['none', 'None'],
         ['top_tshirt', 'T-shirt'],
-        ['top_jacket', 'Casaco'],
-        ['top_coat', 'Sobretudo'],
+        ['top_jacket', 'Jacket'],
+        ['top_coat', 'Coat'],
       ]],
-      ['vest', 'Colete', [
-        ['none', 'Nenhum'],
+      ['vest', 'Vest', [
+        ['none', 'None'],
         ['vest_rig', 'Rig'],
-        ['vest_armor', 'Tático'],
+        ['vest_armor', 'Tactical'],
       ]],
-      ['pants', 'Pernas', [
-        ['none', 'Nenhum'],
+      ['pants', 'Legs', [
+        ['none', 'None'],
         ['pants_jeans', 'Jeans'],
-        ['pants_police', 'Polícia'],
+        ['pants_police', 'Police'],
       ]],
-      ['shoes', 'Pés', [
-        ['none', 'Nenhum'],
-        ['shoes_sneakers', 'Ténis'],
-        ['shoes_boots', 'Botas'],
+      ['shoes', 'Feet', [
+        ['none', 'None'],
+        ['shoes_sneakers', 'Sneakers'],
+        ['shoes_boots', 'Boots'],
       ]],
-      ['bag', 'Costas', [
-        ['none', 'Nenhum'],
-        ['bag_small', 'Pequena'],
-        ['bag_medium', 'Média'],
-        ['bag_large', 'Grande'],
+      ['bag', 'Back', [
+        ['none', 'None'],
+        ['bag_small', 'Small'],
+        ['bag_medium', 'Medium'],
+        ['bag_large', 'Large'],
       ]],
     ];
 
@@ -588,13 +588,13 @@ function setupViewerControls(entry, model) {
     waistRow.className = 'provador-waist';
     const waistLbl = document.createElement('span');
     waistLbl.className = 'ctrl-label';
-    waistLbl.textContent = 'Cintura:';
+    waistLbl.textContent = 'Waist:';
     waistRow.appendChild(waistLbl);
 
     for (const [wName, wText] of [
-      ['waist_belt', 'Cinto'],
-      ['waist_pouch', 'Bolsa'],
-      ['waist_holster', 'Coldre'],
+      ['waist_belt', 'Belt'],
+      ['waist_pouch', 'Pouch'],
+      ['waist_holster', 'Holster'],
     ]) {
       const { label: cbLabel, input } = makeToggle(wText, false, checked => {
         if (checked) {
@@ -619,8 +619,8 @@ function setupViewerControls(entry, model) {
   if (entry.cat === 'edificios') {
     const label = document.createElement('span');
     label.className = 'ctrl-label';
-    label.textContent = 'Visualização:';
-    const { label: toggle } = makeToggle('Cutaway transparente (telhado oculto + paredes a 24%)', false, on => {
+    label.textContent = 'View:';
+    const { label: toggle } = makeToggle('Transparent cutaway (roof hidden + walls at 24%)', false, on => {
       applyBuildingCutaway(model, on);
     });
     viewerControls.append(label, toggle);
@@ -650,7 +650,7 @@ function setupViewerControls(entry, model) {
     slider.min = '0';
     slider.max = '9';
     slider.value = String(gpuCount);
-    slider.setAttribute('aria-label', 'Número de GPUs instaladas');
+    slider.setAttribute('aria-label', 'Number of installed GPUs');
 
     const { group, buttons } = makeStageButtons(
       Array.from({ length: 10 }, (_, i) => ({ value: i, label: String(i) })),
@@ -670,7 +670,7 @@ function setupViewerControls(entry, model) {
       applyGpu();
     });
 
-    const { label: coolingToggle } = makeToggle('Arrefecimento', coolingOn, on => {
+    const { label: coolingToggle } = makeToggle('Cooling', coolingOn, on => {
       coolingOn = on;
       applyGpu();
     });
@@ -693,13 +693,13 @@ function setupViewerControls(entry, model) {
     };
     const lbl = document.createElement('span');
     lbl.className = 'ctrl-label';
-    lbl.textContent = 'Estágio:';
+    lbl.textContent = 'Stage:';
     const { group } = makeStageButtons([
       { value: 0, label: 'Base' },
-      { value: 1, label: 'Nível 1' },
-      { value: 2, label: 'Nível 2' },
-      { value: 3, label: 'Nível 3' },
-      { value: 4, label: 'Nível 4' },
+      { value: 1, label: 'Level 1' },
+      { value: 2, label: 'Level 2' },
+      { value: 3, label: 'Level 3' },
+      { value: 4, label: 'Level 4' },
     ], 4, apply);
     viewerControls.append(lbl, group);
     viewerControls.hidden = false;
@@ -718,12 +718,12 @@ function setupViewerControls(entry, model) {
     };
     const lbl = document.createElement('span');
     lbl.className = 'ctrl-label';
-    lbl.textContent = 'Estágio:';
+    lbl.textContent = 'Stage:';
     const { group } = makeStageButtons([
       { value: 0, label: 'Base' },
-      { value: 1, label: 'Nível 1' },
-      { value: 2, label: 'Nível 2' },
-      { value: 3, label: 'Nível 3' },
+      { value: 1, label: 'Level 1' },
+      { value: 2, label: 'Level 2' },
+      { value: 3, label: 'Level 3' },
     ], 3, apply);
     viewerControls.append(lbl, group);
     viewerControls.hidden = false;
@@ -744,13 +744,13 @@ function setupViewerControls(entry, model) {
     };
     const label = document.createElement('span');
     label.className = 'ctrl-label';
-    label.textContent = 'Vasos:';
+    label.textContent = 'Plants:';
     const { group } = makeStageButtons(
       Array.from({ length: 5 }, (_, value) => ({ value, label: String(value) })),
       plants,
       value => { plants = value; apply(); },
     );
-    const { label: lightsToggle } = makeToggle('Iluminação UV', lightsOn, on => {
+    const { label: lightsToggle } = makeToggle('UV lighting', lightsOn, on => {
       lightsOn = on;
       apply();
     });
@@ -771,10 +771,10 @@ function setupViewerControls(entry, model) {
     };
     const lbl = document.createElement('span');
     lbl.className = 'ctrl-label';
-    lbl.textContent = 'Estágio:';
+    lbl.textContent = 'Stage:';
     const labels = entry.name === 'cargo_workbench'
-      ? ['Base', 'Torno', 'Serra', 'Ferramentas de fechaduras']
-      : ['Base', 'Nível 1', 'Nível 2', 'Nível 3'];
+      ? ['Base', 'Lathe', 'Saw', 'Lockpick tools']
+      : ['Base', 'Level 1', 'Level 2', 'Level 3'];
     const { group } = makeStageButtons(labels.map((label, value) => ({ value, label })), 3, apply);
     viewerControls.append(lbl, group);
     viewerControls.hidden = false;
@@ -796,14 +796,14 @@ function setupViewerControls(entry, model) {
     };
     const lbl = document.createElement('span');
     lbl.className = 'ctrl-label';
-    lbl.textContent = 'Água:';
+    lbl.textContent = 'Water:';
     const { group } = makeStageButtons([
       { value: 0, label: 'Base' },
-      { value: 1, label: 'Nível 1' },
-      { value: 2, label: 'Nível 2' },
-      { value: 3, label: 'Nível 3' },
+      { value: 1, label: 'Level 1' },
+      { value: 2, label: 'Level 2' },
+      { value: 3, label: 'Level 3' },
     ], waterLvl, val => { waterLvl = val; apply(); });
-    const { label: filterToggle } = makeToggle('Filtro', filterOn, on => {
+    const { label: filterToggle } = makeToggle('Filter', filterOn, on => {
       filterOn = on;
       apply();
     });
@@ -858,7 +858,7 @@ document.getElementById('search').addEventListener('input', e => {
 loadAll().then(() => {
   buildGrid();
   requestAnimationFrame(animate);
-  // Acesso direto: #nome abre o modelo
+  // Direct link: #name opens the model
   const hash = location.hash.replace('#', '');
   if (hash && loaded.has(hash)) openViewer(loaded.get(hash));
 });

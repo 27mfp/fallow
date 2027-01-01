@@ -3,10 +3,10 @@ import {
 } from './showcase-bundle.js';
 
 export const tierColors = ['#bfd28a', '#8dcad8', '#e6b778', '#e4949f'];
-const extractionNames = { train: 'Comboio', car: 'Carro', tunnel: 'Túnel' };
+const extractionNames = { train: 'Train', car: 'Car', tunnel: 'Tunnel' };
 const ruralNames = {
-  house_a: 'Casa A', house_b: 'Casa B', shop_small: 'Mercearia', gas_station: 'Posto de abastecimento',
-  hideout_shack: 'Esconderijo', farm_barn: 'Celeiro', train_station: 'Estação',
+  house_a: 'House A', house_b: 'House B', shop_small: 'Grocery store', gas_station: 'Gas station',
+  hideout_shack: 'Hideout', farm_barn: 'Barn', train_station: 'Station',
 };
 
 function svg(tag, attributes = {}) {
@@ -43,17 +43,17 @@ function itemLabel(id) {
 
 function extractionDetail(extraction) {
   if (extraction.kind === 'train') {
-    return `A cada ${extraction.intervalSeconds / 60} min · embarque durante ${extraction.windowSeconds} s`;
+    return `Every ${extraction.intervalSeconds / 60} min · boarding open for ${extraction.windowSeconds} s`;
   }
   const items = (extraction.allOf ?? extraction.anyOf).map(itemLabel);
-  return extraction.allOf ? items.join(' + ') : items.join(' ou ');
+  return extraction.allOf ? items.join(' + ') : items.join(' or ');
 }
 
 export function drawTactical(container, detail, map, isCity, focusMap, layers) {
   const { footprints, roads, rail, half } = map;
   const chart = svg('svg', {
     viewBox: `${-half} ${-half} ${2 * half} ${2 * half}`,
-    role: 'group', 'aria-label': 'Planta tática interativa',
+    role: 'group', 'aria-label': 'Interactive tactical map',
   });
   const ground = { minX: -half, maxX: half, minZ: -half, maxZ: half };
   chart.append(rect(ground, '#252d25'));
@@ -83,8 +83,8 @@ export function drawTactical(container, detail, map, isCity, focusMap, layers) {
 
   const prompts = isCity ? CITY_POIS : footprints.map(f => ({ ...f, name: ruralNames[f.label] ?? f.label }));
   let selected = null;
-  const overview = () => showDetail(detail, isCity ? 'Cidade — Raid' : 'Zona Rural — Hub',
-    isCity ? 'Seleciona um ponto de interesse ou uma extração.' : 'Seleciona um edifício para o localizar na vista 3D.');
+  const overview = () => showDetail(detail, isCity ? 'City — Raid' : 'Rural Area — Hub',
+    isCity ? 'Select a point of interest or an extraction point.' : 'Select a building to find it in the 3D view.');
   overview();
   function addTarget(point, node, content) {
     const [label, ...lines] = content;
@@ -124,7 +124,7 @@ export function drawTactical(container, detail, map, isCity, focusMap, layers) {
       chart.append(dot);
     }
     const label = svg('text', { x: CITY_STATION.x, y: CITY_STATION.z + 0.7, class: 'map-label' });
-    label.textContent = 'Estação';
+    label.textContent = 'Station';
     chart.append(label);
   }
 
@@ -138,8 +138,8 @@ export function drawTactical(container, detail, map, isCity, focusMap, layers) {
     text.textContent = point.name;
     dot.append(text);
     addTarget(point, dot, [
-      label, point.description ?? `Localização (${point.x}, ${point.z})`,
-      point.lootTable ? `${point.enemies.length} inimigos · ${point.lootPoints.length} pontos de loot · ${point.lootTable.map(itemLabel).join(', ')}` : '',
+      label, point.description ?? `Location (${point.x}, ${point.z})`,
+      point.lootTable ? `${point.enemies.length} enemies · ${point.lootPoints.length} loot points · ${point.lootTable.map(itemLabel).join(', ')}` : '',
     ]);
   }
 

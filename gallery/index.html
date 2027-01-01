@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-PT">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zona Morta — Galeria</title>
+<title>Fallow — Gallery</title>
 <style>
   :root {
     --bg: #14181b;
@@ -58,32 +58,32 @@
 </head>
 <body>
 <header>
-  <h1>ZONA MORTA</h1>
-  <p>Galeria</p>
-  <a class="open-game" href="../dist/index.html" target="_blank" rel="noopener">Abrir jogo ↗</a>
+  <h1>FALLOW</h1>
+  <p>Gallery</p>
+  <a class="open-game" href="../dist/index.html" target="_blank" rel="noopener">Open game ↗</a>
 </header>
-<nav class="tabs" role="tablist" aria-label="Galeria">
-  <button id="tab-models" role="tab" aria-selected="true" aria-controls="panel-models">Modelos 3D</button>
-  <button id="tab-lab" role="tab" aria-selected="false" aria-controls="panel-lab" tabindex="-1">Laboratório de Animação</button>
-  <button id="tab-audio" role="tab" aria-selected="false" aria-controls="panel-audio" tabindex="-1">Áudio</button>
-  <button id="tab-maps" role="tab" aria-selected="false" aria-controls="panel-maps" tabindex="-1">Mapas &amp; Atmosfera</button>
+<nav class="tabs" role="tablist" aria-label="Gallery">
+  <button id="tab-models" role="tab" aria-selected="true" aria-controls="panel-models">3D Models</button>
+  <button id="tab-lab" role="tab" aria-selected="false" aria-controls="panel-lab" tabindex="-1">Animation Lab</button>
+  <button id="tab-audio" role="tab" aria-selected="false" aria-controls="panel-audio" tabindex="-1">Audio</button>
+  <button id="tab-maps" role="tab" aria-selected="false" aria-controls="panel-maps" tabindex="-1">Maps &amp; Atmosphere</button>
   <button id="tab-crafting" role="tab" aria-selected="false" aria-controls="panel-crafting" tabindex="-1">Crafting &amp; Skills</button>
 </nav>
 <section id="panel-models" role="tabpanel" aria-labelledby="tab-models">
 <div id="filters">
-  <button data-cat="all" class="active">Todos</button>
-  <button data-cat="edificios">Edifícios</button>
-  <button data-cat="veiculos">Veículos</button>
+  <button data-cat="all" class="active">All</button>
+  <button data-cat="edificios">Buildings</button>
+  <button data-cat="veiculos">Vehicles</button>
   <button data-cat="props">Props</button>
-  <button data-cat="interiores">Interiores</button>
-  <button data-cat="personagens">Personagens</button>
-  <button data-cat="armas">Armas</button>
+  <button data-cat="interiores">Interiors</button>
+  <button data-cat="personagens">Characters</button>
+  <button data-cat="armas">Weapons</button>
   <button data-cat="cargo">Cargo</button>
-  <button data-cat="itens">Itens</button>
-  <span id="count" role="status">A carregar…</span>
-  <input id="search" aria-label="Pesquisar modelos" type="search" placeholder="pesquisar…" autocomplete="off">
+  <button data-cat="itens">Items</button>
+  <span id="count" role="status">Loading…</span>
+  <input id="search" aria-label="Search models" type="search" placeholder="search…" autocomplete="off">
 </div>
-<div id="loading">A carregar modelos…</div>
+<div id="loading">Loading models…</div>
 <main id="grid"></main>
 </section>
 <section class="showcase" id="panel-lab" role="tabpanel" aria-labelledby="tab-lab" tabindex="0" hidden></section>
@@ -99,7 +99,7 @@
       <span id="viewer-cat"></span>
       <span class="spacer"></span>
       <span id="viewer-anims"></span>
-      <button id="viewer-close">Fechar</button>
+      <button id="viewer-close">Close</button>
     </div>
     <div id="viewer-controls" hidden></div>
     <div class="info" id="viewer-info"></div>

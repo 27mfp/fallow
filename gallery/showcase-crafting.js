@@ -6,12 +6,12 @@ import {
 
 const number = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 });
 const itemNames = {
-  alcohol_bottle: 'Garrafa de álcool', backpack: 'Mochila', barrel: 'Barril',
-  cloth_rags: 'Trapos', duct_tape: 'Fita adesiva', drug_plant: 'Ervas',
-  food_can: 'Conserva', fuel_can: 'Jerricã', gpu: 'Placa gráfica', gunpowder: 'Pólvora',
-  hammer: 'Martelo', laptop: 'Portátil', nails_box: 'Caixa de pregos', scrap_parts: 'Sucata',
-  seeds_pack: 'Pacote de sementes', steel_pipe: 'Tubo de aço', water_bottle: 'Garrafa de água',
-  wire_spool: 'Bobina de arame', wood_planks: 'Tábuas', wrench: 'Chave inglesa',
+  alcohol_bottle: 'Alcohol bottle', backpack: 'Backpack', barrel: 'Barrel',
+  cloth_rags: 'Cloth rags', duct_tape: 'Duct tape', drug_plant: 'Herbs',
+  food_can: 'Canned food', fuel_can: 'Fuel can', gpu: 'Graphics card', gunpowder: 'Gunpowder',
+  hammer: 'Hammer', laptop: 'Laptop', nails_box: 'Box of nails', scrap_parts: 'Scrap parts',
+  seeds_pack: 'Seed packet', steel_pipe: 'Steel pipe', water_bottle: 'Water bottle',
+  wire_spool: 'Wire spool', wood_planks: 'Wood planks', wrench: 'Wrench',
 };
 const products = new Map(RECIPES.filter(recipe => recipe.id === recipe.output.itemId)
   .map(recipe => [recipe.id, recipe.name]));
@@ -30,12 +30,12 @@ function recipeCard(recipe) {
   card.querySelector('h4').textContent = recipe.name;
   card.querySelector('p').textContent = recipe.description;
   const requirements = {
-    Ingredientes: recipe.ingredients.map(quantity).join(', '),
-    Ferramentas: recipe.tools?.map(itemName).join(', ') || 'Nenhuma',
-    Competência: `${SKILL_NAMES[recipe.skill]} · nível ${recipe.minSkillLevel}`,
-    Produto: quantity(recipe.output),
+    Ingredients: recipe.ingredients.map(quantity).join(', '),
+    Tools: recipe.tools?.map(itemName).join(', ') || 'None',
+    Skill: `${SKILL_NAMES[recipe.skill]} · level ${recipe.minSkillLevel}`,
+    Product: quantity(recipe.output),
   };
-  if (recipe.blueprintRequired) requirements.Esquema = 'Obrigatório';
+  if (recipe.blueprintRequired) requirements.Blueprint = 'Required';
   const list = card.querySelector('dl');
   for (const [label, value] of Object.entries(requirements)) {
     const term = document.createElement('dt');
@@ -52,28 +52,28 @@ export function mount(panel) {
     <div class="section-title"><h2>Crafting &amp; Skills</h2></div>
     <div class="crafting-columns">
       <section class="recipes-section">
-        <div class="card-title"><h3>Receitas <span id="recipe-count" class="count"></span></h3>
-          <div><label for="station">Estação</label> <select id="station"></select></div>
+        <div class="card-title"><h3>Recipes <span id="recipe-count" class="count"></span></h3>
+          <div><label for="station">Station</label> <select id="station"></select></div>
         </div>
         <div class="recipes-grid"></div>
       </section>
       <section class="surface simulator">
-        <h3>Simulador de personagem</h3>
+        <h3>Character Simulator</h3>
         <div class="stack"><label for="background">Background</label><select id="background"></select></div>
         <div class="trait-selects">
-          <div class="stack"><label for="trait-first">Traço positivo 1</label><select id="trait-first"></select></div>
-          <div class="stack"><label for="trait-second">Traço positivo 2</label><select id="trait-second"></select></div>
-          <div class="stack"><label for="trait-negative">Traço negativo</label><select id="trait-negative"></select></div>
+          <div class="stack"><label for="trait-first">Positive trait 1</label><select id="trait-first"></select></div>
+          <div class="stack"><label for="trait-second">Positive trait 2</label><select id="trait-second"></select></div>
+          <div class="stack"><label for="trait-negative">Negative trait</label><select id="trait-negative"></select></div>
         </div>
         <p id="trait-effects" class="hint"></p>
-        <dl class="attributes" aria-label="Atributos"></dl>
+        <dl class="attributes" aria-label="Attributes"></dl>
         <form class="xp-form">
-          <div class="stack"><label for="xp-skill">Competência</label><select id="xp-skill"></select></div>
+          <div class="stack"><label for="xp-skill">Skill</label><select id="xp-skill"></select></div>
           <label class="stack">XP <input id="xp-amount" type="number" value="50" min="1" step="1" required></label>
-          <button type="submit">Adicionar XP</button>
+          <button type="submit">Add XP</button>
         </form>
         <p class="feedback" role="status"></p>
-        <ul class="skills-list" aria-label="Competências"></ul>
+        <ul class="skills-list" aria-label="Skills"></ul>
       </section>
     </div>`;
 
@@ -84,7 +84,7 @@ export function mount(panel) {
     panel.querySelector('#recipe-count').textContent = `${recipes.length} / ${RECIPES.length}`;
     recipeGrid.replaceChildren(...recipes.map(recipeCard));
   }
-  fillOptions(station, [['', 'Todas'], ...Object.entries(STATION_NAMES)]);
+  fillOptions(station, [['', 'All'], ...Object.entries(STATION_NAMES)]);
   station.addEventListener('change', filterRecipes);
   filterRecipes();
 
@@ -134,8 +134,8 @@ export function mount(panel) {
       const row = document.createElement('li');
       row.innerHTML = '<span></span><strong></strong><small></small>';
       row.querySelector('span').textContent = SKILL_NAMES[id];
-      row.querySelector('strong').textContent = `Nível ${level}`;
-      const progress = next ? `${number.format(xp)} / ${next} XP` : 'Nível máximo';
+      row.querySelector('strong').textContent = `Level ${level}`;
+      const progress = next ? `${number.format(xp)} / ${next} XP` : 'Max level';
       row.querySelector('small').textContent = bonus ? `${progress} · +${bonus}%` : progress;
       return row;
     }));
@@ -145,7 +145,7 @@ export function mount(panel) {
     select.addEventListener('change', () => {
       setPositives(first.value, second.value);
       state = createSkillsState(background.value, [first.value, second.value, negative.value]);
-      feedback.textContent = 'Progressão reiniciada com a nova configuração.';
+      feedback.textContent = 'Progress reset with the new setup.';
       renderSkills();
     });
   }
@@ -154,18 +154,18 @@ export function mount(panel) {
     const id = xpSkill.value;
     const { level } = state.skills[id];
     if (xpToNextLevel(level) === 0) {
-      feedback.textContent = `${SKILL_NAMES[id]} já está no nível máximo.`;
+      feedback.textContent = `${SKILL_NAMES[id]} is already at max level.`;
       return;
     }
     const events = gainSkillXp(state, id, xpAmount.valueAsNumber);
     const bonus = getSkillXpBonusPercent(state, id);
     const xp = xpAmount.valueAsNumber * (1 + bonus / 100);
     const milestones = events.filter(entry => entry.type === 'milestone')
-      .map(({ milestone }) => `Nível ${milestone.level}. ${milestone.description}`);
+      .map(({ milestone }) => `Level ${milestone.level}. ${milestone.description}`);
     const current = state.skills[id].level;
     feedback.textContent = [
-      `+${number.format(xp)} XP em ${SKILL_NAMES[id]}.`,
-      ...(current > level ? [`Nível ${current} atingido.`] : []),
+      `+${number.format(xp)} XP in ${SKILL_NAMES[id]}.`,
+      ...(current > level ? [`Reached level ${current}.`] : []),
       ...milestones,
     ].join(' ');
     renderSkills();

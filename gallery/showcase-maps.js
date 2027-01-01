@@ -7,60 +7,60 @@ import { makeCity, makeRural } from './map-scenes.js';
 import { drawTactical, tierColors, toggleLayer } from './tactical-map.js';
 
 const format = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const weatherNames = { limpo: 'Limpo', nublado: 'Nublado', chuva: 'Chuva', tempestade: 'Tempestade' };
+const weatherNames = { limpo: 'Clear', nublado: 'Cloudy', chuva: 'Rain', tempestade: 'Storm' };
 const maps = {
-  city: { load: makeCity, summary: `${2 * CITY_HALF} × ${2 * CITY_HALF} m · ${CITY_POIS.length} POIs` },
+  city: { load: makeCity, summary: `${2 * CITY_HALF} × ${2 * CITY_HALF} m · ${CITY_POIS.length} points of interest` },
   rural: { load: makeRural, summary: `${2 * WORLD_HALF} × ${2 * WORLD_HALF} m` },
 };
 const aim = new THREE.Vector3(0, 0, -1);
 
 export function mount(panel) {
   panel.innerHTML = `
-    <div class="section-title"><h2>Mapas &amp; Atmosfera</h2><p id="map-summary"></p></div>
+    <div class="section-title"><h2>Maps &amp; Atmosphere</h2><p id="map-summary"></p></div>
     <div class="surface map-controls">
-      <div class="stack"><label for="map-choice">Mapa</label>
+      <div class="stack"><label for="map-choice">Map</label>
         <select id="map-choice">
-          <option value="city">Cidade — Raid</option>
-          <option value="rural">Zona Rural — Hub</option>
+          <option value="city">City — Raid</option>
+          <option value="rural">Rural Area — Hub</option>
         </select>
       </div>
-      <label class="range-control"><span>Hora <output id="map-clock">12:00</output></span>
+      <label class="range-control"><span>Time <output id="map-clock">12:00</output></span>
         <input id="map-hour" type="range" min="0" max="1439" value="720" aria-describedby="map-clock">
       </label>
-      <div class="stack">Clima
-        <div class="button-row" role="group" aria-label="Clima">
+      <div class="stack">Weather
+        <div class="button-row" role="group" aria-label="Weather">
           ${Object.entries(weatherNames).map(([id, name]) =>
             `<button data-weather="${id}" aria-pressed="${id === 'limpo'}">${name}</button>`).join('')}
         </div>
       </div>
       <div class="stack map-options">
-        <label class="toggle"><input id="map-auto" type="checkbox"> Ciclo automático</label>
-        <label class="toggle"><input id="map-cutaway" type="checkbox"> Cutaway transparente</label>
+        <label class="toggle"><input id="map-auto" type="checkbox"> Auto cycle</label>
+        <label class="toggle"><input id="map-cutaway" type="checkbox"> Transparent cutaway</label>
       </div>
     </div>
     <p id="map-danger" class="map-danger"></p>
     <div class="map-views">
       <section class="surface map-3d">
-        <div class="card-title"><h3>Vista 3D</h3>
+        <div class="card-title"><h3>3D View</h3>
           <div class="button-row">
-            <button id="zoom-in" aria-label="Aproximar">+</button>
-            <button id="zoom-out" aria-label="Afastar">−</button>
-            <button id="reset-camera">Repor vista</button>
+            <button id="zoom-in" aria-label="Zoom in">+</button>
+            <button id="zoom-out" aria-label="Zoom out">−</button>
+            <button id="reset-camera">Reset view</button>
           </div>
         </div>
-        <div id="map-stage"><canvas id="map-canvas" aria-label="Mapa 3D"></canvas>
-          <p id="map-loading" role="status">A carregar modelos…</p>
+        <div id="map-stage"><canvas id="map-canvas" aria-label="3D map"></canvas>
+          <p id="map-loading" role="status">Loading models…</p>
         </div>
-        <p class="hint">Arrasta para orbitar · Usa a roda para ampliar</p>
+        <p class="hint">Drag to rotate · Use the wheel to zoom</p>
       </section>
       <section class="surface tactical-card">
-        <div class="card-title"><h3>Planta tática</h3></div>
-        <div class="map-layers" role="group" aria-label="Camadas da planta">
-          <label class="toggle enemies"><input data-markers="enemies" type="checkbox" checked> Inimigos (${CITY_ENEMY_SPAWNS.length})</label>
+        <div class="card-title"><h3>Tactical Map</h3></div>
+        <div class="map-layers" role="group" aria-label="Map layers">
+          <label class="toggle enemies"><input data-markers="enemies" type="checkbox" checked> Enemies (${CITY_ENEMY_SPAWNS.length})</label>
           <label class="toggle loot"><input data-markers="loot" type="checkbox" checked> Loot (${CITY_LOOT_SPAWNS.length})</label>
-          <label class="toggle extractions"><input data-markers="extractions" type="checkbox" checked> Extrações (${CITY_EXTRACTIONS.length})</label>
+          <label class="toggle extractions"><input data-markers="extractions" type="checkbox" checked> Extractions (${CITY_EXTRACTIONS.length})</label>
         </div>
-        <div class="tier-legend" aria-label="Níveis dos pontos de interesse">
+        <div class="tier-legend" aria-label="Point of interest levels">
           ${tierColors.map((color, index) => `<span style="color:${color}">T${index + 1}</span>`).join('')}
         </div>
         <div id="tactical-plot"></div>
@@ -150,7 +150,7 @@ export function mount(panel) {
     hour.setAttribute('aria-valuetext', reading);
     clock.value = reading;
     const { isNight, zombieSpeedMul, zombieAggroMul } = atmosphere.getDangerModifiers();
-    danger.textContent = `${isNight ? 'Noite' : 'Dia'} · Zombies: velocidade ×${format.format(zombieSpeedMul)} · agressividade ×${format.format(zombieAggroMul)}`;
+    danger.textContent = `${isNight ? 'Night' : 'Day'} · Zombies: speed ×${format.format(zombieSpeedMul)} · aggression ×${format.format(zombieAggroMul)}`;
   }
 
   function animate(now) {
@@ -160,7 +160,7 @@ export function mount(panel) {
     orbit.update();
     pointer.set(orbit.target.x, 0, orbit.target.z);
     atmosphere.update(dt, pointer, aim);
-    // Mantém a hora manual enquanto a chuva e a trovoada continuam animadas.
+    // Keep the manual time while rain and thunder keep animating.
     if (!auto.checked) atmosphere.setTimeOfDay(fixedTime);
     updateClock();
     renderer.render(scene, camera);
@@ -217,7 +217,7 @@ export function mount(panel) {
     layersControl.hidden = key !== 'city';
     panel.querySelector('.tier-legend').hidden = key !== 'city';
     loadStatus.hidden = false;
-    loadStatus.textContent = 'A carregar modelos…';
+    loadStatus.textContent = 'Loading models…';
     activeMap?.group.removeFromParent();
     activeMap = undefined;
     plot.replaceChildren();
@@ -242,9 +242,9 @@ export function mount(panel) {
     } catch (error) {
       if (id !== request) return;
       console.error(error);
-      loadStatus.textContent = 'Não foi possível carregar os modelos.';
+      loadStatus.textContent = 'Could not load the models.';
       const retry = document.createElement('button');
-      retry.textContent = 'Tentar novamente';
+      retry.textContent = 'Try again';
       retry.addEventListener('click', switchMap);
       loadStatus.append(' ', retry);
     }
