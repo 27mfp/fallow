@@ -1,18 +1,18 @@
 export const SKILL_GROUPS = {
-  'Combate': ['melee', 'pistols', 'rifles'],
-  'Recolha': ['woodcutting', 'mining'],
-  'Ofícios': ['mechanics', 'electronics', 'cooking', 'farming', 'medicine'],
-  'Crime/Comércio': ['lockpicking', 'trading'],
-  'Sobrevivência': ['endurance'],
+  'Combat': ['melee', 'pistols', 'rifles'],
+  'Gathering': ['woodcutting', 'mining'],
+  'Trades': ['mechanics', 'electronics', 'cooking', 'farming', 'medicine'],
+  'Crime/Trade': ['lockpicking', 'trading'],
+  'Survival': ['endurance'],
 } as const;
 
 /** Display names for the skill groups, keyed by the group keys above. */
 export const SKILL_GROUP_NAMES: Readonly<Record<keyof typeof SKILL_GROUPS, string>> = {
-  'Combate': 'Combat',
-  'Recolha': 'Gathering',
-  'Ofícios': 'Trades',
-  'Crime/Comércio': 'Crime/Trade',
-  'Sobrevivência': 'Survival',
+  'Combat': 'Combat',
+  'Gathering': 'Gathering',
+  'Trades': 'Trades',
+  'Crime/Trade': 'Crime/Trade',
+  'Survival': 'Survival',
 };
 
 export type SkillId = (typeof SKILL_GROUPS)[keyof typeof SKILL_GROUPS][number];

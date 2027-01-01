@@ -1295,6 +1295,62 @@ async function marketQuestsCheck(browser) {
   await page.close();
 }
 
+async function featuresCheck(browser) {
+  const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
+  await step(page, 1, 0);
+
+  const initial = await page.evaluate(() => window.__zm.production());
+  assert(initial.stations.water_collector.intervalMs === 30 * 60_000 && initial.stations.water_collector.cap === 16 &&
+    initial.stations.garden_plot.intervalMs === 60 * 60_000 && initial.stations.garden_plot.cap === 8 &&
+    initial.stations.gpu_rig.intervalMs === null && initial.stations.gpu_rig.cap === 0,
+  'production: station rates and 8h caps match levels');
+  await page.evaluate(() => window.__zm.productionAdvance(60 * 60 * 1000));
+  const oneHour = await page.evaluate(() => window.__zm.production());
+  assert(oneHour.stations.water_collector.pending === 2 && oneHour.stations.garden_plot.pending === 1 &&
+    oneHour.stations.gpu_rig.pending === 0,
+  'production: one hour gives 2 water, 1 herb and no crypto without GPUs');
+  await page.evaluate(() => window.__zm.productionAdvance(7 * 60 * 60 * 1000));
+  const capped = await page.evaluate(() => window.__zm.production());
+  assert(capped.stations.water_collector.pending === 16 && capped.stations.garden_plot.pending === 8,
+    'production: pending output stops at the 8h cap');
+
+  await page.evaluate(() => { window.__zm.setPos(-28.8, -12.3); window.__zm.step(0, 1); });
+  await step(page, 1);
+  const beforeWater = (await itemCounts(page)).water_bottle ?? 0;
+  await page.keyboard.press('e');
+  await step(page, 1);
+  const claimed = await page.evaluate(() => window.__zm.production());
+  const afterWater = (await itemCounts(page)).water_bottle ?? 0;
+  assert(claimed.stations.water_collector.pending < capped.stations.water_collector.pending && afterWater > beforeWater,
+    'production: interacting with the water collector claims pending bottles');
+  assert(await page.locator('#inventory').isVisible(), 'production: station still opens crafting after claiming');
+  await closePanel(page);
+
+  for (const id of ['tshirt', 'jeans', 'backpack']) assert(await pickItem(page, id), `mods: pick up ${id}`);
+  const gave = await page.evaluate(() => {
+    const g = window.__zm;
+    return [g.give('pistol'), g.give('weapon_scope'), g.give('weapon_silencer')];
+  });
+  assert(gave.every(Boolean), 'mods: test setup gives pistol, scope and silencer');
+  await page.evaluate(() => { window.__zm.equip('pistol'); window.__zm.step(0, 1); });
+  await step(page, 1);
+  assert((await page.evaluate(() => window.__zm.weapon())).range === 17, 'mods: baseline pistol range is 17');
+  await openPanel(page);
+  await contextAction(page, page.locator('#inventory .tile[aria-label="Scope"]').first(), 'Install scope');
+  let stats = await page.evaluate(() => window.__zm.weapon());
+  assert(stats.mods.includes('weapon_scope') && Math.abs(stats.range - 17 * 1.2) < 1e-9 &&
+    Math.abs(stats.spread - 0.035 * 0.65) < 1e-9, 'mods: scope installs and boosts range and spread');
+  assert((await itemCounts(page)).weapon_scope === undefined, 'mods: installing scope consumes the item');
+  await page.locator('#inventory .tile[aria-label="Silencer"]').first().dblclick();
+  await step(page, 1);
+  stats = await page.evaluate(() => window.__zm.weapon());
+  assert(stats.mods.length === 2 && stats.noise === 9, 'mods: silencer installs and halves gunshot noise');
+  await closePanel(page);
+
+  assert(errors.length === 0, `no console errors in new features (${errors.join('; ')})`);
+  await page.close();
+}
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   await movement(browser);
@@ -1309,6 +1365,7 @@ try {
   await saveLoadCheck(browser);
   await uiCheck(browser);
   await marketQuestsCheck(browser);
+  await featuresCheck(browser);
   await cutawayCheck(browser);
   console.log('VERIFICATION OK');
 } finally {

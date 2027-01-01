@@ -186,16 +186,16 @@ def sheets(only):
                 f = frame if frame is not None else 7 if c == "boss" else 6
                 tiles.append((f"{c}  /  {clip}", st.shot(c, clip, f, angle, height=1.0, scale=2.7, elev=.24)))
         montage(tiles, 4, out(sheet))
-    pair = (("survivor_male", "Masculino"), ("survivor_female", "Feminino"))
+    pair = (("survivor_male", "Male"), ("survivor_female", "Female"))
     st.sc.render.resolution_x, st.sc.render.resolution_y = 520, 760
     if not only or "survivors_modular_base" in only:
         montage([(f"{label} · {side}", st.shot(c, "Idle", 0, a, "base", height=.90, scale=2.02, elev=.2))
-                 for c, label in pair for a, side in ((28, "frente"), (152, "trás"))], 4, out("survivors_modular_base"))
+                 for c, label in pair for a, side in ((28, "front"), (152, "back"))], 4, out("survivors_modular_base"))
     if not only or "survivors_modular_outfits" in only:
         montage([(f"{label} · {title}", st.shot(c, clip, f, a, o, height=.94, scale=2.2, elev=.24))
                  for c, label in pair for title, o, clip, f, a in (
-                     ("Base (Nu)", "base", "Idle", 0, 28), ("Civil", "civil", "Idle", 0, 28),
-                     ("Polícia", "policia", "Idle", 0, 28), ("Tático Completo (Walk)", "tatico", "Walk", 0, 56))],
+                     ("Base (Bare)", "base", "Idle", 0, 28), ("Civil", "civil", "Idle", 0, 28),
+                     ("Police", "policia", "Idle", 0, 28), ("Full Tactical (Walk)", "tatico", "Walk", 0, 56))],
                 4, out("survivors_modular_outfits"))
 
 
