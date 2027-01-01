@@ -17,9 +17,13 @@ Executa os comandos abaixo na raiz de `zona-morta/`, dentro da worktree ativa.
 | Caminho | Responsabilidade |
 |---|---|
 | [src/](src/) | Three.js, Vite e TypeScript. `main.ts` arranca o jogo, `scene.ts` controla a câmara e `assets.ts` carrega os modelos. |
-| [src/world.ts](src/world.ts) | Mapa rural, pegadas, colisões, cutaway e validação de layout. |
-| [src/containers.ts](src/containers.ts) | Móveis com saque: catálogo por tipo, alcance, transferências e estado guardado. A posição de cada móvel está em `INTERIORS`, em `world.ts`. |
-| [src/cityMap.ts](src/cityMap.ts) | Dados e validação de layout da cidade, POIs, loot, inimigos e extrações. |
+| [src/world/](src/world/) | Mapa rural, pegadas, colisões, cutaway e validação de layout; `data.ts` guarda `INTERIORS` e os dados do mapa. |
+| [src/containers.ts](src/containers.ts) | Móveis com saque: catálogo por tipo, alcance, transferências e estado guardado. A posição de cada móvel está em `INTERIORS`, em `src/world/data.ts`. |
+| [src/cityMap/](src/cityMap/) | Dados e validação de layout da cidade, POIs, loot, inimigos e extrações. |
+| [src/ui/](src/ui/) e [src/styles/](src/styles/) | HUD, inventário, ajuda, minimapa e estilos em parciais por responsabilidade. |
+| [src/game/](src/game/) | Ações, simulação, input, locomoção, interação e ferramentas de diagnóstico. |
+| [src/entities/](src/entities/), [src/inventory/](src/inventory/) e [src/handPose/](src/handPose/) | Personagens e IA, inventário e vitais, e pegas/IK das mãos. |
+| [src/recipes/](src/recipes/), [src/skills/](src/skills/) e [src/atmosphere/](src/atmosphere/) | Receitas e fabrico, competências e atributos, clima e iluminação. |
 | [blender/world/](blender/world/) | Geradores Blender headless de edifícios, veículos e props, com biblioteca comum. |
 | [blender/chars/](blender/chars/) | Gerador de personagens, armas e loot, pipeline de rig e validação. |
 | [assets/models/](assets/models/) | Modelos `.glb` versionados, carregados pelo jogo e pela galeria. |

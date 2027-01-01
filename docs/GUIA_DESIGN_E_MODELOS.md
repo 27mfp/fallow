@@ -121,7 +121,7 @@ que se apoiam na superfície do tronco. Evita caixas em coordenadas fixas.
 
 **Rig de 18 ossos.** `Root`, `Hips`, `Spine`, `Chest`, `Head`, `UpperArm.L/R`, `Forearm.L/R`,
 `Hand.L/R`, `Arm.R`, `Thigh.L/R`, `Shin.L/R` e `Foot.L/R`. `Arm.R` é um osso auxiliar vertical com 57 cm. A ponta fica
-na palma direita e, em repouso, a arma aponta para `+Z` no glTF. `entities.ts` depende destes
+na palma direita e, em repouso, a arma aponta para `+Z` no glTF. `src/entities/` depende destes
 valores. Os clips animam `Arm.R` à parte do antebraço para manter o cano orientado. O rifle, o
 cajado e o cutelo pertencem-lhe, e as mãos do `raider` e do `scavenger` chegam ao adereço por IK.
 `Hand.L/R` leva a palma, dedos e polegar, e o `Foot.L/R` os pés e o calçado.
@@ -167,7 +167,7 @@ roupa. O último comando escreve a pré-visualização em `/tmp/opencode/zm_prev
 
 Para um novo personagem, acrescenta a função a `BUILDERS`, a pose a `pose()` em `motion.py`, a
 altura a `FIXED` em `validate_rig.py` e o nome à galeria. Se entrar no jogo, atualiza também
-[world.ts](../src/world.ts) e [entities.ts](../src/entities.ts).
+[world/](../src/world/index.ts) e [entities/](../src/entities/index.ts).
 
 ## 4. Edifícios e POIs
 
@@ -175,10 +175,10 @@ Em [gen_buildings.py](../blender/world/gen_buildings.py), segue
 `reset_scene()`, construção, `export_glb("<nome>")` e registo em
 `BUILDERS`. Usa as primitivas de [lib.py](../blender/world/lib.py).
 Assenta o soco em `z = 0` e vira a fachada para `+Y` (`-Z` glTF).
-Centra o vão principal em `x = 0`. Em `world.ts`,
-`addBuildingColliders()` deixa 0,75 m para cada lado do centro
-da frente local. Modela um vão visual compatível e testa a passagem no
-jogo. Portas laterais ou traseiras desenhadas no GLB exigem colisões
+Centra o vão principal em `x = 0`. Em `src/world/builder.ts`,
+`placeBuilding()` cria os colisores das paredes e reserva a zona de entrada
+(`DOOR_CLEARANCE = 1` m) centrada no vão da frente local. Modela um vão visual
+compatível e testa a passagem no jogo. Portas laterais ou traseiras desenhadas no GLB exigem colisões
 próprias se estiverem destinadas a abrir passagem.
 
 **Regra do cutaway.** Todos os objetos de cobertura começam por `roof`,
@@ -186,7 +186,7 @@ incluindo lajes, beirais, platibandas, claraboias, heliportos, letreiros de
 telhado e HVAC. `rooftop_*` satisfaz a mesma regra. Mantém cada cobertura
 e acessório como objeto separado para o motor poder alternar a visibilidade.
 Prateleiras, balcões, divisórias e sinalética presa à fachada podem ficar
-visíveis, desde que o interior continue legível. Em `world.ts`,
+visíveis, desde que o interior continue legível. Em `src/world/`,
 `updateCutaway()` agrupa os nós `roof*` por cobertura e calcula a pegada
 orientada de cada grupo a partir do GLB. Cada cobertura oculta-se quando o
 jogador está por baixo dela (margem de 0,02 m), sem esconder as restantes.
@@ -274,23 +274,23 @@ ligeiramente recuados para permitir repetição a cada 2 m.
 | `garden_plot` | Canteiro baixo, com bordadura e acesso a partir do caminho. |
 
 Mede a pegada com todos os acessórios e reserva espaço de aproximação fora
-do colisor. Confirma a colocação em `world.ts` e instancia o modelo onde
+do colisor. Confirma a colocação em `src/world/` e instancia o modelo onde
 for usado. Para estações com receitas, faz corresponder o identificador a
-`StationKind` em [recipes.ts](../src/recipes.ts). Atualmente, `workbench`,
+`StationKind` em [recipes/](../src/recipes/index.ts). Atualmente, `workbench`,
 `campfire`, `drug_lab` e `garden_plot` fazem parte desse catálogo. Cama,
 recolhedor, gerador e rig podem ter interações próprias. O GLB fornece só
 a representação visual.
 
 ## 7. Mapas, POIs, loot e extrações
 
-Em [world.ts](../src/world.ts), o mapa rural mede 64 × 64 m (`WORLD_HALF = 32`,
+Em [world/](../src/world/index.ts), o mapa rural mede 64 × 64 m (`WORLD_HALF = 32`,
 `WORLD_LIMIT = 31`). Tem estradas em cruz com 7 m de largura e carris
 centrados em `z = 22`. Adiciona o GLB a `MODELS_USED` e coloca-o com
 `placeBuilding()` ou `place()`. Distingue a pegada visual do colisor:
 `place()` suporta o tamanho todo, `'shrink'` (80%) e `false`. Usa
 `faceTo()` para orientar modelos de frente `-Z` para um alvo.
 
-Em [cityMap.ts](../src/cityMap.ts), a cidade mede **88 × 88 m** à escala
+Em [cityMap/](../src/cityMap/index.ts), a cidade mede **88 × 88 m** à escala
 dos GLB (`CITY_HALF = 44`, `CITY_LIMIT = 43`). Desenha primeiro os
 troços, passeios e entroncamento em `CITY_ROADS` e deixa livre
 `CITY_RAIL`, com centro em `CITY_RAIL_Z = 39`. A fábrica ocupa
@@ -301,7 +301,7 @@ No checkout de referência, `main.ts` arranca o mapa rural.
 
 ### Móveis com saque
 
-`INTERIORS`, em `world.ts`, lista os móveis de cada edifício: modelo, parede
+`INTERIORS`, em `src/world/`, lista os móveis de cada edifício: modelo, parede
 (`fundo`, `esquerda` ou `direita`, vista de quem entra) e posição ao longo dela.
 O código encosta-os à parede a partir da caixa do GLB. `layoutIssues` acusa
 sobreposições com paredes, mobiliário embutido, outros móveis e o metro livre
@@ -411,7 +411,7 @@ pelo que a cidade precisa da validação própria sobre os seus GLB e posições
 
 ### Fabrico e competências
 
-Adiciona uma entrada em `RECIPES` de [recipes.ts](../src/recipes.ts) com
+Adiciona uma entrada em `RECIPES` de [recipes/](../src/recipes/index.ts) com
 ID, nome, descrição, `station`, ingredientes e output, `skill`,
 `minSkillLevel`, `xpReward` e `craftTimeSec`. Usa `item(id, qty)` para
 quantidades. Para uma receita com projeto obrigatório, ativa
@@ -427,7 +427,7 @@ tempo que a estação ou fila controla, usa `performCraft()`. O
 `InventoryAdapter.exchange()` deve verificar e aplicar consumo e entrega
 em conjunto. A XP e os eventos são produzidos depois de a troca ter sucesso.
 
-As 13 competências de [skills.ts](../src/skills.ts) progridem por uso
+As 13 competências de [skills/](../src/skills/index.ts) progridem por uso
 até ao nível 20.
 
 | Grupo | IDs |
@@ -466,7 +466,7 @@ volume e silêncio, e confirma o som ambiente quando chove ou anoitece
 
 ### Clima e iluminação
 
-Em [atmosphere.ts](../src/atmosphere.ts), acrescenta um clima a `Weather`
+Em [atmosphere/](../src/atmosphere/index.ts), acrescenta um clima a `Weather`
 e à tabela `WEATHER`, com chuva, névoa e nebulosidade. Usa
 `setWeather()` e deixa `update()` interpolar até aos novos valores.
 Se o clima tiver lógica própria, verifica também as condições usadas
