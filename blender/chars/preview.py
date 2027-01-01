@@ -1,6 +1,6 @@
-"""Contact sheet de pre-visualizacao (opcional, nao faz parte do pipeline).
+"""Preview contact sheet (optional, not part of the pipeline).
 
-Uso: blender --background --python blender/chars/preview.py -- /tmp/opencode/zm_preview.png
+Usage: blender --background --python blender/chars/preview.py -- /tmp/opencode/zm_preview.png
 """
 import math
 import os
@@ -41,7 +41,7 @@ def main():
                 o.rotation_mode = "XYZ"
                 o.rotation_euler = (0, 0, math.radians(yaw))
 
-    # chao
+    # floor
     bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0))
     floor = bpy.context.active_object
     m = bpy.data.materials.new("floor")
@@ -51,7 +51,7 @@ def main():
     bsdf.inputs["Roughness"].default_value = 0.95
     floor.data.materials.append(m)
 
-    # luz
+    # light
     bpy.ops.object.light_add(type="SUN", location=(4, -6, 10))
     sun = bpy.context.active_object
     sun.data.energy = 3.5
@@ -86,7 +86,7 @@ def main():
     sc.render.filepath = out
     sc.view_settings.view_transform = "Standard"
     bpy.ops.render.render(write_still=True)
-    print("[zm] preview em", out)
+    print("[zm] preview at", out)
 
 
 if __name__ == "__main__":

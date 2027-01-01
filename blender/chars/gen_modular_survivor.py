@@ -1,16 +1,16 @@
-"""Zona Morta: gerador dos jogáveis modulares `survivor_male` e `survivor_female`.
+"""Fallow: generator for the modular playable characters `survivor_male` and `survivor_female`.
 
-Cada GLB tem o rig de 16 ossos (com tornozelos Foot.L/Foot.R), os dez clips e 26 SkinnedMesh independentes, uma
-por peça de roupa. A roupa é um offset da grelha do corpo (ver anatomy.py) e herda
-os pesos dela, por isso as camadas dobram em conjunto.
+Each GLB has the 16-bone rig (with Foot.L/Foot.R ankles), the ten clips and 26 independent SkinnedMeshes, one
+per clothing piece. Clothing is an offset of the body grid (see anatomy.py) and inherits
+its weights, so the layers bend together.
 
-Uso (a partir de zona-morta/):
+Usage (from zona-morta/):
     blender --background --python blender/chars/gen_modular_survivor.py
     blender --background --python blender/chars/gen_modular_survivor.py -- female
 
-Folgas sobre o corpo, em metros:
-    roupa interior .004 · t-shirt .011 · calças .012 · casaco .016 · sobretudo .018
-    cinto .030 · colete e rig .027 · alças das mochilas .043
+Clearance over the body, in metres:
+    underwear .004 · t-shirt .011 · trousers .012 · jacket .016 · coat .018
+    belt .030 · vest and rig .027 · backpack straps .043
 """
 import math
 import os
@@ -29,7 +29,7 @@ from anatomy import Grid, SIDES, box, cyl, lathe, tbox, tube  # noqa: E402
 SHIRT, PANTS, JACKET, COAT, VEST = .011, .012, .016, .018, .027
 
 
-# --- Corpo base ------------------------------------------------------------
+# --- Base body -------------------------------------------------------------
 def body_head(b, body):
     A.add_head(b, body, brow="hair_female" if body.female else "hair_male",
                mats=None if body.female else lambda r, c: "stubble" if (r in (2, 3) and c <= 3) or (r == 4 and c in (1, 2)) else None)
@@ -50,7 +50,7 @@ def body_legs(b, body):
 
 
 def underwear(b, body):
-    """Boxers no masculino, conjunto desportivo no feminino."""
+    """Boxers for male, sports outfit for female."""
     z = body.z
     main, trim = ("olive_dark", "charcoal") if body.female else ("charcoal", "under_band")
     d, waist = .0045, z["spine"] - (.045 if body.female else .015)
@@ -67,7 +67,7 @@ def underwear(b, body):
         b.grid(top.cut(top.t_at_z(lo), top.t_at_z(hi)), main)
         hem = body.torso.offset(d + .0015)
         b.grid(hem.cut(hem.t_at_z(lo - .004), hem.t_at_z(lo + .022)), trim)
-        # As alças sobem à frente, cruzam a linha do trapézio e descem pelas costas.
+        # The straps rise at the front, cross the trapezius line and go down the back.
         path = ((hi - .012, 1.25), (1.366, 1.45), (1.392, 2.0), (1.406, 3.0), (1.392, 4.1), (1.366, 4.7), (hi - .012, 4.9))
         for side in (1, -1):
             pts = [body.torso_pt(h, c if side > 0 else 12 - c, d + .001) for h, c in path]
@@ -85,7 +85,7 @@ def hair_default(b, body):
         hair_strands(b, body)
         ponytail(b, body, .030)
     else:
-        # Topo mais comprido penteado para o lado e têmporas curtas.
+        # Longer top combed to the side and short temples.
         A.hair_cap(b, body, "hair_male", front=.074, side=.012, back=-.046, d=.005, d1=.017, burn=.012,
                    fringe=lambda r, c: (0, -.007, .009 if c in (0, 1, 11) else .004) if r in (1, 2) and c in (0, 1, 2, 10, 11) else (0, 0, 0))
         for i, (c0, c1) in enumerate(((11, 1), (0, 2), (10, 0))):
@@ -94,7 +94,7 @@ def hair_default(b, body):
 
 
 def hair_strands(b, body):
-    """Madeixas à frente das orelhas."""
+    """Strands of hair in front of the ears."""
     for c in (3, 9):
         a = body.head_pt(c, .052, .008)
         e = body.head_pt(c, -.046, .007)
@@ -114,7 +114,7 @@ def ponytail(b, body, z):
 
 
 def hat_hair(b, body, tail=False):
-    """Cabelo visível por baixo do chapéu, já que `hair_default` fica oculto."""
+    """Hair visible under the hat, since `hair_default` is hidden."""
     hair = "hair_female" if body.female else "hair_male"
     nape = -.060 if body.female else -.046
     lows = [.066, .066, .058, .014, .012, nape + .012, nape]
@@ -126,7 +126,7 @@ def hat_hair(b, body, tail=False):
             ponytail(b, body, .020)
 
 
-# --- Cabeça e rosto --------------------------------------------------------
+# --- Head and face ---------------------------------------------------------
 def head_beanie(b, body):
     lows = [.058, .058, .052, .040, .030, .018, .014]
     b.grid(body.head_shell([v + .012 for v in lows], A.crown(.026), 4, .013, .026)
@@ -140,7 +140,7 @@ def head_beanie(b, body):
 
 
 def brim(b, body, lows, reach, mat, drop, thick=.005):
-    """Aba em volta da copa. `reach` e `drop` têm sete valores, da frente às costas."""
+    """Brim around the crown. `reach` and `drop` have seven values, from front to back."""
     full = [*range(7), *range(5, 0, -1)]
     inner = body.head_shell(lows, lows, 1, .012).pts[0]
     outer = []
@@ -158,7 +158,7 @@ def head_cap(b, body):
     b.grid(dome, lambda r, c: "olive" if A.face_cols(c) < 2 and r < 3 else "olive_dark", cap1=True)
     rim = body.head_shell(lows, lows, 1, .001).pts[0]
     b.grid(Grid([rim, dome.pts[0]], [dome.w[0]] * 2), "charcoal_dark")
-    # Pala curva: nasce da copa e desce para as pontas.
+    # Curved peak: starts at the crown and slopes down to the tip.
     root = [body.head_pt(c, h, .012) for c, h in ((9.0, 0), (10, .056), (11, .060), (0, .061), (1, .060), (2, .056))
             if c != 9.0]
     k = body.head_k.x
@@ -193,7 +193,7 @@ def face_sunglasses(b, body):
     for s in (1, -1):
         def at(x, y, z):
             return Vector((x * s * body.head_k.x, y, body.skull.z + z * body.head_k.z))
-        # Lente envolvente em cunha, com aro fino por cima.
+        # Wrap-around wedge lens, with a thin rim on top.
         inn, out = (.010, front), (.064, q[2].y + .012)
         pts = [at(inn[0], inn[1], .026), at(.038, front + .004, .029), at(out[0], out[1], .026),
                at(out[0] - .004, out[1] - .001, .006), at(.040, front + .003, -.006), at(inn[0] + .004, inn[1], .002)]
@@ -207,9 +207,9 @@ def face_sunglasses(b, body):
 
 
 def face_mask(b, body):
-    """Balaclava com fenda para os olhos."""
+    """Balaclava with an eye slit."""
     g = body.head.offset(.0095)
-    # Sem o relevo do nariz: malha esticada entre as maçãs do rosto.
+    # Without the nose relief: mesh stretched between the cheeks.
     def flat(r, c, p):
         if c == 0:
             p.y += {5: .003, 6: .008, 7: .004}.get(r, 0)
@@ -218,7 +218,7 @@ def face_mask(b, body):
         if r == 9:
             p.z += .006
         if 5 <= r <= 9 and c in (3, 4, 8, 9):
-            # Volume das orelhas por baixo da malha.
+            # Ear volume under the mesh.
             p.x += math.copysign(.009, p.x)
         return p
     g = g.warp(flat).cut(.35, 12)
@@ -230,7 +230,7 @@ def face_mask(b, body):
         b.grid(Grid([[g.pts[r][c] for c in cols], [inner.pts[r][c] for c in cols]], [[{"Head": 1.0}] * 5] * 2, closed=False), "charcoal_dark")
 
 
-# --- Tronco ----------------------------------------------------------------
+# --- Torso -----------------------------------------------------------------
 def top_tshirt(b, body):
     z = body.z
     hem = z["hip"] - .015
@@ -248,7 +248,7 @@ def ribbing(b, body, d, z, mat, h=.012):
 
 
 def on_torso(b, body, z, col, d, geo, mat, lift=0.0, tilt=0.0, up=0.0):
-    """Peça rígida encostada ao tronco: -Y local aponta para fora."""
+    """Rigid piece against the torso: local -Y points outward."""
     p = fabric_pt(body, z, col, d)
     hi, lo = fabric_pt(body, z + .03, col, d), fabric_pt(body, z - .03, col, d)
     side = fabric_pt(body, z, col + .35, d) - fabric_pt(body, z, col - .35, d)
@@ -286,7 +286,7 @@ def top_jacket(b, body):
     for col in (1.35, 10.65):
         on_torso(b, body, pz, col, d, tbox(.074, .012, .070, .010, .082), "olive_dark", lift=.004)
         on_torso(b, body, pz + .036, col, d, box(.078, .016, .024), "brown", lift=.006)
-    # Dragonas acompanham a linha do trapézio.
+    # Epaulettes follow the trapezius line.
     for k, s in SIDES:
         arm = body.arms[k].offset(d + .003)
         a, c = arm.pts[0][4].lerp(arm.pts[1][4], .5), arm.pts[2][4]
@@ -307,10 +307,10 @@ def top_coat(b, body):
     A.collar(b, body, d, "charcoal", h=.062, flare=.03)
     zs = [waist, z["chest"] - .05, z["chest"] + .06, z["chest"] + .15, neck - .006]
     for col in (.85, 11.15):
-        # Bandas da frente e lapelas largas.
+        # Front bands and wide lapels.
         b.strap([fabric_pt(body, h, col, d + .003) for h in zs], .030, .008, "charcoal_dark", w=body_w(body))
     lapels(b, body, d + .006, "gunmetal")
-    # Cachecol em volta do pescoço, com a ponta a cair no peito.
+    # Scarf around the neck, with the end hanging on the chest.
     scarf(b, body, "moss", "moss_dark", d)
     A.sleeves(b, body, d, 9.06, "charcoal", cuff="charcoal_dark", d1=.017, folds=.004)
     for k, s in SIDES:
@@ -320,7 +320,7 @@ def top_coat(b, body):
 
 
 def lapels(b, body, d, mat, open_at=.05, spread=1.55):
-    """Lapelas em bico, em leque sobre a superfície do casaco."""
+    """Pointed lapels, fanned over the coat surface."""
     chest, neck = body.z["chest"], body.z["neck"]
     for s in (1, -1):
         outline = [(s * c, h) for c, h in ((.12, chest + open_at), (.95, chest + .150), (spread, chest + .185),
@@ -329,7 +329,7 @@ def lapels(b, body, d, mat, open_at=.05, spread=1.55):
 
 
 def decal(b, body, outline, d, mat):
-    """Remendo irregular que segue a superfície do tronco. Pontos (coluna, altura)."""
+    """Irregular patch that follows the torso surface. Points (column, height)."""
     cc, hh = (sum(v) / len(outline) for v in zip(*outline))
     pts = [fabric_pt(body, h, c, d) for c, h in (*outline, (cc, hh))]
     base, n = len(b.verts), len(outline)
@@ -355,9 +355,9 @@ def scarf(b, body, mat, tail_mat, d, tail=True, z=None):
         b.strap([fabric_pt(body, h, 10.9, d + .016) + Vector((0, -.006, 0)) for h in zs], .064, .012, tail_mat, w=body_w(body))
 
 
-# --- Colete e rig ----------------------------------------------------------
+# --- Vest and rig ----------------------------------------------------------
 def shoulder_straps(b, body, d, width, thick, mat, z_front, z_back, col=1.55, w="Chest"):
-    """Precintas do peito às costas por cima do trapézio."""
+    """Straps from chest to back over the trapezius."""
     n = body.z["neck"]
     for c, back in ((col, 6 - col * .80), (12 - col, 6 + col * .80)):
         front = [fabric_pt(body, h, c, d) for h in (z_front, (z_front + n - .075) / 2, n - .075)]
@@ -371,7 +371,7 @@ def vest_rig(b, body):
     z, d = body.z, VEST
     zc = z["chest"] + (.012 if body.female else .030)
     g = A.fabric(body.torso.offset(d))
-    # Faixa envolvente: segue o tronco em vez de o atravessar.
+    # Wrap-around band: follows the torso instead of cutting through it.
     b.grid(shell(g, zc - .050, zc + .050, .008), "olive_dark")
     k = .90 if body.female else 1
     for i, col in enumerate((10.55, 11.45, .55, 1.45)):
@@ -391,7 +391,7 @@ def vest_rig(b, body):
 
 
 def shell(g, z0, z1, thick):
-    """Faixa fechada com espessura, entre duas alturas."""
+    """Closed band with thickness, between two heights."""
     a = g.cut(g.t_at_z(z0), g.t_at_z(z1))
     o = a.offset(thick)
     rows = [a.pts[0], *o.pts, a.pts[-1]]
@@ -399,7 +399,7 @@ def shell(g, z0, z1, thick):
 
 
 def plate(b, body, d, zs, spans, thick, mat, front=True, w="Chest"):
-    """Placa balística moldada: `spans` dá a meia largura, em colunas, por altura."""
+    """Shaped ballistic plate: `spans` gives half-width, in columns, per height."""
     centre = 0 if front else 6
     rows, ws = [], []
     for h, sp in zip(zs, spans):
@@ -421,7 +421,7 @@ def vest_armor(b, body):
     zs = (lo, lo + .035, mid, hi - .045, hi)
     yf = plate(b, body, d, zs, (1.45, 1.72, 1.72, 1.60, 1.12), .016, "charcoal", w=body_w(body))
     yb = plate(b, body, d, zs, (1.35, 1.55, 1.55, 1.45, 1.10), .015, "charcoal", front=False, w=body_w(body))
-    # Cintas laterais (cummerbund) em volta do tronco.
+    # Side straps (cummerbund) around the torso.
     g = A.fabric(body.torso.offset(d - .003))
     band = shell(g, lo + .012, lo + .095, .008)
     b.grid(band, lambda r, c: "olive_dark" if A.face_cols(c) in (1, 2, 3, 4) else None)
@@ -445,7 +445,7 @@ def vest_armor(b, body):
     shoulder_straps(b, body, d + .002, .050, .013, "dark", hi - .030, hi - .030, col=1.25)
 
 
-# --- Cintura ---------------------------------------------------------------
+# --- Waist -----------------------------------------------------------------
 BELT = .030
 
 
@@ -477,7 +477,7 @@ def waist_pouch(b, body):
 
 
 def waist_holster(b, body):
-    """Coldre na coxa direita, suspenso do cinto."""
+    """Holster on the right thigh, hanging from the belt."""
     k, s = "R", -1
     leg = body.legs[k].offset(PANTS + .007)
     zt = body.z["hip"] - .150
@@ -499,7 +499,7 @@ def waist_holster(b, body):
             w=lambda p: A.blend({"Hips": 1.0}, w, A.smooth((top.z - p.z) / (top.z - low.z))))
 
 
-# --- Pernas ----------------------------------------------------------------
+# --- Legs ------------------------------------------------------------------
 def waistband(b, body, d, zw, mat):
     g = body.torso.offset(d + .002)
     band = g.cut(g.t_at_z(zw - .030), g.t_at_z(zw + .003))
@@ -534,7 +534,7 @@ def on_torso_raw(b, body, z, col, d, geo, mat):
 
 
 def cargo_details(b, body, d, pocket, flap, pad, ribs, sides="LR"):
-    """Bolsos laterais e joelheiras moldadas à perna."""
+    """Side pockets and knee pads shaped to the leg."""
     for k, s in SIDES:
         if k not in sides:
             continue
@@ -559,7 +559,7 @@ def cargo_details(b, body, d, pocket, flap, pad, ribs, sides="LR"):
                 bump = .010 * math.sin(math.pi * f)
                 rim = [back.pts[i][j] for j in cols]
                 pts.append(rim + [ring[j] + Vector((0, -bump, 0)) for j in cols[::-1]])
-                # Meio peso em cada osso: a joelheira acompanha a rótula.
+                # Half weight on each bone: the knee pad follows the kneecap.
                 ws.append(A.blend({"Shin." + k: 1.0}, {"Thigh." + k: 1.0}, .5 - (f - .5) * .5))
             b.grid(Grid(pts, ws), lambda r, c: ribs if r % 2 else pad, True, True)
 
@@ -570,14 +570,14 @@ def pants_police(b, body):
     waistband(b, body, PANTS, zw, "charcoal_dark")
     cargo_details(b, body, PANTS, "charcoal_dark", "dark", "dark", "black")
     for k, s in SIDES:
-        # Vivo lateral do uniforme.
+        # Side piping on the uniform.
         g = body.legs[k].offset(PANTS + .001)
         rows = range(1, 8)
         b.strap([g.pts[r][2] for r in rows], .012, .004, "blue_dark", side=(0, 1, 0),
                 w=lambda p, g=g: g.w[min(range(len(g.pts)), key=lambda r: abs(g.pts[r][2].z - p.z))][2], cap0=False)
 
 
-# --- Pés -------------------------------------------------------------------
+# --- Feet ------------------------------------------------------------------
 def shoes_sneakers(b, body):
     A.add_shoes(b, body, "sneaker_canvas", "dirty_white", toe="offwhite", shaft=.108, d=PANTS + .006,
                 laces="offwhite", shaft_mat="charcoal", flat=True)
@@ -593,18 +593,18 @@ def shoes_boots(b, body):
             b.add(box(.036, .008, .007), "gunmetal", loc=p, w="Shin." + k)
 
 
-# --- Mochilas --------------------------------------------------------------
+# --- Backpacks -------------------------------------------------------------
 PACK = .043
 
 
 def pack_frame(body, z, d=PACK):
-    """Plano das costas onde a mochila encosta."""
+    """Back plane where the backpack rests."""
     n = max(fabric_pt(body, z + h, c, d).y for h in (-.10, 0, .10) for c in (5, 6, 7))
     return Matrix.Translation((0, n, z))
 
 
 def pack_straps(b, body, z_top, z_low, mat, half, width=.034):
-    """Alças: saem do topo da mochila, passam o ombro e voltam por baixo do braço."""
+    """Straps: leave the top of the backpack, pass over the shoulder and return under the arm."""
     n = body.z["neck"]
     d = PACK
     yb = pack_frame(body, (z_top + z_low) / 2).translation.y
@@ -636,7 +636,7 @@ def bag_small(b, body):
 
 
 def rounded_pack(b, M, w, d, h, mats, taper=.88):
-    """Corpo de mochila com cantos chanfrados. `mats` = (base, corpo, tampa)."""
+    """Backpack body with chamfered corners. `mats` = (base, body, lid)."""
     rows = []
     for zz, k, q in ((-.50, .90, .90), (-.44, 1, 1), (-.36, 1.01, 1.02), (.30, .97, .98), (.46, taper, .92), (.53, taper * .78, .66)):
         x, y = w / 2 * k, d * q
@@ -669,7 +669,7 @@ def bag_large(b, body):
     w, d, h = .330 * k, .190 * k, .500 * k
     rounded_pack(b, M, w, d, h, ("charcoal_dark", "olive", "olive_dark"), taper=.92)
     for s in (-1, 1):
-        # Armação tubular entre as costas e o saco.
+        # Tubular frame between the back and the bag.
         b.seg(M @ Vector((s * w * .43, .000, -h * .56)), M @ Vector((s * w * .40, .000, h * .60)), .014, .014, "gunmetal")
         b.add(tbox(.058, d * .66, .050, d * .60, h * .46), "khaki", loc=(s * (w * .5 + .020), d * .50, -h * .16), parent=M)
         b.add(tbox(.062, d * .70, .054, d * .62, .034), "olive_dark", loc=(s * (w * .5 + .020), d * .50, h * .08), parent=M)
@@ -680,14 +680,14 @@ def bag_large(b, body):
     b.add(tbox(w * .80, .066, w * .74, .056, h * .34), "moss_dark", loc=(0, d + .028, -h * .22), parent=M)
     b.add(tbox(w * .84, .072, w * .76, .060, .034), "olive_dark", loc=(0, d + .029, -h * .03), parent=M)
     b.add(tbox(w * .66, .046, w * .60, .036, h * .24), "khaki", loc=(0, d + .016, h * .14), parent=M)
-    # Colchonete enrolado, com a espiral visível nos topos.
+    # Rolled sleeping mat, with the spiral visible at the ends.
     roll = M @ Matrix.Translation((0, d * .52, h * .53 + .052)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
     b.add(cyl(.054, .054, w * 1.12, 10), "khaki", parent=roll)
     b.add(cyl(.036, .036, w * 1.14, 8), "brown_light", parent=roll)
     b.add(cyl(.016, .016, w * 1.15, 6), "khaki", parent=roll)
     for s in (-1, 1):
         b.add(tube(.059, .050, .020, 10), "brown", loc=(0, 0, s * w * .30), parent=roll)
-    # Cantil no bolso lateral direito.
+    # Canteen in the right side pocket.
     c = M @ Matrix.Translation((-(w * .5 + .024), d * .50, h * .14))
     b.add(lathe([(0, -.060), (.028, -.058), (.030, .020), (.012, .036), (.012, .052), (0, .053)], 8), "enamel_blue", parent=c)
     pack_straps(b, body, z + h * .30, z - h * .40, "brown", w * .28, width=.040)

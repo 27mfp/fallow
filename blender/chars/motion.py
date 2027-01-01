@@ -1,9 +1,9 @@
-"""Cinemática e clips `Idle`, `Walk`, `Run`, `Attack*`, `CrouchIdle`, `CrouchWalk` e `Jump` dos dez personagens, a 24 fps.
+"""Kinematics and `Idle`, `Walk`, `Run`, `Attack*`, `CrouchIdle`, `CrouchWalk` and `Jump` clips for the ten characters, at 24 fps.
 
-Uma pose é um dicionário de números. As ancas, o tronco e a cabeça usam graus
-relativos ao pai. As pernas usam a inclinação da coxa e da canela no mundo, para
-os pés ficarem assentes. Os braços usam flexão ou alvos de mão resolvidos por IK.
-`Arm.R` é animado de forma independente e mantém a arma ou o adereço orientado.
+A pose is a dictionary of numbers. Hips, torso and head use degrees
+relative to the parent. Legs use thigh and shin tilt in world space, so
+the feet stay planted. Arms use bends or hand targets solved with IK.
+`Arm.R` is animated independently and keeps the weapon or prop oriented.
 """
 import math
 import os
@@ -23,7 +23,7 @@ LENGTH = {
     "AttackShoot": 24, "AttackShotgun": 28, "CrouchIdle": 48, "CrouchWalk": 20,
     "Jump": 18, "JumpLand": 14, "PistolIdle": 40, "PistolShoot": 15,
 }
-# Clips que só existem nos personagens com retarget UAL (jogáveis).
+# Clips that only exist on characters with UAL retarget (playable).
 UAL_ONLY_CLIPS = {"Jog", "PistolIdle", "PistolShoot"}
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 ORDER = ("Root", "Hips", "Spine", "Chest", "Head", "UpperArm.L", "Forearm.L", "Hand.L",
@@ -31,8 +31,8 @@ ORDER = ("Root", "Hips", "Spine", "Chest", "Head", "UpperArm.L", "Forearm.L", "H
          "Thigh.L", "Shin.L", "Foot.L", "Thigh.R", "Shin.R", "Foot.R")
 SIGN = {"L": 1, "R": -1}
 
-# Parâmetros neutros. hx/hy/hz: anca. *x inclina para a frente, *y para +X, *z roda.
-# ftL/ftR: inclinação do pé no mundo (0° = plano no chão, + = biqueira erguida / calcanhar, - = impulso na ponta).
+# Neutral parameters. hx/hy/hz: hip. *x tilts forward, *y toward +X, *z rotates.
+# ftL/ftR: foot tilt in world space (0° = flat on the ground, + = toe raised / heel, - = push off the toe).
 NEUTRAL = dict(
     hx=0, hy=0, hz=0, hrx=0, hry=0, hrz=0,
     sx=2, sy=0, sz=0, cx=1, cy=0, cz=0, nx=-3, ny=0, nz=0,
@@ -51,7 +51,7 @@ def euler(x, y, z):
 
 
 def periodic(keys, t):
-    """Catmull-Rom periódica sobre valores igualmente espaçados."""
+    """Periodic Catmull-Rom over evenly spaced values."""
     n = len(keys)
     f = (t % 1) * n
     i = int(f)
@@ -69,7 +69,7 @@ EASE = {
 
 
 def keyed(frames, f, base):
-    """Interpola poses-chave [(fotograma, curva de entrada, {parâmetros})] sobre a pose base."""
+    """Interpolates key poses [(frame, ease curve, {parameters})] over the base pose."""
     keys = set(base)
     for _, _, p in frames:
         keys.update(p)
@@ -83,7 +83,7 @@ def keyed(frames, f, base):
 
 
 class Solver:
-    """Converte parâmetros em matrizes de osso, sem depender do depsgraph."""
+    """Converts parameters into bone matrices without relying on the depsgraph."""
 
     def __init__(self, body, soles):
         s = body.scale
@@ -104,7 +104,7 @@ class Solver:
         return basis(u), basis(f)
 
     def ik(self, k, shoulder, target, pole):
-        """Rotações do braço para a palma atingir `target`, com o cotovelo na direção `pole`."""
+        """Arm rotations so the palm reaches `target`, with the elbow toward `pole`."""
         s0, e0 = self.rest["UpperArm." + k][0], self.rest["Forearm." + k][0]
         p0 = self.palm[k]
         la, lb = (e0 - s0).length, (p0 - e0).length
@@ -147,7 +147,7 @@ class Solver:
         q = dict(p)
         legs(q)
         if p["plant"] > .5:
-            # Os dois pés no chão: afasta a coxa da perna que chega mais abaixo.
+            # Both feet on the ground: moves the thigh of the leg that reaches lowest away.
             for _ in range(40):
                 gap = low("L") - low("R")
                 if abs(gap) < 1e-4:
@@ -169,7 +169,7 @@ class Solver:
         ik_w = 0.0
         support_off = None
         if "gx" in p:
-            # Adereço ancorado ao peito (rifle do raider) ou ao mundo (cajado).
+            # Prop anchored to the chest (raider rifle) or to the world (staff).
             ik_w = p.get("ik", 1.0)
             g = Vector((p["gx"], p["gy"], p["gz"])) * self.scale
             if style.get("anchor") == "world":
@@ -180,7 +180,7 @@ class Solver:
             if "support" in style:
                 support_off = Vector(style["support"])
         elif p.get("ik", 0.0) > 1e-4:
-            # Pega tática a duas mãos em espaço do peito, proporcional à altura do ombro e ao braço.
+            # Two-handed tactical grip in chest space, proportional to shoulder height and arm length.
             ik_w = p["ik"]
             sh_r = rest["UpperArm.R"][0]
             arm_len = (rest["Forearm.R"][0] - sh_r).length + (self.palm["R"] - rest["Forearm.R"][0]).length
@@ -195,7 +195,7 @@ class Solver:
         for k, sg in SIGN.items():
             up, fo = "UpperArm." + k, "Forearm." + k
             shoulder = P["Chest"] + D["Chest"] @ (rest[up][0] - rest["Chest"][0])
-            # Pose FK de base
+            # Base FK pose
             q_up_fk = D["Chest"] @ (rot(Z, sg * p["tw" + k]) @ rot(Y, -sg * p["ad" + k]) @ rot(X, -p["fl" + k]))
             s0, e0, w0 = rest[up][0], rest[fo][0], rest[fo][1]
             hinge = (e0 - s0).cross(w0 - e0).normalized()
@@ -224,7 +224,7 @@ class Solver:
 
 
 # ---------------------------------------------------------------------------
-# Marcha: curvas de coxa, joelho e pé em oito fases a partir do contacto do calcanhar
+# Walk: thigh, knee and foot curves in eight phases starting from heel contact
 # ---------------------------------------------------------------------------
 GAITS = {
     "human": dict(
@@ -266,7 +266,7 @@ GAITS = {
 
 
 def walk(t, st):
-    """Passada bípede: anca, contra-rotação do peito, joelhos, rolamento de pé e braços com atraso natural."""
+    """Biped stride: hips, chest counter-rotation, knees, foot roll and arms with natural lag."""
     p = {}
     amp = st.get("amp", 1)
     for k, off in (("L", 0), ("R", .5)):
@@ -282,7 +282,7 @@ def walk(t, st):
     c2 = math.cos(2 * math.tau * t)
     s2 = math.sin(2 * math.tau * t)
     tw = st.get("twist", 8)
-    # Perna esquerda à frente: anca roda para -X e o peito contraria.
+    # Left leg forward: hips rotate toward -X and the chest counters.
     p.update(
         plant=0, hx=.020 * s * st.get("sway", 1), hrz=-tw * c, hry=-st.get("roll", 3.6) * s,
         sy=st.get("roll", 3.6) * .72 * s, sz=tw * .9 * c, cz=tw * 1.1 * c, cy=st.get("roll", 3.6) * .55 * s,
@@ -294,7 +294,7 @@ def walk(t, st):
     p["cx"] = lean * .5 - 1.0 * c2 + .4 * s2
     p["nx"] = base["nx"] - lean * .65 + 1.8 * c2 - p["hrx"] * .7
     arm = st.get("arm", 24)
-    # Atraso de fase (~28°) no antebraço para gerar follow-through orgânico em vez de pêndulo rígido.
+    # Phase lag (~28°) in the forearm to create natural trailing motion instead of a stiff pendulum.
     c_lag = math.cos(math.tau * (t - .08))
     for k, sg in (("L", -1), ("R", 1)):
         a = sg * c
@@ -307,14 +307,14 @@ def walk(t, st):
 
 
 # ---------------------------------------------------------------------------
-# Personalidades
+# Personalities
 # ---------------------------------------------------------------------------
 def osc(t, k=1, ph=0.0):
     return math.sin(math.tau * (k * t + ph))
 
 
 def breathe(base, t, chest=1.6, sway=.007, head=3.0, arms=1.2):
-    """Respiração, transferência de peso e olhar atento."""
+    """Breathing, weight shift and watchful gaze."""
     b, w = osc(t, 1, -.25), osc(t, 1)
     look = osc(t, 1, .1) + .35 * osc(t, 2, .3)
     p = dict(base)
@@ -324,7 +324,7 @@ def breathe(base, t, chest=1.6, sway=.007, head=3.0, arms=1.2):
     p["hx"] += sway * w
     p["hry"] += sway * 130 * w
     p["sy"] -= sway * 95 * w
-    # As coxas acompanham a anca para os pés não deslizarem.
+    # Thighs follow the hips so the feet do not slide.
     slide = math.degrees(sway * w / .44)
     p["abL"] += -slide
     p["abR"] += slide
@@ -342,7 +342,7 @@ FEMALE = {**SURVIVOR, "abL": 1, "abR": 1.5, "adL": 4, "adR": 9, "hry": -1.5, "sy
 
 
 def strike(base, f):
-    """Golpe corpo a corpo: ergue a arma sobre o ombro direito, roda o tronco e descarrega em arco descendente."""
+    """Melee strike: raises the weapon over the right shoulder, turns the torso and swings down in an arc."""
     return keyed([
         (0, "lin", {}),
         (5, "io", dict(hrz=-14, sz=-12, cz=-20, sx=-3, cx=-5, nz=24, nx=3, hy=.03,
@@ -382,7 +382,7 @@ BASES = {
 
 
 def crouch_stance(base):
-    """Agachamento furtivo real: base baixa e escalonada, pé esquerdo plano, calcanhar direito erguido, tronco inclinado e olhar atento."""
+    """Real stealth crouch: low staggered stance, left foot flat, right heel raised, torso tilted and watchful gaze."""
     p = dict(base)
     p.update(sx=base["sx"] + 22, cx=base["cx"] + 16, nx=base["nx"] - 30, plant=1, hrz=-6, cz=6, nz=-4)
     p["thL"], p["shL"], p["ftL"] = 56, -8, 0
@@ -401,12 +401,12 @@ def crouch_stance(base):
 
 
 def run(base, t):
-    """Corrida atlética: braços simétricos a bombear, contra-rotação viva, contacto elástico e impulso real na ponta do pé."""
+    """Athletic run: symmetric pumping arms, lively counter-rotation, elastic contact and real toe push-off."""
     w = walk(t, dict(base=base, gait="sprint", twist=14, roll=4.2, sway=1.1, wide=3.0, toe=4, lean=16,
                      arm=40, armL=1.0, armR=1.0, elbow=20, pitch=5))
     c = math.cos(math.tau * t)
     c_lag = math.cos(math.tau * (t - .08))
-    # Ambos os braços bombeiam simetricamente com cotovelos fletidos a ~80-95°.
+    # Both arms pump symmetrically with elbows bent at ~80-95°.
     w["flL"] = 4 - 40 * c
     w["elL"] = 80 + 18 * max(0, -c_lag + .15)
     w["adL"] = base["adL"] + 4
@@ -422,7 +422,7 @@ def run(base, t):
 
 
 def stab(base, f):
-    """Facada: recolhe o cotovelo direito junto às costelas, avança em estocada nivelada e recupera."""
+    """Stab: pulls the right elbow in by the ribs, lunges forward in a level thrust and recovers."""
     return keyed([
         (0, "lin", {}),
         (4, "io", dict(hrz=-14, sz=-10, cz=-18, nz=22, sx=base["sx"] - 2, cx=base["cx"] - 2, hy=.03,
@@ -439,9 +439,9 @@ def stab(base, f):
 
 
 def shoot(base, f, heavy=False):
-    """Disparo com ritmo completo: apontar, pausa na mira, disparar com recuo, manter mira e voltar a Idle."""
+    """Full-paced shot: aim, pause on target, fire with recoil, hold aim and return to Idle."""
     if "gx" in base:
-        # Raider e Scavenger já têm o seu próprio ponto de pega em `base`.
+        # Raider and Scavenger already have their own grip point in `base`.
         return keyed([
             (0, "lin", {}),
             (5, "io", dict(wp=4, sx=base["sx"] + 2, cx=base["cx"] + 1)),
@@ -457,7 +457,7 @@ def shoot(base, f, heavy=False):
             hrz=-6, sz=-6, cz=-14, nz=24, sx=base["sx"] + 3, cx=base["cx"] + 3, nx=base["nx"] - 4, hy=-.015,
             wp=0, wy=26, wr=0, thL=18, shL=-2, thR=-8, shR=-14,
         )
-        # Micro-respiração na mira (nunca congelado em estátua) e absorção de recuo na anca.
+        # Micro-breathing while aiming (never frozen like a statue) and recoil absorption in the hips.
         aim_settle = {**aim, "rgz": -.051, "cx": base["cx"] + 2.2, "wp": 0.6}
         aim_hold = {**aim, "rgz": -.058, "cx": base["cx"] + 3.6, "wp": -0.5}
         rest_ik = dict(ik=0.0, rgx=-.095, rgy=-.275, rgz=-.055, sup=1.0, supx=.012, supy=-.115, supz=-.010)
@@ -487,7 +487,7 @@ def shoot(base, f, heavy=False):
         (11, "out", {**aim, "rgy": -.160, "rgz": -.026, "wp": 12, "hrx": -4.0, "sx": base["sx"] - 1,
                      "cx": base["cx"] - 3, "nx": base["nx"] + 2, "hy": .030, "thR": -16, "shR": -24}),
         (14, "io", aim),
-        # Bomba envolve tronco, ombro e mão direita — não só o antebraço esquerdo.
+        # Pump involves torso, shoulder and right hand — not just the left forearm.
         (17, "io", {**aim, "rgy": -.204, "rgz": -.064, "wp": 4, "wr": -5, "cz": -14, "sx": base["sx"] + 6,
                     "supy": -.230}),
         (20, "io", {**aim, "rgy": -.222, "rgz": -.052, "wp": -1, "wr": 2, "cz": -19}),
@@ -496,7 +496,7 @@ def shoot(base, f, heavy=False):
 
 
 def crouch_walk(base, t):
-    """Marcha furtiva agachada: passada real com extensão da perna de trás e impulso de ponta, transferência de peso e braços soltos."""
+    """Crouched stealth walk: real stride with back-leg extension and toe push-off, weight shift and loose arms."""
     w = walk(t, dict(base=base, gait="crouch", twist=11, roll=4.0, sway=1.5, wide=3.5, toe=6, lean=16,
                      arm=18, armL=1.0, armR=1.0, elbow=14, pitch=-2))
     c = math.cos(math.tau * t)
@@ -505,7 +505,7 @@ def crouch_walk(base, t):
     w["sx"] = base["sx"] + 16 - 1.6 * c2
     w["cx"] = base["cx"] + 15 - 1.2 * c2
     w["nx"] = base["nx"] - 26 + 2.0 * c2
-    # Braços relaxados mais baixos e assimétricos em oposição às pernas (sem postura T-Rex).
+    # Relaxed arms lower and asymmetric opposite the legs (no T-Rex posture).
     w["flL"] = 10 - 18 * c
     w["adL"] = base["adL"] + 11
     w["elL"] = 42 + 16 * max(0, -c_lag + .3)
@@ -518,34 +518,34 @@ def crouch_walk(base, t):
 
 
 def jump_pose(base, f):
-    """Salto atlético: antecipação profunda com braços atrás, impulsão nas pontas, voo assimétrico natural, preparação e aterragem elástica."""
+    """Athletic jump: deep anticipation with arms back, push-off on the toes, natural asymmetric flight, preparation and elastic landing."""
     return keyed([
         (0, "lin", {}),
-        # Antecipação / compressão: joelhos fletidos, tronco inclinado, ambos os braços puxados atrás para ganhar balanço.
+        # Anticipation / compression: bent knees, tilted torso, both arms pulled back to build swing.
         (3, "io", dict(sx=base["sx"] + 20, cx=base["cx"] + 14, nx=base["nx"] - 24, hy=.025,
                        thL=54, shL=-14, ftL=0, thR=46, shR=-16, ftR=0, plant=1,
                        abL=base["abL"] + 3, abR=base["abR"] + 3, yawL=base["yawL"] + 2, yawR=base["yawR"] + 4,
                        flL=-36, adL=12, elL=34, flR=-30, adR=12, elR=36, wp=-34, wy=8)),
-        # Impulsão explosiva: extensão da perna traseira na ponta do pé, joelho da frente a subir, braços a projetar para cima/fora.
+        # Explosive push-off: back leg extended on the toe, front knee rising, arms projecting up/out.
         (5, "out", dict(sx=base["sx"] - 4, cx=base["cx"] - 4, nx=base["nx"] + 4, hy=-.025, hrz=-6, cz=6, nz=-4,
                         thL=38, shL=-16, ftL=-20, thR=-12, shR=-26, ftR=-36, plant=0,
                         flL=56, adL=18, elL=62, flR=30, adR=16, elR=66, wp=-14, wy=10)),
-        # Vértice no ar: silhueta atlética assimétrica (joelho esquerdo alto à frente, perna direita recolhida atrás, pés soltos, braços abertos em equilíbrio).
+        # Apex in the air: asymmetric athletic silhouette (left knee high in front, right leg tucked behind, feet loose, arms open for balance).
         (9, "io", dict(sx=base["sx"] + 6, cx=base["cx"] + 4, nx=base["nx"] - 6, hrz=6, cz=-8, nz=8,
                        thL=56, shL=-44, ftL=-26, thR=10, shR=-72, ftR=-34, plant=0,
                        abL=base["abL"] + 4, abR=base["abR"] + 4,
                        flL=32, adL=24, elL=76, flR=-12, adR=22, elR=72, wp=-18, wy=10)),
-        # Descida: pernas abrem para baixo prontas a receber o chão, braços descem lateralmente para estabilidade.
+        # Descent: legs open downward ready to receive the ground, arms lower sideways for stability.
         (12, "in", dict(sx=base["sx"] + 10, cx=base["cx"] + 6, nx=base["nx"] - 10, hrz=2, cz=-2, nz=2,
                         thL=32, shL=-6, ftL=-16, thR=14, shR=-20, ftR=-18, plant=0,
                         abL=base["abL"] + 3, abR=base["abR"] + 3,
                         flL=12, adL=24, elL=42, flR=6, adR=20, elR=46, wp=-20, wy=10)),
-        # Impacto / amortecimento: pés planos assentes, flexão profunda de joelhos e ancas, braços compensam atrás.
+        # Impact / cushioning: flat planted feet, deep bend in knees and hips, arms compensate behind.
         (14, "out", dict(sx=base["sx"] + 20, cx=base["cx"] + 14, nx=base["nx"] - 24, hy=.02,
                          thL=56, shL=-14, ftL=0, thR=48, shR=-16, ftR=0, plant=1,
                          abL=base["abL"] + 4, abR=base["abR"] + 4, yawL=base["yawL"] + 3, yawR=base["yawR"] + 5,
                          flL=-14, adL=16, elL=48, flR=-8, adR=16, elR=50, wp=-22, wy=10)),
-        # Recuperação elástica para de pé.
+        # Elastic recovery to standing.
         (16, "io", dict(sx=base["sx"] + 8, cx=base["cx"] + 5, nx=base["nx"] - 9,
                         thL=24, shL=-5, ftL=0, thR=18, shR=-6, ftR=0, plant=1,
                         flL=4, adL=8, elL=24, flR=4, adR=9, elR=26, wp=-22, wy=8)),
@@ -554,7 +554,7 @@ def jump_pose(base, f):
 
 
 def jump_land_pose(base, f):
-    """Receção elástica da aterragem para personagens procedurais (zombies e NPCs)."""
+    """Elastic landing absorption for procedural characters (zombies and NPCs)."""
     return keyed([
         (0, "lin", dict(sx=base["sx"] + 10, cx=base["cx"] + 6, nx=base["nx"] - 10,
                         thL=30, shL=-8, ftL=0, thR=24, shR=-10, ftR=0, plant=1,
@@ -582,7 +582,7 @@ def zombie_swipe(base, f, reach=122, dive=16, claws=0):
 
 
 def pose(kind, clip, f):
-    """Parâmetros da pose de `kind` no fotograma `f` do `clip`."""
+    """Pose parameters for `kind` at frame `f` of the `clip`."""
     t = f / LENGTH[clip]
     if clip in ("CrouchIdle", "CrouchWalk", "Jump", "JumpLand", "Run", "AttackStab", "AttackShoot", "AttackShotgun"):
         base = BASES[kind]
@@ -608,7 +608,7 @@ def pose(kind, clip, f):
             w = walk(t, dict(base=base, twist=10 if fem else 9, roll=5.0 if fem else 3.8, sway=1.35 if fem else 1.2,
                              wide=0.5 if fem else 1.5, arm=26, armL=1.0, armR=1.0, elbow=18, lean=5))
             c_lag = math.cos(math.tau * (t - .08))
-            # Ambos os braços balançam naturalmente em oposição às pernas; o antebraço atrasa ~28°.
+            # Both arms swing naturally opposite the legs; the forearm lags ~28°.
             w["flL"] = 2 - 26 * math.cos(math.tau * t)
             w["elL"] = 10 + 18 * max(0, -c_lag + .45)
             w["flR"] = 2 + 26 * math.cos(math.tau * t)
@@ -707,7 +707,7 @@ def pose(kind, clip, f):
             w["wp"] = RAIDER["wp"] + 2 * osc(t, 2)
             w["gz"] = RAIDER["gz"] + .007 * osc(t, 2, .1)
             return {**RAIDER, **w}
-        # Leva a arma à cara, dispara no fotograma 7 e absorve dois coices.
+        # Brings the weapon to the face, fires at frame 7 and absorbs two kicks.
         aim = dict(gx=-.105, gy=-.300, gz=1.425, wp=5, wy=20, cz=-14, sz=-6, nz=17, nx=2, ny=-7, sx=7, cx=4, thL=20, shL=-1, thR=-7, shR=-18, hy=-.02)
         return keyed([
             (0, "lin", {}),
@@ -743,7 +743,7 @@ def pose(kind, clip, f):
             return breathe(SCAV, t, chest=1.9, sway=.010, head=8, arms=1.5)
         if clip == "Walk":
             w = walk(t, dict(base=SCAV, twist=5, roll=3, lean=11, arm=19, toe=6))
-            # O cajado avança com a perna esquerda e apoia o peso na passada.
+            # The staff moves forward with the left leg and bears weight during the stride.
             c = math.cos(math.tau * t)
             lift = max(0, -math.sin(math.tau * t)) ** 1.5
             w.update(gy=SCAV["gy"] - .13 * c, wp=-10 * c, gz=SCAV["gz"] + .055 * lift)
@@ -760,7 +760,7 @@ def pose(kind, clip, f):
     raise ValueError(kind)
 
 
-# Pontos de pega no referencial da arma (x lateral, -y para o cano, z para cima).
+# Grip points in the weapon frame (x sideways, -y toward the barrel, z up).
 STYLES = {
     "raider": dict(support=(0, -.215, .012), anchor="chest"),
     "scavenger": dict(anchor="world"),
@@ -768,7 +768,7 @@ STYLES = {
 
 
 def skinning(body, kind, soles, clip, f):
-    """Função de deformação linear para um fotograma, em coordenadas do corpo sem escala."""
+    """Linear blend deformation function for one frame, in unscaled body coordinates."""
     solver = Solver(body, soles)
     D, P = solver.solve(pose(kind, clip, f), STYLES.get(kind, {}))
     rest = {n: solver.rest[n][0] for n in ORDER}
@@ -780,7 +780,7 @@ def skinning(body, kind, soles, clip, f):
 
 
 def animate(arm, body, kind, soles):
-    """Grava os onze clips em pistas NLA (híbrido CC0 Quaternius nos sobreviventes + procedural nos restantes)."""
+    """Writes the eleven clips to NLA tracks (Quaternius CC0 hybrid on survivors + procedural on the rest)."""
     solver = Solver(body, soles)
     bones = arm.pose.bones
     rest = {n: bones[n].bone.matrix_local.copy() for n in ORDER}
@@ -809,7 +809,7 @@ def animate(arm, body, kind, soles):
     idle0_dp = None
     for clip, length in LENGTH.items():
         if clip in UAL_ONLY_CLIPS and not use_ual:
-            continue  # Trote e pistola só existem nos personagens com retarget UAL (jogáveis).
+            continue  # Jog and pistol only exist on characters with UAL retarget (playable).
         action = bpy.data.actions.new(clip)
         ad.action = action
         if use_ual and clip in UAL.CLIP_MAP:

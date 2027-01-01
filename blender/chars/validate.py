@@ -1,6 +1,6 @@
-"""Valida os .glb exportados: bytes magicos 'glTF', tamanho > 1 KB e tris por accessor JSON.
+"""Validates exported .glb files: 'glTF' magic bytes, size > 1 KB and tris per JSON accessor.
 
-Os dez personagens têm orçamento e contratos próprios em validate_rig.py.
+The ten characters have their own budget and rules in validate_rig.py.
 """
 import json
 import os
@@ -40,5 +40,5 @@ for name in sorted(os.listdir(OUT)):
     rows.append((name, size, tris, mats, version, good))
     print(f"[{'OK ' if good else 'BAD'}] {name:16s} {size:6d} B  tris={tris:4d}  mats={mats}  glTF v{version}")
 
-print(f"\n{len(rows)} ficheiros — {'TUDO OK' if ok else 'FALHAS DETETADAS'}")
+print(f"\n{len(rows)} files — {'ALL OK' if ok else 'FAILURES FOUND'}")
 sys.exit(0 if ok else 1)

@@ -1,6 +1,6 @@
-"""Gera os oito personagens fixos articulados, com os dez clips a 24 fps.
+"""Builds the eight fixed rigged characters, with ten clips at 24 fps.
 
-Uso (a partir de zona-morta/):
+Usage (from zona-morta/):
     blender --background --python blender/chars/rig.py
     blender --background --python blender/chars/rig.py -- survivor boss
 """
@@ -28,7 +28,7 @@ def build_character(name):
     body = BUILDERS[name](b)
     soles = {k: [v * body.scale for v, w in zip(b.verts, b.weights) if v.z < .03 and v.x * s > 0 and "Foot." + k in w]
              for k, s in A.SIDES}
-    # A roupa destes modelos é fixa: o que fica sempre tapado não é exportado.
+    # These models have fixed clothing: whatever is always covered is not exported.
     hidden = b.cull([motion.skinning(body, name, soles, *shot) for shot in VIEWS])
     arm = A.build_armature(name, body)
     mesh = b.finish(arm, body.scale)
@@ -36,14 +36,14 @@ def build_character(name):
     path = os.path.join(A.G.OUT, name + ".glb")
     A.export_glb(arm, [mesh], path)
     dims = mesh.dimensions
-    print(f"[zm-rig] {name:10s} tris={b.tris()} ocultas={hidden} dims=({dims.x:.2f},{dims.y:.2f},{dims.z:.2f}) {os.path.getsize(path)} B")
+    print(f"[zm-rig] {name:10s} tris={b.tris()} hidden={hidden} dims=({dims.x:.2f},{dims.y:.2f},{dims.z:.2f}) {os.path.getsize(path)} B")
 
 
 def main():
     wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     unknown = set(wanted) - set(BUILDERS)
     if unknown:
-        raise SystemExit(f"Personagens desconhecidos: {sorted(unknown)}")
+        raise SystemExit(f"Unknown characters: {sorted(unknown)}")
     for name in BUILDERS:
         if not wanted or name in wanted:
             build_character(name)

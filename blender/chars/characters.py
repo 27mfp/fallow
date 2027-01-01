@@ -1,7 +1,7 @@
-"""Os oito personagens fixos do Zona Morta, construídos sobre anatomy.py.
+"""The eight fixed Fallow characters, built on anatomy.py.
 
-Cada função recebe um `Rigged` vazio e devolve o `Body` que lhe dá articulações.
-A postura (corcunda, inclinação, mãos no rifle) vem de motion.py.
+Each function receives an empty `Rigged` and returns the `Body` that gives it joints.
+The posture (hunch, lean, hands on the rifle) comes from motion.py.
 """
 import math
 
@@ -17,13 +17,13 @@ TORN = (0, .022, -.012, .030, .006, -.018, .026, -.006, .034, -.014, .018, .040)
 
 
 def shell(g, z0, z1, thick):
-    """Faixa simples entre duas alturas. A espessura só empurra a face exterior."""
+    """Simple band between two heights. Thickness only pushes the outer face out."""
     a = g.offset(thick).cut(g.t_at_z(z0), g.t_at_z(z1))
     return Grid([a.pts[0], a.pts[-1]], [a.w[0], a.w[-1]])
 
 
 def bump(b, body, z, col, d, size, mat, squash=.55, w=None, seed=0):
-    """Tumor ou inchaço facetado, meio enterrado na superfície."""
+    """Faceted tumour or swelling, half buried in the surface."""
     p = body.torso_pt(z, col, d) if not isinstance(z, Vector) else z
     n = Vector((p.x, p.y - .01, 0)).normalized() if not isinstance(z, Vector) else col
     rows = []
@@ -36,7 +36,7 @@ def bump(b, body, z, col, d, size, mat, squash=.55, w=None, seed=0):
 
 
 def stain(b, g, outline, mat, lift=.006):
-    """Mancha irregular sobre uma grelha. Pontos (posição, coluna) fracionários, em leque."""
+    """Irregular patch on a grid. Fractional (position, column) points, fanned out."""
     off = g.offset(lift)
 
     def at(t, c):
@@ -54,7 +54,7 @@ def stain(b, g, outline, mat, lift=.006):
 
 
 def ribs(b, body, side, zs, mat, d=.002):
-    """Costelas salientes sob a pele exposta."""
+    """Ribs showing under exposed skin."""
     for i, h in enumerate(zs):
         cols = (.75, 1.6, 2.5) if side > 0 else (11.25, 10.4, 9.5)
         b.strap([body.torso_pt(h - .012 * j * (1 if j < 2 else .3), c, d) for j, c in enumerate(cols)], .011, .009, mat,
@@ -62,7 +62,7 @@ def ribs(b, body, side, zs, mat, d=.002):
 
 
 def jaw_drop(amount, sunk=.006, brow=.004):
-    """Cabeça de infetado: maxilar descaído, faces encovadas e arcada pesada."""
+    """Infected head: dropped jaw, hollow cheeks and heavy brow ridge."""
     def fn(r, c, p):
         if 2 <= r <= 4 and c <= 3:
             k = (1, 1, .7, .25)[c]
@@ -82,7 +82,7 @@ def jaw_drop(amount, sunk=.006, brow=.004):
 
 
 def maw(b, body, open_mat="gore", teeth="teeth"):
-    """Dentes irregulares dentro da boca aberta."""
+    """Irregular teeth inside the open mouth."""
     top = [body.head.pts[5][c] for c in (11, 0, 1)]
     low = [body.head.pts[4][c] for c in (11, 0, 1)]
     for row, s, xs in ((top, -1, (-.72, -.25, .25, .75)), (low, 1, (-.5, .1, .6))):
@@ -107,13 +107,13 @@ def infected_mats(skin, shade, blood_chin=True):
 
 
 def patches(hair, keep):
-    """Cabelo às falhas: só ficam as faces (anel, coluna) de `keep`."""
+    """Patchy hair: only the faces (ring, column) in `keep` remain."""
     return lambda r, c: hair if keep(r, c) else None
 
 
 # ---------------------------------------------------------------------------
 def build_survivor(b):
-    """Veterano de sobretudo aberto, cachecol musgo, barba curta e mochila."""
+    """Veteran in an open coat, moss scarf, short beard and backpack."""
     body = A.Body(skin="skin", shade="skin_shade")
     z, d = body.z, .018
     A.add_head(b, body, brow="hair_dark", ears=True,
@@ -131,12 +131,12 @@ def build_survivor(b):
     A.sleeves(b, body, d, 9.0, "charcoal", cuff="charcoal_dark", d1=.016, folds=.004)
     A.add_hands(b, body, "leather_dark", d=.002)
     A.add_shoes(b, body, "charcoal_dark", "black", shaft=.27, d=.017, cuff="black")
-    # Cinto com fivela e bolsa.
+    # Belt with buckle and pouch.
     zb = z["hip"] + .062
     b.grid(shell(A.fabric(body.torso.offset(d + .010)), zb - .020, zb + .020, .005), "leather")
     b.add(box(.044, .010, .044), "brass", loc=fabric_pt(body, zb, 0, d + .017), w="Hips")
     on_torso(b, body, zb - .014, 9.6, d + .016, tbox(.070, .040, .064, .034, .080), "leather_dark", lift=.018)
-    # Mochila com manta enrolada.
+    # Backpack with rolled blanket.
     M = pack_frame(body, z["chest"] + .06, d + .004)
     rounded_pack(b, M, .270, .130, .340, ("leather_dark", "brown_light", "brown"))
     b.add(tbox(.180, .040, .165, .032, .130), "brown", loc=(0, .142, -.060), parent=M)
@@ -152,7 +152,7 @@ def build_survivor(b):
 
 
 def build_zombie_a(b):
-    """Arrastado: esquelético, camisa rasgada, costelas à mostra e um sapato perdido."""
+    """Shambler: skeletal, torn shirt, exposed ribs and one lost shoe."""
     def thin(r, c, p):
         if 3 <= r <= 6:
             p.x *= .88
@@ -168,7 +168,7 @@ def build_zombie_a(b):
     maw(b, body)
     A.hair_cap(b, body, patches("hair_dark", lambda r, c: c not in (0, 1, 2, 11) or (c == 2 and r > 2)),
                front=.082, side=.010, back=-.060, d=.005, d1=.009)
-    # Pele do tronco visível nos rasgões. A camisa omite essas faces.
+    # Torso skin visible through the tears. The shirt omits those faces.
     A.add_torso(b, body, lambda r, c: "z_shade_a" if r in (3, 4) and A.face_cols(c) < 3 else "z_skin_a", z0=1.0)
     d = .010
     holes = {(1, 10), (2, 10), (2, 9), (3, 9), (3, 10), (4, 9), (1, 9), (5, 2), (2, 4), (3, 4), (0, 2)}
@@ -184,7 +184,7 @@ def build_zombie_a(b):
     A.add_arms(b, body, lambda r, c: "z_shade_a" if r > 6 and c in (0, 1) else "z_skin_a", t0=3)
     A.sleeves(b, body, d, 8.0, lambda r, c: None if (r, c) in ((6, 5), (6, 6), (5, 5)) else "gray_cloth", sides="L", tatter=(.02, -.02, .03, 0, -.03, .02, .01, -.01))
     A.sleeves(b, body, d, 5.0, "gray_cloth", sides="R", tatter=(.02, -.02, .03, 0, -.03, .02, .01, -.01))
-    # Dentada no antebraço direito.
+    # Bite on the right forearm.
     arm = body.arms["R"].offset(.002).cut(7.1, 8.2)
     b.grid(arm, lambda r, c: "flesh" if c in (4, 5) else "gore" if c == 3 and r == 0 else None)
     A.add_hands(b, body, curl=.35)
@@ -196,7 +196,7 @@ def build_zombie_a(b):
 
 
 def merge(b, other, keep):
-    """Copia de `other` as faces cujos vértices passam em `keep`."""
+    """Copies the faces from `other` whose vertices pass `keep`."""
     base = len(b.verts)
     b.verts.extend(other.verts)
     b.weights.extend(other.weights)
@@ -206,13 +206,13 @@ def merge(b, other, keep):
 
 
 def build_zombie_b(b):
-    """Bruto corcundo: trapézios enormes, braço direito desproporcionado, cara deformada."""
+    """Hunched brute: huge trapezius muscles, oversized right arm, deformed face."""
     def hulk(r, c, p):
         k = 1.12 if r < 3 else 1.24 if r < 6 else 1.30
         p.x *= k
         p.y *= k * (1.10 if p.y < 0 and r < 6 else 1)
         if r in (8, 9, 10):
-            # Corcunda e trapézios sobem quase até às orelhas.
+            # Hunch and trapezius muscles rise almost to the ears.
             back = max(0, p.y) / .13
             p.y += .075 * back
             p.z += (.030 if r > 8 else .012) * (1 if c in (4, 5, 6, 7, 8) else .3)
@@ -238,7 +238,7 @@ def build_zombie_b(b):
     z, d = body.z, .014
     A.add_head(b, body, mats=infected_mats("z_skin_b", "z_shade_b"), eyes=("z_eye", None), brow=None, mouth=None)
     maw(b, body)
-    # Olho esquerdo fechado pelo inchaço, cicatriz e falta de cabelo.
+    # Left eye closed by swelling, scar and missing hair.
     bump(b, body, body.head_pt(2, .030, .002), Vector((.75, -.62, .1)), 0, .030, "tumour", w={"Head": 1.0}, seed=1)
     bump(b, body, body.head_pt(9, .080, .000), Vector((-.8, .1, .6)), 0, .034, "z_shade_b", w={"Head": 1.0}, seed=2)
     b.strap([body.head_pt(c, h, .002) for c, h in ((11, .095), (10, .060), (10, .034))], .010, .004, "flesh", w="Head")
@@ -250,7 +250,7 @@ def build_zombie_b(b):
         b.strap([fabric_pt(body, h, col, d + .004) for h in (1.30, 1.40, z["neck"] - .034)], .044, .010, "brown", w="Chest")
     decal(b, body, ((-.7, 1.17), (.2, 1.13), (1.1, 1.15), (1.5, 1.22), (.7, 1.27), (-.4, 1.25)), d + .007, "blood")
     decal(b, body, ((-.2, 1.16), (.5, 1.17), (.7, 1.215), (-.1, 1.22)), d + .009, "gore")
-    # Tecido rebentado na corcunda, com carne à vista.
+    # Burst fabric on the hunch, with flesh showing.
     bump(b, body, 1.445, 5.3, .004, .062, lambda r, c: "flesh" if r > 1 else "tumour", seed=1)
     bump(b, body, 1.385, 6.7, .004, .044, lambda r, c: "tumour", seed=2)
     A.trousers(b, body, .012, "olive_dark", z["spine"], t1=9.5, folds=.006)
@@ -268,7 +268,7 @@ def build_zombie_b(b):
 
 
 def build_zombie_c(b):
-    """Corredor: esguio e tenso, t-shirt esfarrapada e feições agressivas."""
+    """Runner: lean and tense, ragged t-shirt and aggressive features."""
     def lean(r, c, p):
         k = .84 if 3 <= r <= 6 else .92
         p.x *= k
@@ -301,7 +301,7 @@ def build_zombie_c(b):
 
 
 def build_raider(b):
-    """Saqueador: capacete, passamontanhas, placas, ombreira, rádio e rifle a duas mãos."""
+    """Raider: helmet, balaclava, plates, shoulder pad, radio and two-handed rifle."""
     def broad(r, c, p):
         p.x *= 1.05
         p.y *= 1.05
@@ -326,7 +326,7 @@ def build_raider(b):
         w = body.torso_w(lo + .06)
         b.add(tbox(.074, .040, .070, .032, .116), "dark", loc=(i * .080, yf - .014, lo + .066), w=w)
         b.add(box(.077, .044, .026), "charcoal_dark", loc=(i * .080, yf - .016, lo + .116), w=w)
-    # Fita ferrugenta que identifica o bando.
+    # Rusty band that marks the gang.
     b.add(box(.060, .008, .032), "rust", loc=(.052, yf - .003, hi - .050), w="Chest")
     for c, back in ((1.3, 4.8), (10.7, 7.2)):
         f = [fabric_pt(body, h, c, v + .003) for h in (hi - .03, z["neck"] - .078)]
@@ -334,11 +334,11 @@ def build_raider(b):
         crest = (f[1] + r[0]) / 2
         crest.z = z["neck"] - .004
         b.strap([*f, crest, *r], .054, .016, "olive_dark", w="Chest")
-    # Ombreira balística articulada com o braço esquerdo.
+    # Ballistic shoulder pad hinged to the left arm.
     arm = body.arms["L"].offset(d + .012)
     pad = arm.cut(1.5, 4.0).offset(.008)
     b.grid(Grid([pad.pts[0], pad.pts[1], pad.pts[-1]], [pad.w[0], pad.w[1], pad.w[-1]]), lambda r, c: ("dark" if r % 2 else "gunmetal") if 2 <= c <= 5 else None)
-    # Rádio com antena e mochila rasa.
+    # Radio with antenna and slim backpack.
     M = Matrix.Translation((0, yb, z["chest"] + .06))
     rounded_pack(b, M, .270, .105, .330, ("charcoal_dark", "olive", "olive_dark"))
     b.add(box(.100, .044, .150), "dark", loc=(-.060, .122, .020), parent=M)
@@ -347,7 +347,7 @@ def build_raider(b):
     zb = z["hip"] + .055
     b.grid(shell(A.fabric(body.torso.offset(d + .016)), zb - .020, zb + .020, .006), "leather_dark")
     b.add(box(.050, .010, .036), "gunmetal", loc=fabric_pt(body, zb, 0, d + .024), w="Hips")
-    # O rifle segue Arm.R. As mãos chegam a ele por IK.
+    # The rifle follows Arm.R. The hands reach it through IK.
     palm = body.joints["Arm.R"][1]
     b.bone = "Arm.R"
     rifle_parts(b, frame(palm + Vector((0, .010, .050)), (0, -1, 0)), s=.80)
@@ -355,7 +355,7 @@ def build_raider(b):
 
 
 def mask(b, body):
-    """Passamontanhas completo sobre a cabeça, com fenda e olhos."""
+    """Full balaclava over the head, with a slit and eyes."""
     A.add_head(b, body, brow=None, ears=False, mouth=None,
                mats=lambda r, c: None if r in (7, 8) and c <= 1 else "charcoal" if r in (4, 5) and c == 0 else "mask")
 
@@ -366,7 +366,7 @@ def helmet(b, body):
     b.grid(dome, lambda r, c: "olive_dark" if r else "gunmetal", cap1=True)
     rim = body.head_shell(lows, lows, 1, .004).pts[0]
     b.grid(Grid([rim, dome.pts[0]], [dome.w[0]] * 2), "black")
-    # Óculos de proteção levantados e calha frontal.
+    # Safety glasses raised and front rail.
     for s in (-1, 1):
         p = body.head_pt(1 if s > 0 else 11, .092, .030)
         b.add(tbox(.046, .018, .038, .014, .032), "sunglass_lens", loc=p + Vector((s * .008, -.004, 0)), rot=(-22, 0, s * 16), w="Head")
@@ -374,7 +374,7 @@ def helmet(b, body):
 
 
 def build_trader(b):
-    """Mercador do mercado negro: casaco comprido, lapelas, cachecol, gorra, óculos e mala."""
+    """Black market trader: long coat, lapels, scarf, cap, glasses and bag."""
     def stout(r, c, p):
         k = 1.10 if 3 <= r <= 6 else 1.05
         p.x *= k
@@ -383,13 +383,13 @@ def build_trader(b):
     body = A.Body(skin="skin", shade="skin_shade", torso=stout, limb=1.05, leg=1.02, shoulder=.010)
     z, d = body.z, .018
     A.add_head(b, body, brow="hair_grey", mouth=None, mats=lambda r, c: "skin_shade" if r == 2 and c <= 2 else None)
-    # Bigode farto com pontas caídas.
+    # Thick moustache with drooping ends.
     for s in (1, 11):
         a, m, e = body.head.pts[5][0], body.head.pts[5][s], body.head.pts[4][2 if s == 1 else 10]
         lift = Vector((0, -.006, .008))
         b.strap([a + lift, m + lift + Vector((0, -.001, .001)), m.lerp(e, .62) + Vector((0, -.004, -.004))], .017, .013, "hair_grey", side=(0, 0, 1), w="Head")
     A.hair_cap(b, body, patches("hair_grey", lambda r, c: r < 2), front=.070, side=.000, back=-.050, d=.005, d1=.008, burn=.016)
-    # Óculos redondos de aro metálico.
+    # Round glasses with metal frames.
     for s in (1, -1):
         p = body.head.pts[8][1 if s > 0 else 11].lerp(body.head.pts[8][2 if s > 0 else 10], .5) + Vector((s * .001, -.018, -.004))
         M = Matrix.Translation(p) @ Matrix.Rotation(s * .16, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X")
@@ -405,7 +405,7 @@ def build_trader(b):
     A.torso_shell(b, body, d, waist, neck, "brown", exact=True)
     A.skirt(b, body, d + .001, waist + .004, z["knee"] - .055, "brown", flare=.060, gap=0, rows=4, lining="leather_dark")
     A.collar(b, body, d, "leather", h=.058, flare=.03)
-    # Trespasse, lapelas largas e botões de latão.
+    # Front overlap, wide lapels and brass buttons.
     b.strap([fabric_pt(body, h, 11.35, d + .003) for h in (waist, z["chest"] - .04, z["chest"] + .06, z["chest"] + .13)], .012, .008, "leather_dark", w=body_w(body))
     lapels(b, body, d + .006, "leather", open_at=.065)
     for h in (z["chest"] + .035, z["chest"] - .045, z["chest"] - .125):
@@ -423,7 +423,7 @@ def build_trader(b):
     A.sleeves(b, body, d, 9.0, "brown", cuff="leather", d1=.017, folds=.004)
     A.add_hands(b, body, "leather_dark", d=.002)
     A.add_shoes(b, body, "charcoal_dark", "black", shaft=.16, d=.016, flat=True)
-    # Mala de couro: a pega passa dentro da mão esquerda.
+    # Leather bag: the handle passes inside the left hand.
     M = Matrix.Translation((body.palm.x + .012, body.palm.y, body.palm.z))
     w = "Hand.L"
     b.add(cyl(.011, .011, .110, 6), "leather_dark", rot=(90, 0, 0), parent=M, w=w)
@@ -453,16 +453,16 @@ def flat_cap(b, body):
 
 
 def build_scavenger(b):
-    """Explorador dos ermos: capuz fundo, poncho em camadas, mochila de expedição e cajado."""
+    """Wilderness explorer: deep hood, layered poncho, expedition backpack and staff."""
     body = A.Body(skin="skin_tan", shade="skin_shade", limb=.98, leg=1.0)
     z, d = body.z, .014
     A.add_head(b, body, brow="hair_dark", ears=False, mouth=None,
                mats=lambda r, c: "khaki" if r <= 5 and c <= 4 else None)
-    # Lenço sobre o nariz.
+    # Scarf over the nose.
     b.grid(body.head.offset(.007).cut(2.2, 6.5), lambda r, c: "khaki" if A.face_cols(c) <= 4 else None)
     A.trousers(b, body, .012, "brown", z["spine"], t1=9.4, folds=.005)
     for k, s in SIDES:
-        # Grevas de pano enroladas na canela.
+        # Cloth wraps wound around the shin.
         g = body.legs[k].offset(lambda r, c: .017 + .003 * (r % 2)).cut(5.5, 8.4)
         b.grid(g, lambda r, c: "khaki" if r % 2 else "brown_light")
     A.torso_shell(b, body, d, z["hip"] - .010, z["neck"] - .034, "khaki", flare=.018, lining="brown")
@@ -485,8 +485,8 @@ def build_scavenger(b):
     b.add(cyl(.020, .016, .010, 6), "brass", loc=(0, -.118, z["neck"] - .030), rot=(62, 0, 0), w="Chest")
     b.add(cyl(.062, .062, .400, 8), "olive_dark", loc=(0, .090, .298), rot=(0, 90, 0), parent=M)
     b.add(cyl(.036, .036, .080, 8), "steel", loc=(-.185, .100, .070), parent=M)
-    # Cajado: um só osso (Arm.R), com a mão direita em IK.
-    # Em repouso o osso sobe para a ponta tocar em z = 0. Os clips levam-no à mão.
+    # Staff: a single bone (Arm.R), with the right hand in IK.
+    # At rest the bone rises so the tip touches z = 0. The clips bring it to the hand.
     low, top = 1.13, .52
     head, palm, parent = body.joints["Arm.R"]
     lift = Vector((0, 0, low - palm.z + .0002))
@@ -504,7 +504,7 @@ def build_scavenger(b):
 
 
 def poncho(b, body):
-    """Duas camadas de manta sobre os ombros. As pontas laterais seguem os braços."""
+    """Two layers of blanket over the shoulders. The side ends follow the arms."""
     z = body.z
     n = 16
     for (hem, reach, mats, dz) in ((.335, 1.0, ("moss_dark", "moss_dark"), 0), (.200, .93, ("moss", "moss"), .012)):
@@ -514,7 +514,7 @@ def poncho(b, body):
             for c in range(n):
                 a = math.tau * c / n
                 sx, cy = math.sin(a), -math.cos(a)
-                # Elipse que abre do pescoço para fora dos deltoides.
+                # Ellipse that opens from the neck outward past the deltoids.
                 rx = (.092, .180, .292, .325)[i] * (reach if i > 1 else 1)
                 ry = (.092, .138, .172, .200)[i]
                 drop = (0, .030 + .020 * abs(sx), .085 + .010 * abs(sx), hem)[i]
@@ -532,7 +532,7 @@ def poncho(b, body):
 
 
 def hood(b, body):
-    """Capuz fundo com rebordo dobrado e bico caído atrás."""
+    """Deep hood with a folded rim and a pointed tip hanging behind."""
     k = body.skull
     n = 11
     prof = ((-.150, .022, .82), (-.140, .012, .92), (-.060, .010, 1.0), (.040, .012, 1.04), (.112, -.004, .94), (.156, -.040, .62), (.172, -.070, .20))
@@ -556,7 +556,7 @@ def hood(b, body):
 
 
 def build_boss(b):
-    """Cirurgião infetado de 2,18 m: musculatura assimétrica, tumores, bata, touca e cutelo."""
+    """Infected surgeon, 2.18 m tall: asymmetric muscles, tumours, gown, cap and cleaver."""
     def giant(r, c, p):
         k = 1.16 if r < 4 else 1.24 if r < 7 else 1.20
         p.x *= k
@@ -565,7 +565,7 @@ def build_boss(b):
             p.y += .030
             p.z += .016
         if p.x > 0 and 7 <= r <= 10:
-            # Trapézio esquerdo inchado.
+            # Swollen left trapezius.
             p.z += .020
             p.x *= 1.05
         return p
@@ -588,7 +588,7 @@ def build_boss(b):
     z = body.z
     A.add_head(b, body, mats=infected_mats("boss_skin", "boss_shade", False), eyes=("boss_eye", None), brow="boss_shade", mouth=None)
     maw(b, body)
-    # Máscara cirúrgica descida para o queixo e touca com elástico.
+    # Surgical mask pulled down to the chin and elastic cap.
     b.grid(body.head.offset(.007).cut(2.3, 4.1), lambda r, c: "dirty_white" if A.face_cols(c) <= 2 else None)
     for c, e in ((2, 4), (10, 8)):
         b.strap([body.head_pt(c, -.075, .008), body.head_pt(3 if c == 2 else 9, -.030, .008), body.head_pt(e, .010, .010)], .007, .004, "offwhite", side=(0, 0, 1), w="Head")
@@ -600,12 +600,12 @@ def build_boss(b):
     band = body.head_shell(lows, [v + .016 for v in lows], 1, .016)
     rim = body.head_shell(lows, lows, 1, .001).pts[0]
     b.grid(Grid([rim, *band.pts], [band.w[0]] * 3), "apron")
-    # Tronco nu e braços com pele mais escura por baixo.
+    # Bare torso and arms with darker skin underneath.
     A.add_torso(b, body, lambda r, c: "boss_shade" if r in (4, 5) and A.face_cols(c) < 4 else "boss_skin", z0=z["hip"])
     A.add_arms(b, body, "boss_skin", sides="R")
     A.add_arms(b, body, "boss_skin", sides="L", t0=7.6)
     b.grid(body.arms["L"].cut(0, 3), "boss_skin")
-    # Braço esquerdo mais grosso, com ligadura e cicatriz cosida.
+    # Thicker left arm, with a bandage and stitched scar.
     swell = body.arms["L"].offset(lambda r, c: .012 + .012 * (r in (3, 4, 7))).cut(2.6, 8.0)
     b.grid(swell, "boss_skin")
     stain(b, swell, ((.8, 3.6), (1.0, 4.6), (1.9, 5.0), (2.8, 4.5), (2.5, 3.8), (1.7, 3.4)), "tumour")
@@ -621,7 +621,7 @@ def build_boss(b):
     A.trousers(b, body, .013, "dark", z["spine"], t1=9.5, folds=.006)
     apron(b, body)
     A.add_shoes(b, body, "rubber", "black", shaft=.33, d=.022, cuff="black")
-    # Cutelo enorme preso a Arm.R, com o gume para baixo.
+    # Huge cleaver attached to Arm.R, with the edge facing down.
     palm = body.joints["Arm.R"][1]
     b.bone = "Arm.R"
     M = Matrix.Translation(palm)
@@ -629,7 +629,7 @@ def build_boss(b):
     b.add(cyl(.026, .026, .022, 6), "gunmetal", loc=(0, .136, 0), rot=(90, 0, 0), parent=M)
     edge = [(-.100, .034), (-.520, .052), (-.560, .010), (-.548, -.225), (-.150, -.205), (-.116, -.040)]
     b.grid(Grid([[M @ Vector((x, y, h)) for y, h in edge] for x in (-.013, .013)], [{"Arm.R": 1.0}] * 2), "steel", True, True)
-    # Gume afiado, manchado de sangue seco.
+    # Sharp edge, stained with dry blood.
     lo = [(-.548, -.225), (-.150, -.205)]
     pts = [M @ Vector((x, y, h)) for x in (-.013, .013) for y, h in lo]
     tip = [M @ Vector((0, y, h - .042)) for y, h in lo]
@@ -644,7 +644,7 @@ def build_boss(b):
 
 
 def apron(b, body):
-    """Bata de cirurgião: peitilho moldado e saia com pregas que segue as coxas."""
+    """Surgeon gown: shaped bib and pleated skirt that follows the thighs."""
     z, d = body.z, .016
     top, waist = z["neck"] - .110, z["spine"] - .010
     zs = (waist, z["chest"] - .07, z["chest"] + .06, z["chest"] + .14, top)
@@ -666,10 +666,10 @@ def apron(b, body):
     zb = z["hip"] + .078
     b.grid(shell(A.fabric(body.torso.offset(d + .006)), zb - .016, zb + .016, .005), "dirty_white")
     for s in (-1, 1):
-        # Atilhos atados atrás e alças ao pescoço.
+        # Ties knotted at the back and straps around the neck.
         b.strap([fabric_pt(body, zb, 6, d + .014), fabric_pt(body, zb, 6, d + .024) + Vector((s * .050, .012, -.030)),
                  fabric_pt(body, zb, 6, d + .014) + Vector((s * .070, .004, -.150))], .022, .005, "dirty_white", w="Hips")
-        # Alças por cima do trapézio, atadas a meio das costas.
+        # Straps over the trapezius, tied at the middle of the back.
         n = z["neck"]
         path = ((top - .004, 1.0), (n - .078, 1.15), (n - .046, 1.8), (n - .026, 3.0), (n - .046, 4.2), (n - .100, 5.1), (n - .150, 5.9))
         b.strap([fabric_pt(body, h, c if s > 0 else 12 - c, .020) for h, c in path], .026, .007, "dirty_white", w="Chest")
