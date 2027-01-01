@@ -96,7 +96,7 @@
     <canvas id="minimap-canvas" width="132" height="132"></canvas>
   </section>
   <section class="status-card" aria-label="Survivor status">
-    <div id="moodles" aria-label="Status"></div>
+    <div id="moodles" role="list" aria-label="Status"></div>
     <div id="vitals"></div>
     <div class="load-row">
       <span id="armor-badge" class="stat" hidden><strong id="armor"></strong></span>
@@ -162,7 +162,10 @@
   <div class="action-area">
     <div id="interaction" hidden><kbd>E</kbd><img class="item-icon" alt=""><span></span></div>
     <section class="equipment" aria-label="Shortcuts">
-      <p class="equipment-info"><strong id="equipped"></strong><span id="ammo"></span></p>
+      <p class="equipment-info">
+        <span class="equipped-line"><span id="equipped-icon"></span><strong id="equipped"></strong></span>
+        <span id="ammo-line" class="ammo-line" hidden><span id="ammo-icon"></span><span id="ammo"></span></span>
+      </p>
       <div id="hotbar"></div>
     </section>
   </div>

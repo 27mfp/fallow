@@ -63,6 +63,11 @@ const VITALS: Record<keyof Vitals, [string, UiIcon]> = {
   hp: ['Health', 'heart'], stamina: ['Stamina', 'bolt'], hunger: ['Hunger', 'food'], thirst: ['Thirst', 'drop'], energy: ['Energy', 'moon'],
 };
 const LOW_VITAL = 25;
+const CRITICAL_VITAL = 10;
+const EQUIP_GLYPHS: Partial<Record<ItemId, UiIcon>> = {
+  knife: 'blade', melee_axe: 'axe', wooden_bat: 'bat', barbed_bat: 'bat',
+  pistol: 'gun', rifle: 'rifle', shotgun: 'gun',
+};
 interface Moodle { id: string; label: string; icon: UiIcon; severity: 'warn' | 'bad' }
 function computeMoodles(inventory: Inventory, atmosphere: AtmosphereState, weight: number, maxWeight: number): Moodle[] {
   const v = inventory.vitals;
@@ -123,6 +128,7 @@ export class Hud {
   private raidFill = el('span', '', 'raid-fill');
   private raidCar = el('span', '', 'raid-car');
   private raidCarText = el('span', '', 'raid-car-text');
+  private raidPips: HTMLElement[] = [];
   private raidLive = el('span', '', 'visually-hidden');
   private raidPercent = -1;
   private lastWindowOpen: boolean | null = null;
@@ -138,12 +144,16 @@ export class Hud {
     this.marketPanel = new MarketPanel(inventory, market, { buy: actions.marketBuy, sell: actions.marketSell });
     for (const [id, [label, name]] of Object.entries(VITALS) as [keyof Vitals, [string, UiIcon]][]) {
       const row = el('div', '', `vital vital-${id}`);
-      const value = el('span', '', 'vital-value');
+      const tile = el('span', '', 'vital-tile');
+      tile.append(icon(name));
+      const track = el('span', '', 'vital-track');
       const bar = el('meter');
       bar.max = 100;
       bar.setAttribute('aria-label', label);
+      track.append(bar);
+      const value = el('span', '', 'vital-value');
       row.title = label;
-      row.append(icon(name), bar, value);
+      row.append(tile, track, value);
       get('vitals').append(row);
       this.vitals.set(id, { row, bar, value });
     }
@@ -165,6 +175,8 @@ export class Hud {
     setIcon(get('flashlight-toggle'), 'flashlight');
     setIcon(get('inventory-toggle'), 'backpack');
     setIcon(get('crafting-toggle'), 'craft');
+    setIcon(get('equipped-icon'), 'fist');
+    setIcon(get('ammo-icon'), 'ammo');
     get('inventory-toggle').addEventListener('click', () => actions.toggle());
     get('crafting-toggle').addEventListener('click', () => actions.toggle('crafting'));
     get('inventory-close').addEventListener('click', () => actions.toggle());
@@ -214,7 +226,15 @@ export class Hud {
     const progress = el('div', '', 'raid-progress');
     progress.setAttribute('aria-hidden', 'true');
     progress.append(this.raidFill);
-    this.raidCar.append(glyph(CAR_GLYPH), this.raidCarText);
+    const pips = el('span', '', 'raid-pips');
+    pips.setAttribute('aria-hidden', 'true');
+    for (const part of CAR_PARTS) {
+      const pip = el('span', '', 'raid-pip');
+      pip.dataset.part = part;
+      pips.append(pip);
+      this.raidPips.push(pip);
+    }
+    this.raidCar.append(glyph(CAR_GLYPH), this.raidCarText, pips);
     const foot = el('div', '', 'raid-foot');
     foot.append(this.raidCar);
     this.raidLive.setAttribute('role', 'status');
@@ -301,6 +321,9 @@ export class Hud {
     if (key !== this.carKey) {
       this.carKey = key;
       this.raidCar.classList.toggle('ready', missing.length === 0);
+      for (const [index, part] of CAR_PARTS.entries()) {
+        this.raidPips[index].classList.toggle('on', !missing.includes(part));
+      }
       setText(this.raidCarText, missing.length === 0
         ? 'Car ready'
         : `Car · ${missing.length} ${missing.length === 1 ? 'part' : 'parts'} missing`);
@@ -374,6 +397,9 @@ export class Hud {
       if (bar.value !== next) bar.value = next;
       setText(value, String(next));
       row.classList.toggle('low', next <= LOW_VITAL);
+      row.classList.toggle('critical', next <= CRITICAL_VITAL);
+      const title = `${VITALS[id][0]} · ${next}`;
+      if (row.title !== title) row.title = title;
     }
     this.updateMoodles(atmosphere);
     this.updateAmmo();
@@ -392,6 +418,7 @@ export class Hud {
     this.moodles.hidden = !moodles.length;
     this.moodles.replaceChildren(...moodles.map(moodle => {
       const chip = el('span', '', `moodle moodle-${moodle.severity}`);
+      chip.setAttribute('role', 'listitem');
       chip.title = moodle.label;
       chip.append(icon(moodle.icon), el('span', moodle.label));
       return chip;
@@ -423,6 +450,7 @@ export class Hud {
   private updateAmmo() {
     const { equipped, ammo } = this.inventory;
     const ranged = !!equipped && ITEMS[equipped].weapon?.kind === 'ranged';
+    get('ammo-line').hidden = !ranged;
     setText(get('ammo'), ranged ? `${ammo} rounds` : '');
     for (const [index, { control, quantity }] of this.slots.entries()) {
       const id = this.inventory.slot(index);
@@ -439,6 +467,7 @@ export class Hud {
     setText(get('carry-weight'), `${formatNumber(Math.round(weight * 10) / 10)}/${kg(inventory.maxWeight)}`);
     setText(get('carry-slots'), `${inventory.occupiedSlots}/${inventory.slotCount}`);
     get('weight-badge').classList.toggle('low', weight > inventory.maxWeight * 0.85);
+    get('slots-badge').classList.toggle('full', inventory.occupiedSlots >= inventory.slotCount);
     get('armor-badge').hidden = !inventory.armor;
     setText(get('armor'), `${Math.round(inventory.armor * 100)}%`);
   }
@@ -446,6 +475,10 @@ export class Hud {
   private updateHotbar() {
     const { equipped } = this.inventory;
     setText(get('equipped'), equipped ? ITEMS[equipped].name : 'Fists');
+    const weaponKind = equipped ? ITEMS[equipped].weapon?.kind : undefined;
+    setIcon(get('equipped-icon'), equipped
+      ? EQUIP_GLYPHS[equipped] ?? (weaponKind === 'ranged' ? 'gun' : 'blade')
+      : 'fist');
     for (const [index, { control, picture }] of this.slots.entries()) {
       const id = this.inventory.slot(index);
       const label = id ? ITEMS[id].name : 'Empty';
