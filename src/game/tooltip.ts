@@ -23,7 +23,7 @@ export function hoverPickupAt(world: World | null, pos: Vec2, hud: Hud, canvas: 
   if (entry.bag || !entry.stacks.length) {
     const ammo = entry.ammo ? ` · ${entry.ammo} balas` : '';
     hud.showWorldTip(`bag:${entry.id}`, 'Saco de saque', `${entry.stacks.length} pilhas${ammo}`,
-      'Larga o saco para apanhar o conteúdo.', x, y);
+      'Apanha o saco para recolher o conteúdo.', x, y);
     return;
   }
   const first = entry.stacks[0];

@@ -182,7 +182,7 @@ export function createActions(deps: ActionDeps) {
   function transferShortcut(index: number, id: ItemId, target: ItemTarget) {
     if (target.kind === 'hotbar') return inventory.assignSlot(target.index, id);
     if (target.kind === 'hands') return inventory.equipWeapon(id);
-    return inventory.assignSlot(index, null);
+    return false;
   }
 
   /** Ponto único para arrastar, duplo clique e menu de opções. */

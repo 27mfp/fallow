@@ -473,11 +473,75 @@ async function cutawayCheck(browser) {
   await page.close();
 }
 
+async function controlsCheck(browser) {
+  const { page, errors } = await open(browser, '&x=2&z=6&zoom=6');
+  await step(page, 1, 0);
+
+  // Espaço num tile do inventário abre o menu de opções sem saltar.
+  await page.keyboard.press('Tab');
+  assert(await page.locator('#inventory').isVisible(), 'Tab abre o inventário para os controlos');
+  await page.locator('#safe-section .tile[role="button"]').first().focus();
+  await step(page, 1);
+  await page.keyboard.press('Space');
+  await step(page, 1);
+  const tile = await page.evaluate(() => ({
+    motion: window.__zm.motion(),
+    menu: document.querySelector('#context-menu')?.innerText ?? '',
+    hidden: document.querySelector('#context-menu')?.hidden,
+  }));
+  assert(!tile.hidden && tile.menu.includes('Usar'), 'Espaço num tile abre o menu de opções');
+  assert(tile.motion.grounded && tile.motion.anim !== 'Jump', 'Espaço num tile não salta');
+  await page.locator('#inventory-title').click();
+  await step(page, 1);
+
+  // Shift+W continua a correr com um botão do painel focado.
+  await page.locator('#sort-pockets').click();
+  await page.evaluate(() => { window.__zm.setPos(2, 6); window.__zm.step(0, 1); });
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('w');
+  await step(page, 90);
+  const run = await page.evaluate(() => window.__zm.motion());
+  await page.keyboard.up('w');
+  await page.keyboard.up('Shift');
+  await step(page, 5);
+  assert(run.anim === 'Run' && run.speed > 4.1 && run.speed < 4.6, 'Shift+W corre com botão do painel focado');
+
+  // Arrastar um atalho para o chão não remove o atalho nem cria item.
+  const before = await page.evaluate(() => ({ hotbar: window.__zm.inventory().hotbar, pickups: window.__zm.pickups().length }));
+  await page.evaluate(() => {
+    const src = document.querySelector('#equipment-panel [data-action="shortcut-0"]');
+    const zone = document.querySelector('#ground-zone');
+    const dt = new DataTransfer();
+    for (const [type, target] of [['dragstart', src], ['dragover', zone], ['drop', zone], ['dragend', src]]) {
+      target?.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }
+  });
+  await step(page, 1);
+  const after = await page.evaluate(() => ({ hotbar: window.__zm.inventory().hotbar, pickups: window.__zm.pickups().length }));
+  assert(JSON.stringify(before.hotbar) === JSON.stringify(after.hotbar) && before.pickups === after.pickups,
+    'Arrastar atalho para o chão não remove o atalho');
+  await page.keyboard.press('Tab');
+  await step(page, 1);
+
+  // Ctrl premido, foco num campo editável e libertação não agacha.
+  await page.evaluate(() => { const input = document.createElement('input'); input.id = 'verify-ctrl-input'; document.body.append(input); });
+  await page.keyboard.down('Control');
+  await page.evaluate(() => document.querySelector('#verify-ctrl-input')?.focus());
+  await page.keyboard.up('Control');
+  await step(page, 1);
+  assert(!(await page.evaluate(() => window.__zm.motion().crouched)), 'Soltar Ctrl com campo editável focado não agacha');
+  await page.evaluate(() => document.querySelector('#verify-ctrl-input')?.remove());
+
+  assert(errors.length === 0, `sem erros de consola nos controlos (${errors.join('; ')})`);
+  await page.close();
+}
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 try {
   await movement(browser);
   await motionCheck(browser);
   await interactionCheck(browser);
+  await controlsCheck(browser);
   await cutawayCheck(browser);
   console.log('VERIFICAÇÃO OK');
 } finally {

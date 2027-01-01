@@ -25,7 +25,7 @@ export type ItemTarget =
 export function canTransfer(source: ItemSource, target: ItemTarget, inventory: Inventory): boolean {
   const { id } = source;
   switch (target.kind) {
-    case 'ground': return source.kind !== 'ground' && source.kind !== 'storage';
+    case 'ground': return source.kind !== 'ground' && source.kind !== 'storage' && source.kind !== 'hotbar';
     case 'storage':
       return source.kind !== 'hotbar' && !(source.kind === 'storage' && source.container === target.container);
     case 'hands': return source.kind !== 'body' && !!ITEMS[id].weapon;

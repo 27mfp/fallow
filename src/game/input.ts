@@ -49,12 +49,15 @@ export function bindInput(deps: InputDeps) {
   addEventListener('focusin', e => {
     if (isEditableTarget(e.target)) {
       keys.clear();
+      control.controlDown = false;
+      control.controlCombo = false;
       control.shiftHeldTime = 0;
       control.shiftTracked = false;
     }
   });
 
   addEventListener('keydown', e => {
+    if (e.defaultPrevented) return;
     const key = e.key.toLowerCase();
     if (key === 'control') {
       if (isEditableTarget(e.target)) return;
@@ -91,13 +94,11 @@ export function bindInput(deps: InputDeps) {
     if (!deps.ready()) return;
     if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
       // WASD continua a mover o personagem com inventário, crafting ou contentor aberto.
-      if (!(key === 'shift' && onButton)) {
-        if (key === 'shift' && !e.repeat && !keys.has('shift')) {
-          control.shiftHeldTime = 0;
-          control.shiftTracked = true;
-        }
-        keys.add(key);
+      if (key === 'shift' && !e.repeat && !keys.has('shift')) {
+        control.shiftHeldTime = 0;
+        control.shiftTracked = true;
       }
+      keys.add(key);
       return;
     }
     if (e.repeat) return;
@@ -140,6 +141,7 @@ export function bindInput(deps: InputDeps) {
   addEventListener('blur', () => {
     keys.clear();
     control.controlDown = false;
+    control.controlCombo = false;
     control.shiftHeldTime = 0;
     control.shiftTracked = false;
   });
