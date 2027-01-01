@@ -1,14 +1,14 @@
-"""Gera os 10 assets do Lote 21 (6 Cargo + 2 Estações Incrementais + 2 Bases T1/T3):
+"""Generates the 10 assets from Set 21 (6 Cargo + 2 Incremental Stations + 2 T1/T3 Bases):
     blender --background --python blender/world/gen_cargo_and_bases.py
     blender --background --python blender/world/gen_cargo_and_bases.py -- cargo_safe trailer_base
 
-Convenções:
-- 1 unidade Blender = 1 metro, origem centrada na base, chão em z = 0 (minY = 0.0000 em glTF).
-- Frente virada para +Y em Blender (-Z em glTF).
-- Low-poly flat shading, Principled BSDF sem texturas, paleta sombria coerente com lib.py.
-- 0 nós 'roof*' nos 6 Cargo e 2 estações.
-- Nas 2 bases: roof* (cobertura/AC/solares/antenas), wall_ext_* (envolvente exterior),
-  interior_* (mobiliário/divisórias interiores), stair_ext_* (escadas exteriores), floor_* (piso).
+Conventions:
+- 1 Blender unit = 1 metre, origin centred on the base, ground at z = 0 (minY = 0.0000 in glTF).
+- Front faces +Y in Blender (-Z in glTF).
+- Low-poly flat shading, Principled BSDF without textures, dark palette matching lib.py.
+- 0 'roof*' nodes in the 6 Cargo items and 2 stations.
+- On the 2 bases: roof* (roof/AC/solar panels/antennas), wall_ext_* (outer shell),
+  interior_* (interior furniture/dividers), stair_ext_* (outside stairs), floor_* (floor).
 """
 import math
 import os
@@ -42,10 +42,10 @@ TWO_PI = math.pi * 2.0
 
 
 # ---------------------------------------------------------------------------
-# Materiais locais (sem modificar lib.py)
+# Local materials (without changing lib.py)
 # ---------------------------------------------------------------------------
 def local_mat(name, hex_rgb, rough=0.85, metal=0.0, emission=None, emission_strength=0.0):
-    """Cria ou reutiliza um material Principled BSDF local com cor hex sRGB."""
+    """Creates or reuses a local Principled BSDF material with an sRGB hex colour."""
     existing = bpy.data.materials.get(name)
     if existing is not None:
         return existing
@@ -65,10 +65,10 @@ def local_mat(name, hex_rgb, rough=0.85, metal=0.0, emission=None, emission_stre
 
 
 # ---------------------------------------------------------------------------
-# Auxiliares geométricos reutilizáveis
+# Reusable geometry helpers
 # ---------------------------------------------------------------------------
 def rod(name, p1, p2, r, mat_ref, verts=6):
-    """Cilindro exatamente entre p1 e p2."""
+    """Cylinder exactly between p1 and p2."""
     v1, v2 = Vector(p1), Vector(p2)
     d = v2 - v1
     length = d.length
@@ -79,7 +79,7 @@ def rod(name, p1, p2, r, mat_ref, verts=6):
 
 
 def _append_octa(verts, faces, cx, cy, cz, rx, ry, rz):
-    """Acrescenta um octaedro facetado (8 tris) para botões/gemas/flores."""
+    """Adds a faceted octahedron (8 tris) for buds/gems/flowers."""
     b = len(verts)
     verts.extend([
         (cx, cy, cz + rz),
@@ -98,7 +98,7 @@ def _append_octa(verts, faces, cx, cy, cz, rx, ry, rz):
 
 
 def _append_leaflet(verts, faces, origin, fwd, right, up, length, width, droop=0.015):
-    """Folha pontiaguda de canábis em losango arqueado (2 tris) para silhueta serrilhada."""
+    """Pointed cannabis leaf as a curved diamond (2 tris) for a serrated outline."""
     o = Vector(origin)
     f = fwd.normalized()
     r = right.normalized()
@@ -116,7 +116,7 @@ def _append_leaflet(verts, faces, origin, fwd, right, up, length, width, droop=0
 
 
 def add_cannabis_fan(verts, faces, base_pt, yaw, pitch, scale=1.0, num_leaflets=5):
-    """Acrescenta uma folha palmada de canábis (3 ou 5 folíolos irradiados em leque)."""
+    """Adds a palmate cannabis leaf (3 or 5 leaflets fanned out)."""
     origin = Vector(base_pt)
     rot_m = Euler((pitch, 0.0, yaw), "XYZ").to_matrix()
     spread = [(-0.88, 0.54, 0.58), (-0.44, 0.80, 0.78), (0.0, 1.00, 0.92),
@@ -141,7 +141,7 @@ def add_cannabis_fan(verts, faces, base_pt, yaw, pitch, scale=1.0, num_leaflets=
 
 
 def loft_rings(name, rings, mat_ref, cap_bottom=True, cap_top=True):
-    """Superfície fechada a partir de uma lista de anéis com o mesmo nº de pontos."""
+    """Closed surface from a list of rings with the same number of points."""
     n = len(rings[0])
     verts = []
     for ring in rings:
@@ -162,7 +162,7 @@ def loft_rings(name, rings, mat_ref, cap_bottom=True, cap_top=True):
 
 
 def finish_module(name):
-    """Junta as malhas ainda não agrupadas num único nó glTF com nome exato."""
+    """Joins ungrouped meshes into a single glTF node with the exact name."""
     parts = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.get("assembled")]
     if not parts:
         return None
@@ -183,7 +183,7 @@ def finish_module(name):
 
 
 def snap_min_z_to_zero():
-    """Garante min_z == 0.0000 exato no conjunto de malhas da cena."""
+    """Ensures min_z == 0.0000 exactly across the scene's meshes."""
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not meshes:
         return
@@ -204,7 +204,7 @@ def snap_min_z_to_zero():
 
 
 # ---------------------------------------------------------------------------
-# Auxiliares arquitetónicos locais (para trailer_base e mansion_base)
+# Local building helpers (for trailer_base and mansion_base)
 # ---------------------------------------------------------------------------
 def detailed_window(prefix, x, y, z, w, h, along, side, glass_m, frame_m,
                     sill_m=None, lintel_m=None, muntins="cross"):
@@ -316,7 +316,7 @@ def gable_roof(prefix, w, d, wall_top_z, peak_h, overhang_x, overhang_y, thick,
                roof_m, gable_m, trim_m, gutter_m=None, center=(0.0, 0.0), along_x=False):
     cx, cy = center
     if along_x:
-        # Cumeeira ao longo de X (águas caem em +Y e -Y)
+        # Ridge along X (roof slopes fall toward +Y and -Y)
         hd = d * 0.5
         ey = hd + overhang_y
         slope = peak_h / hd
@@ -375,8 +375,8 @@ def gable_roof(prefix, w, d, wall_top_z, peak_h, overhang_x, overhang_y, thick,
 
 def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
                             with_stakes=True, dense=True):
-    """Constrói uma planta de canábis em vaso plástico industrial com estacas e flores.
-    Usado tanto em cargo_weed_plant como nos 4 slots de grow_table."""
+    """Builds a cannabis plant in an industrial plastic pot with stakes and flowers.
+    Used in both cargo_weed_plant and the 4 grow_table slots."""
     pot_m = local_mat("weed_pot_dark", "1e2124", rough=0.84)
     pot_rim_m = local_mat("weed_pot_rim", "2a2e32", rough=0.80)
     soil_m = mat("soil", "soil", rough=0.95)
@@ -390,7 +390,7 @@ def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
     tie_m = local_mat("plant_tie", "2c3b28", rough=0.88)
 
     s = scale
-    # 1) Vaso plástico escuro com corpo cónico e rebordo largo
+    # 1) Dark plastic pot with a tapered body and wide rim
     pot_h = 0.255 * s
     pv = 8 if dense else 6
     cone(f"{prefix}_pot_body", 0.126 * s, 0.174 * s, pot_h,
@@ -405,22 +405,22 @@ def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
             rbox(f"{prefix}_pot_rib_{i}", (0.016 * s, 0.022 * s, 0.19 * s),
                  (rx, ry, base_z + 0.135 * s), pot_rim_m, rot=(0.0, 0.0, ang))
     else:
-        # Rebordo superior de 6 lados em caixa simples (poupa tris nos 4 slots)
+        # Six-sided top rim as a simple box (saves tris in the 4 slots)
         cyl(f"{prefix}_pot_rim", 0.184 * s, 0.028 * s,
             (cx, cy, base_z + pot_h - 0.004 * s), pot_rim_m, verts=6)
-    # Terra escura com pequeno relevo no topo
+    # Dark soil with a little raised detail on top
     soil_z = base_z + pot_h - 0.016 * s
     if dense:
         cyl(f"{prefix}_soil", 0.165 * s, 0.026 * s, (cx, cy, soil_z), soil_m, verts=pv)
         cone(f"{prefix}_soil_mound", 0.112 * s, 0.03 * s, 0.024 * s,
              (cx, cy, soil_z + 0.017 * s), soil_m, verts=6)
     else:
-        # Disco poligonal plano no topo do vaso (4 tris)
+        # Flat polygon disc on top of the pot (4 tris)
         sv_d = [(cx + 0.165 * s * math.cos(TWO_PI * i / pv),
                  cy + 0.165 * s * math.sin(TWO_PI * i / pv), soil_z + 0.010 * s) for i in range(pv)]
         make_mesh(f"{prefix}_soil", sv_d, [tuple(range(pv))], mat_ref=soil_m, triangulate_ngons=True)
 
-    # 2) Caule principal articulado + ramos laterais
+    # 2) Jointed main stem + side branches
     p0 = Vector((cx, cy, soil_z + 0.005 * s))
     p1 = Vector((cx + 0.007 * s, cy - 0.004 * s, base_z + 0.44 * s))
     p2 = Vector((cx - 0.005 * s, cy + 0.006 * s, base_z + 0.66 * s))
@@ -433,7 +433,7 @@ def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
         cone(f"{prefix}_stem_0", 0.016 * s, 0.008 * s, (p3.z - p0.z),
              (cx, cy, 0.5 * (p0.z + p3.z)), stem_m, verts=4)
 
-    # 2 estacas de bambu espetadas na terra e atadas ao caule
+    # 2 bamboo stakes pushed into the soil and tied to the stem
     if with_stakes:
         for idx, (dx0, dy0, dx1, dy1, h_top) in enumerate((
             (-0.088, -0.055, -0.052, -0.035, 0.83),
@@ -454,7 +454,7 @@ def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
                     (mx, my, base_z + t_h * s),
                     (cx, cy, base_z + t_h * s), 0.006 * s, tie_m, verts=4)
 
-    # Ramos laterais e recolha de folhas/flores
+    # Side branches and collection of leaves/flowers
     lv_a, lf_a = [], []
     lv_b, lf_b = [], []
     bv_g, bf_g = [], []
@@ -469,7 +469,7 @@ def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
         (0.76, 0.84, 0.062, (0.90, 2.95, 5.05), 0.60, True),
     ]
     if not dense:
-        # Versão compacta e frondosa para os 4 slots da grow_table (~190 tris cada)
+        # Compact, leafy version for the 4 grow_table slots (~190 tris each)
         tiers = [
             (0.38, 0.48, 0.115, (0.3, 2.4, 4.5), 1.15, False),
             (0.55, 0.66, 0.105, (1.35, 3.45, 5.55), 1.02, True),
@@ -510,7 +510,7 @@ def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
                     _append_octa(bv_g, bf_g, tip_x, tip_y, tip_z + 0.018 * s,
                                  0.026 * s, 0.026 * s, 0.044 * s)
 
-    # Cola principal no topo da planta (ponto focal inconfundível)
+    # Main bud at the top of the plant (unmistakable focal point)
     top_x, top_y, top_z = p3.x, p3.y, p3.z
     top_buds = ((0.01, 0.042, 0.058), (0.048, 0.032, 0.048), (0.080, 0.020, 0.034)) if dense else ((0.02, 0.040, 0.062),)
     for dz, r_xy, r_z in top_buds:
@@ -548,10 +548,10 @@ def build_potted_weed_plant(prefix, cx, cy, base_z, scale=1.0, yaw_off=0.0,
 
 
 # ===========================================================================
-# A) 6 OBJETOS DE CARGO (0 nós roof*, frente +Y, ~450-950 tris)
+# A) 6 CARGO ITEMS (0 roof* nodes, front +Y, ~450-950 tris)
 # ===========================================================================
 def cargo_weed_plant():
-    """Planta de canábis em vaso industrial com estacas de bambu e botões roxo-verde."""
+    """Cannabis plant in an industrial pot with bamboo stakes and purple-green buds."""
     reset_scene()
     build_potted_weed_plant("weed", 0.0, 0.0, 0.0, scale=0.98, yaw_off=0.25,
                             with_stakes=True, dense=True)
@@ -560,7 +560,7 @@ def cargo_weed_plant():
 
 
 def cargo_safe():
-    """Cofre blindado portátil (~0.52 x 0.46 x 0.56 m) com roda de 3 raios, mostrador e pegas."""
+    """Portable armoured safe (~0.52 x 0.46 x 0.56 m) with a 3-spoke wheel, display and handles."""
     reset_scene()
     steel_d = local_mat("safe_steel_dark", "33373c", rough=0.68, metal=0.55)
     steel_m = local_mat("safe_steel_mid", "494f57", rough=0.62, metal=0.58)
@@ -570,46 +570,46 @@ def cargo_safe():
     dial_face = local_mat("safe_dial_face", "1a1d20", rough=0.55, metal=0.20)
     red_mark = local_mat("safe_mark_red", "a3342c", rough=0.70, metal=0.0)
 
-    # 4 pés em borracha/ferro reforçados assentes em z=0
+    # 4 reinforced rubber/iron feet resting on z=0
     for sx in (-1, 1):
         for sy in (-1, 1):
             box(f"foot_{sx}_{sy}", (0.075, 0.075, 0.036),
                 (sx * 0.195, sy * 0.165, 0.018), iron)
 
-    # Corpo blindado principal (0.48 x 0.42 x 0.52 m, z=0.036..0.556)
+    # Main armoured body (0.48 x 0.42 x 0.52 m, z=0.036..0.556)
     bz = 0.036
     W, D, H = 0.48, 0.42, 0.52
     box("safe_body", (W, D - 0.03, H), (0.0, -0.015, bz + H * 0.5), steel_d)
-    # Moldura frontal chanfrada/reentrante em +Y (4 barras à volta da porta)
+    # Chamfered/recessed front frame at +Y (4 bars around the door)
     fy = D * 0.5
     box("front_top", (W, 0.035, 0.048), (0.0, fy - 0.0175, bz + H - 0.024), steel_d)
     box("front_bot", (W, 0.035, 0.048), (0.0, fy - 0.0175, bz + 0.024), steel_d)
     box("front_l", (0.048, 0.035, H - 0.096), (-W * 0.5 + 0.024, fy - 0.0175, bz + H * 0.5), steel_d)
     box("front_r", (0.048, 0.035, H - 0.096), (W * 0.5 - 0.024, fy - 0.0175, bz + H * 0.5), steel_d)
 
-    # Porta blindada reentrante + chanfro frontal
+    # Recessed armoured door + front chamfer
     door_w, door_h = W - 0.108, H - 0.108
     box("door_slab", (door_w, 0.026, door_h), (0.0, fy - 0.015, bz + H * 0.5), steel_m)
     tbox("door_bevel", (door_w - 0.02, door_h - 0.02), (door_w - 0.06, door_h - 0.06),
          0.016, (0.0, fy - 0.002, bz + H * 0.5), steel_m, rot=(-HALF_PI, 0.0, 0.0))
 
-    # Dobradiças externas grossas na direita (+X, +Y)
+    # Thick outer hinges on the right (+X, +Y)
     for hz in (bz + 0.13, bz + H - 0.13):
         cyl(f"hinge_pin_{hz:.2f}", 0.018, 0.088, (W * 0.5 - 0.032, fy + 0.012, hz), iron, verts=8)
         box(f"hinge_strap_{hz:.2f}", (0.055, 0.018, 0.042),
             (W * 0.5 - 0.060, fy + 0.008, hz), iron)
 
-    # Mostrador numérico de combinação (esquerda-centro)
+    # Number combination display (left-centre)
     dx, dz = -0.068, bz + H * 0.54
     cyl("dial_ring", 0.056, 0.018, (dx, fy + 0.012, dz), chrome, verts=10, rot=(HALF_PI, 0.0, 0.0))
     cyl("dial_face", 0.044, 0.021, (dx, fy + 0.014, dz), dial_face, verts=10, rot=(HALF_PI, 0.0, 0.0))
     cyl("dial_knob", 0.022, 0.026, (dx, fy + 0.024, dz), chrome, verts=8, rot=(HALF_PI, 0.0, 0.0))
     box("dial_tick", (0.010, 0.010, 0.020), (dx, fy + 0.022, dz + 0.054), red_mark)
-    # Plaqueta de marca/fechadura em latão no topo da porta
+    # Brass brand/lock plate at the top of the door
     box("brand_plate", (0.12, 0.010, 0.032), (0.0, fy + 0.014, bz + H - 0.095), brass)
     cyl("key_cyl", 0.014, 0.016, (-0.068, fy + 0.015, bz + H * 0.30), brass, verts=8, rot=(HALF_PI, 0.0, 0.0))
 
-    # Roda de combinação metálica de 3 raios (direita-centro)
+    # Metal 3-spoke combination wheel (right-centre)
     wx, wz = 0.078, bz + H * 0.46
     cyl("wheel_base", 0.030, 0.032, (wx, fy + 0.018, wz), iron, verts=8, rot=(HALF_PI, 0.0, 0.0))
     cyl("wheel_hub", 0.024, 0.030, (wx, fy + 0.038, wz), chrome, verts=8, rot=(HALF_PI, 0.0, 0.0))
@@ -620,7 +620,7 @@ def cargo_safe():
         rod(f"wheel_spoke_{i}", (wx, fy + 0.044, wz), (ex, fy + 0.044, ez), 0.0085, chrome, verts=6)
         cyl(f"wheel_grip_{i}", 0.012, 0.028, (ex, fy + 0.054, ez), iron, verts=6, rot=(HALF_PI, 0.0, 0.0))
 
-    # 8 cantoneiras rebitadas (malha única para eficiência)
+    # 8 riveted corner brackets (single mesh for efficiency)
     cv, cf = [], []
     rv, rf = [], []
     for sx in (-1, 1):
@@ -630,14 +630,14 @@ def cargo_safe():
                 cy_c = sy * (D * 0.5 - 0.012)
                 cz_c = bz + H * 0.5 + sz * (H * 0.5 - 0.012)
                 _append_box(cv, cf, cx_c, cy_c, cz_c, 0.048, 0.048, 0.048)
-                # Rebite saliente em cada canto
+                # Raised rivet in each corner
                 _append_box(rv, rf,
                             sx * (W * 0.5 + 0.011), cy_c, cz_c,
                             0.008, 0.014, 0.014)
     make_mesh("corner_guards", cv, cf, mat_ref=iron)
     make_mesh("corner_rivets", rv, rf, mat_ref=chrome)
 
-    # Pegas laterais duplas (-X e +X) para carregar com as 2 mãos
+    # Double side handles (-X and +X) for carrying with both hands
     for tag, sx in (("l", -1.0), ("r", 1.0)):
         px = sx * (W * 0.5)
         for dy in (-0.075, 0.075):
@@ -653,7 +653,7 @@ def cargo_safe():
 
 
 def cargo_weapon_case():
-    """Mala rígida militar estilo Pelican (~0.88 x 0.36 x 0.24 m) verde-oliva tático."""
+    """Tactical olive-green military hard case, Pelican style (~0.88 x 0.36 x 0.24 m)."""
     reset_scene()
     olive = local_mat("pelican_olive", "46523c", rough=0.82)
     olive_d = local_mat("pelican_olive_dark", "353f2e", rough=0.85)
@@ -664,12 +664,12 @@ def cargo_weapon_case():
     seal_red = local_mat("seal_red", "9e312b", rough=0.72)
 
     W, D, H_bot, H_lid = 0.84, 0.33, 0.132, 0.078
-    # 4 patins/apoios moldados na base (z=0..0.018)
+    # 4 moulded feet/supports on the base (z=0..0.018)
     for sx in (-0.31, 0.31):
         box(f"skid_{sx:.2f}", (0.14, D - 0.04, 0.018), (sx, 0.0, 0.009), rubber)
 
     z0 = 0.018
-    # Corpo inferior + junta de vedação + tampa superior
+    # Lower body + seal + top lid
     box("case_lower", (W, D, H_bot), (0.0, 0.0, z0 + H_bot * 0.5), olive)
     z_seam = z0 + H_bot
     box("case_gasket", (W + 0.014, D + 0.014, 0.016), (0.0, 0.0, z_seam), rubber)
@@ -677,16 +677,16 @@ def cargo_weapon_case():
     box("case_lid", (W, D, H_lid), (0.0, 0.0, z_lid_mid), olive)
     z_top = z_seam + 0.008 + H_lid
 
-    # 5 nervuras estruturais longitudinais na tampa (estilo Pelican)
+    # 5 lengthwise structural ribs on the lid (Pelican style)
     rv, rf = [], []
     for ry in (-0.112, -0.056, 0.0, 0.056, 0.112):
         _append_box(rv, rf, 0.0, ry, z_top + 0.008, W - 0.10, 0.024, 0.016, skip_face="-Z")
-    # 2 nervuras transversais laterais na tampa
+    # 2 side cross ribs on the lid
     for rx in (-0.28, 0.28):
         _append_box(rv, rf, rx, 0.0, z_top + 0.006, 0.036, D - 0.05, 0.012, skip_face="-Z")
     make_mesh("lid_ribs", rv, rf, mat_ref=olive_d)
 
-    # Cantos reforçados pretos (8 cantoneiras de borracha pesada)
+    # Reinforced black corners (8 heavy rubber corner brackets)
     cv, cf = [], []
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -696,25 +696,25 @@ def cargo_weapon_case():
                         z_top - 0.024, 0.072, 0.072, 0.058)
     make_mesh("corner_bumpers", cv, cf, mat_ref=rubber)
 
-    # 4 fechos metálicos frontais em +Y
+    # 4 metal front latches at +Y
     fy = D * 0.5
     for lx in (-0.30, -0.15, 0.15, 0.30):
         box(f"latch_body_{lx:.2f}", (0.044, 0.026, 0.088), (lx, fy + 0.012, z_seam - 0.002), latch_m)
         box(f"latch_clip_{lx:.2f}", (0.034, 0.014, 0.024), (lx, fy + 0.024, z_seam - 0.032), chrome)
-    # 3 dobradiças traseiras (-Y)
+    # 3 back hinges (-Y)
     for hx in (-0.28, 0.0, 0.28):
         box(f"rear_hinge_{hx:.2f}", (0.056, 0.022, 0.058), (hx, -fy - 0.010, z_seam), rubber)
 
-    # Pega central frontal moldada (+Y) com guardas protetoras
+    # Moulded central front handle (+Y) with protective guards
     for sx in (-0.085, 0.085):
         box(f"handle_guard_{sx:.2f}", (0.026, 0.038, 0.068), (sx, fy + 0.018, z0 + H_bot * 0.52), rubber)
     box("front_handle", (0.16, 0.022, 0.028), (0.0, fy + 0.034, z0 + H_bot * 0.52), rubber)
-    # Pegas laterais curtas (-X e +X)
+    # Short side handles (-X and +X)
     for tag, sx in (("l", -1.0), ("r", 1.0)):
         box(f"side_handle_{tag}", (0.022, 0.12, 0.026),
             (sx * (W * 0.5 + 0.016), 0.0, z0 + H_bot * 0.55), rubber)
 
-    # Válvula de equalização de pressão + etiqueta amarela de perigo + selo vermelho
+    # Pressure equalisation valve + yellow danger label + red seal
     cyl("pressure_valve", 0.018, 0.014, (-0.065, fy + 0.010, z0 + 0.042), rubber, verts=8, rot=(HALF_PI, 0.0, 0.0))
     box("hazard_label_top", (0.13, 0.075, 0.006), (0.16, 0.055, z_top + 0.018), hazard_y)
     box("hazard_stripe_top", (0.11, 0.016, 0.007), (0.16, 0.055, z_top + 0.020), rubber)
@@ -727,7 +727,7 @@ def cargo_weapon_case():
 
 
 def cargo_money_bag():
-    """Saco bojudinho de lona bege-gasta (~0.52 x 0.44 x 0.48 m) com maços de notas e símbolo '$'."""
+    """Bulging faded-beige canvas bag (~0.52 x 0.44 x 0.48 m) with bundles of notes and a '$' symbol."""
     reset_scene()
     canvas = local_mat("bag_canvas", "a69472", rough=0.92)
     canvas_d = local_mat("bag_patch", "7f6e50", rough=0.94)
@@ -737,7 +737,7 @@ def cargo_money_bag():
     band_m = local_mat("cash_band", "ccb67a", rough=0.82)
     ink_m = local_mat("bag_ink", "2c3028", rough=0.90)
 
-    # Corpo bojudinho loftado com 12 lados (base assente em z=0, pescoço apertado, boca franzida)
+    # Bulging body built from 12 sides (base resting on z=0, narrow neck, gathered mouth)
     profile = [
         # (z, rx, ry, ox, oy, wave)
         (0.000, 0.185, 0.155,  0.000,  0.000, 0.004),
@@ -761,10 +761,10 @@ def cargo_money_bag():
         rings.append(ring)
     loft_rings("bag_body", rings, canvas, cap_bottom=True, cap_top=True)
 
-    # Interior escuro no fundo da boca entreaberta
+    # Dark interior at the bottom of the half-open mouth
     cyl("bag_mouth_inner", 0.128, 0.018, (0.0, 0.002, 0.425), canvas_d, verts=10)
 
-    # Corda atada ao pescoço (z ≈ 0.344) + nó frontal + 2 pontas caídas
+    # Rope tied around the neck (z ≈ 0.344) + front knot + 2 hanging ends
     r_pts = []
     for i in range(12):
         a = TWO_PI * i / 12
@@ -775,7 +775,7 @@ def cargo_money_bag():
     rod("rope_tail_l", (-0.012, 0.124, 0.338), (-0.052, 0.165, 0.245), 0.010, rope_m, verts=5)
     rod("rope_tail_r", (0.014, 0.124, 0.338), (0.046, 0.172, 0.262), 0.010, rope_m, verts=5)
 
-    # 6 maços de notas verdes com faixa de papel a espreitar da boca (z=0.39..0.48)
+    # 6 bundles of green notes with paper bands peeking out of the mouth (z=0.39..0.48)
     stacks = [
         ((-0.052,  0.020, 0.438), ( 0.22, -0.32,  0.28)),
         (( 0.048,  0.032, 0.446), ( 0.28,  0.26, -0.35)),
@@ -789,13 +789,13 @@ def cargo_money_bag():
         rbox(f"cash_edge_{idx}", (0.117, 0.058, 0.014), pos, bill_edge, rot=rot)
         rbox(f"cash_band_{idx}", (0.028, 0.060, 0.034), pos, band_m, rot=rot)
 
-    # Remendo cosido embutido na lateral frente-esquerda (acompanhando a curvatura do saco)
+    # Sewn patch set into the front left side (following the curve of the bag)
     rbox("bag_patch", (0.088, 0.018, 0.070), (-0.132, 0.148, 0.195), canvas_d, rot=(0.24, -0.10, 0.62))
     for k, dz in enumerate((-0.020, 0.020)):
         rbox(f"patch_stitch_{k}", (0.096, 0.022, 0.007), (-0.133, 0.150, 0.195 + dz),
              rope_m, rot=(0.24, -0.10, 0.62))
 
-    # Símbolo '$' discreto em relevo geométrico bem assente na barriga frontal (+Y)
+    # Subtle '$' symbol in geometric relief set on the front belly (+Y)
     sy = 0.204
     sz = 0.158
     t_dol = 0.026
@@ -812,7 +812,7 @@ def cargo_money_bag():
 
 
 def cargo_art_statue():
-    """Caixa de transporte de museu em madeira (~0.48 x 0.48 x 0.85 m) com busto dourado sobre mármore."""
+    """Wooden museum shipping crate (~0.48 x 0.48 x 0.85 m) with a gold bust on marble."""
     reset_scene()
     wood = mat("wood", "wood", rough=0.90)
     wood_l = mat("wood_light", "wood_light", rough=0.88)
@@ -825,70 +825,70 @@ def cargo_art_statue():
     fragile_r = local_mat("fragile_red", "9e352e", rough=0.82)
 
     W, D, H = 0.48, 0.48, 0.85
-    # Patins de base (z=0..0.050) + plataforma sólida (z=0.050..0.082)
+    # Base feet (z=0..0.050) + solid platform (z=0.050..0.082)
     for sx in (-0.18, 0.18):
         box(f"crate_skid_{sx:.2f}", (0.075, D, 0.050), (sx, 0.0, 0.025), wood_d)
     box("crate_deck", (W, D, 0.032), (0.0, 0.0, 0.066), wood)
 
-    # 4 postes de canto mais elegantes + aro superior (z=0.082..0.85)
+    # 4 slimmer corner posts + top frame (z=0.082..0.85)
     post_h = H - 0.082 - 0.036
     for sx in (-1, 1):
         for sy in (-1, 1):
             box(f"crate_post_{sx}_{sy}", (0.034, 0.034, post_h),
                 (sx * (W * 0.5 - 0.017), sy * (D * 0.5 - 0.017), 0.082 + post_h * 0.5), wood_l)
-    # Moldura superior
+    # Top frame
     for sy in (-1, 1):
         box(f"crate_top_x_{sy}", (W, 0.036, 0.036), (0.0, sy * (D * 0.5 - 0.018), H - 0.018), wood_l)
     for sx in (-1, 1):
         box(f"crate_top_y_{sx}", (0.036, D - 0.072, 0.036), (sx * (W * 0.5 - 0.018), 0.0, H - 0.018), wood_l)
 
-    # Ripas protetoras abertas nas laterais e traseira (frente +Y bem aberta para exibir o busto!)
+    # Open protective slats on the sides and back (front +Y wide open to show the bust!)
     for rz in (0.20, 0.46, 0.70):
         box(f"crate_back_slat_{rz:.2f}", (W - 0.02, 0.018, 0.062), (0.0, -D * 0.5 + 0.009, rz), wood)
     for sx in (-1, 1):
         for rz in (0.20, 0.70):
             box(f"crate_side_slat_{sx}_{rz:.2f}", (0.018, D - 0.02, 0.058),
                 (sx * (W * 0.5 - 0.009), 0.0, rz), wood)
-        # Contraventamento diagonal nas laterais
+        # Diagonal bracing on the sides
         strut(f"crate_diag_{sx}",
               (sx * (W * 0.5 - 0.012), -0.19, 0.22),
               (sx * (W * 0.5 - 0.012),  0.19, 0.68), 0.016, 0.036, wood_d)
-    # Ripa baixa frontal + etiqueta vermelha de transporte de arte
+    # Low front slat + red art transport label
     box("crate_front_low", (W - 0.02, 0.018, 0.058), (0.0, D * 0.5 - 0.009, 0.145), wood)
     box("crate_fragile_tag", (0.11, 0.008, 0.038), (0.12, D * 0.5 + 0.002, 0.145), fragile_r)
-    # Cantoneiras metálicas no topo
+    # Metal corner brackets on top
     for sx in (-1, 1):
         for sy in (-1, 1):
             box(f"crate_bracket_{sx}_{sy}", (0.052, 0.052, 0.052),
                 (sx * (W * 0.5 - 0.018), sy * (D * 0.5 - 0.018), H - 0.020), iron)
 
-    # Pedestal escalonado em mármore escuro (z=0.082..0.285)
+    # Stepped dark marble pedestal (z=0.082..0.285)
     box("plinth_base", (0.27, 0.27, 0.036), (0.0, 0.0, 0.100), marble_trim)
     box("plinth_core", (0.22, 0.22, 0.138), (0.0, 0.0, 0.187), marble)
     box("plinth_cap", (0.26, 0.26, 0.028), (0.0, 0.0, 0.270), marble_trim)
     box("plinth_plaque", (0.11, 0.010, 0.038), (0.0, 0.113, 0.190), gold_d)
 
-    # Busto clássico dourado-antigo sobre o pedestal (z=0.284..0.775)
+    # Antique-gold classical bust on the pedestal (z=0.284..0.775)
     z_p = 0.284
-    # Pé torneado (socle)
+    # Shaped base foot
     cyl("bust_socle_a", 0.072, 0.024, (0.0, 0.0, z_p + 0.012), gold_d, verts=10)
     cone("bust_socle_b", 0.055, 0.038, 0.048, (0.0, 0.0, z_p + 0.048), gold_d, verts=10)
     cone("bust_socle_c", 0.038, 0.068, 0.034, (0.0, 0.0, z_p + 0.089), gold, verts=10)
-    # Tronco/ombros esculpidos com drapeado de toga
+    # Carved torso/shoulders with draped toga
     tbox("bust_chest", (0.145, 0.105), (0.255, 0.135), 0.145, (0.0, 0.0, z_p + 0.102), gold)
     tbox("bust_shoulders", (0.255, 0.135), (0.215, 0.115), 0.048, (0.0, 0.0, z_p + 0.247), gold)
-    # Dobra diagonal da toga
+    # Diagonal toga fold
     rbox("bust_toga_fold", (0.22, 0.042, 0.036), (0.0, 0.058, z_p + 0.205), gold_d, rot=(0.15, -0.45, 0.0))
-    # Pescoço robusto
+    # Strong neck
     cyl("bust_neck", 0.046, 0.068, (0.0, 0.008, z_p + 0.315), gold, verts=8)
-    # Cabeça clássica facetada virada para +Y
+    # Faceted classical head facing +Y
     hz = z_p + 0.415
     tbox("bust_jaw", (0.088, 0.095), (0.114, 0.122), 0.068, (0.0, 0.014, hz - 0.072), gold)
     tbox("bust_cranium", (0.116, 0.124), (0.096, 0.104), 0.078, (0.0, 0.010, hz - 0.004), gold)
-    # Traços faciais estilizados (arco supraciliar, nariz, queixo)
+    # Stylised facial features (brow ridge, nose, chin)
     box("bust_brow", (0.086, 0.022, 0.018), (0.0, 0.074, hz + 0.016), gold_d)
     tbox("bust_nose", (0.022, 0.026), (0.014, 0.012), 0.042, (0.0, 0.076, hz - 0.026), gold)
-    # Cabeleira clássica / coroa de louros
+    # Classical hair / laurel wreath
     cyl("bust_hair_crown", 0.066, 0.048, (0.0, -0.002, hz + 0.055), gold_d, verts=8)
     rbox("bust_laurel_l", (0.022, 0.085, 0.024), (-0.056, 0.016, hz + 0.042), gold, rot=(0.22, 0.0, -0.18))
     rbox("bust_laurel_r", (0.022, 0.085, 0.024), ( 0.056, 0.016, hz + 0.042), gold, rot=(0.22, 0.0,  0.18))
@@ -898,7 +898,7 @@ def cargo_art_statue():
 
 
 def cargo_jewelry_box():
-    """Maleta reforçada de joalharia (~0.44 x 0.34 x 0.26 m) entreaberta com veludo bordô e diamantes."""
+    """Reinforced jewellery case (~0.44 x 0.34 x 0.26 m) slightly open with burgundy velvet and diamonds."""
     reset_scene()
     leather = local_mat("jewel_leather", "2c2123", rough=0.62)
     leather_d = local_mat("jewel_leather_d", "1f1719", rough=0.70)
@@ -911,14 +911,14 @@ def cargo_jewelry_box():
     watch_face = local_mat("watch_face", "181c22", rough=0.25, metal=0.20)
 
     W, D, H_base = 0.42, 0.31, 0.125
-    # 4 pezinhos de latão (z=0..0.012)
+    # 4 small brass feet (z=0..0.012)
     for sx in (-1, 1):
         for sy in (-1, 1):
             cyl(f"foot_{sx}_{sy}", 0.016, 0.012,
                 (sx * (W * 0.5 - 0.032), sy * (D * 0.5 - 0.032), 0.006), gold, verts=6)
 
     z0 = 0.012
-    # Caixa base oca (4 paredes + fundo) para o interior aveludado ter profundidade real
+    # Hollow base box (4 walls + bottom) so the velvet interior has real depth
     wall_t = 0.024
     box("box_floor", (W, D, 0.026), (0.0, 0.0, z0 + 0.013), leather)
     box("box_wall_f", (W, wall_t, H_base - 0.026), (0.0, D * 0.5 - wall_t * 0.5, z0 + 0.026 + (H_base - 0.026) * 0.5), leather)
@@ -926,7 +926,7 @@ def cargo_jewelry_box():
     box("box_wall_l", (wall_t, D - wall_t * 2, H_base - 0.026), (-W * 0.5 + wall_t * 0.5, 0.0, z0 + 0.026 + (H_base - 0.026) * 0.5), leather)
     box("box_wall_r", (wall_t, D - wall_t * 2, H_base - 0.026), (W * 0.5 - wall_t * 0.5, 0.0, z0 + 0.026 + (H_base - 0.026) * 0.5), leather)
 
-    # Cantoneiras douradas inferiores + cintas escuras + fechos frontais + pega frontal (+Y)
+    # Lower gold corner brackets + dark straps + front latches + front handle (+Y)
     for sx in (-1, 1):
         for sy in (-1, 1):
             box(f"corner_lo_{sx}_{sy}", (0.044, 0.044, 0.040),
@@ -935,18 +935,18 @@ def cargo_jewelry_box():
                 (sx * (W * 0.5 - 0.015), sy * (D * 0.5 - 0.015), z0 + H_base - 0.014), gold)
     for sx in (-0.12, 0.12):
         box(f"clasp_lo_{sx:.2f}", (0.032, 0.014, 0.034), (sx, D * 0.5 + 0.006, z0 + H_base - 0.017), gold)
-    # Pega frontal (+Y)
+    # Front handle (+Y)
     for sx in (-0.062, 0.062):
         box(f"hdl_post_{sx:.2f}", (0.016, 0.024, 0.018), (sx, D * 0.5 + 0.010, z0 + 0.056), gold)
     box("hdl_bar", (0.140, 0.018, 0.022), (0.0, D * 0.5 + 0.026, z0 + 0.056), leather_d)
 
-    # Interior em veludo bordô (bandeja elevada e divisórias)
+    # Burgundy velvet interior (raised tray and dividers)
     z_tray = z0 + 0.084
     box("velvet_bed", (W - 0.052, D - 0.052, 0.032), (0.0, 0.0, z_tray - 0.016), velvet)
     box("velvet_div_x", (0.014, D - 0.056, 0.030), (-0.055, 0.0, z_tray + 0.014), velvet_d)
     box("velvet_div_y", (0.215, 0.014, 0.030), (0.062, -0.010, z_tray + 0.014), velvet_d)
 
-    # 2 relógios de luxo na secção esquerda (sobre almofadas bordô)
+    # 2 luxury watches in the left section (on burgundy pads)
     for i, (wy, rim_m) in enumerate(((-0.058, gold), (0.056, silver))):
         wx = -0.122
         box(f"watch_pillow_{i}", (0.066, 0.072, 0.024), (wx, wy, z_tray + 0.012), velvet_d)
@@ -954,7 +954,7 @@ def cargo_jewelry_box():
         cyl(f"watch_bezel_{i}", 0.024, 0.012, (wx, wy, z_tray + 0.046), rim_m, verts=10)
         cyl(f"watch_dial_{i}", 0.018, 0.014, (wx, wy, z_tray + 0.047), watch_face, verts=10)
 
-    # Colar dourado em arco elevado sobre almofada inclinada no compartimento traseiro-direito
+    # Gold necklace arched over a slanted pad in the back right compartment
     rbox("necklace_stand", (0.19, 0.095, 0.024), (0.068, -0.068, z_tray + 0.026), velvet_d, rot=(0.24, 0.0, 0.0))
     neck_pts = [
         (-0.010, -0.098, z_tray + 0.044),
@@ -966,12 +966,12 @@ def cargo_jewelry_box():
     for i in range(len(neck_pts) - 1):
         rod(f"necklace_seg_{i}", neck_pts[i], neck_pts[i + 1], 0.0085, gold, verts=6)
     dv, df = [], []
-    # Pingente rubi no centro do colar
+    # Ruby pendant in the centre of the necklace
     rv, rf = [], []
     _append_octa(rv, rf, 0.068, -0.042, z_tray + 0.048, 0.018, 0.020, 0.016)
     make_mesh("necklace_ruby", rv, rf, mat_ref=ruby)
 
-    # 5 diamantes facetados azul-claros brilhantes no compartimento frontal-direito
+    # 5 bright light-blue faceted diamonds in the front right compartment
     gems = [
         (0.008, 0.058, 0.022, 0.020),
         (0.058, 0.072, 0.026, 0.024),
@@ -983,7 +983,7 @@ def cargo_jewelry_box():
         _append_octa(dv, df, gx, gy, z_tray + 0.022, gr, gr, gh)
     make_mesh("diamonds", dv, df, mat_ref=diamond)
 
-    # Tampa ligeiramente entreaberta (+22° rodada em torno da dobradiça traseira y=-D/2, z=z0+H_base)
+    # Lid slightly open (+22° rotated around the back hinge y=-D/2, z=z0+H_base)
     pivot = Vector((0.0, -D * 0.5, z0 + H_base))
     open_ang = math.radians(22.0)
     rot_m = Matrix.Rotation(open_ang, 4, "X")
@@ -1007,7 +1007,7 @@ def cargo_jewelry_box():
                         (sx * (W * 0.5 - 0.015), ly, lid_h * 0.5), gold)
     for sx in (-0.12, 0.12):
         add_lid_box(f"lid_clasp_{sx:.2f}", (0.030, 0.014, 0.022), (sx, D + 0.006, 0.012), gold)
-    # 2 dobradiças traseiras douradas
+    # 2 gold back hinges
     for hx in (-0.12, 0.12):
         box(f"rear_hinge_{hx:.2f}", (0.038, 0.018, 0.026), (hx, -D * 0.5 - 0.006, z0 + H_base), gold)
 
@@ -1016,10 +1016,10 @@ def cargo_jewelry_box():
 
 
 # ===========================================================================
-# B) 2 ESTAÇÕES DE BASE INCREMENTAIS (nós cumulativos, 0 nós roof*, 900-1500 tris)
+# B) 2 INCREMENTAL BASE STATIONS (cumulative nodes, 0 roof* nodes, 900-1500 tris)
 # ===========================================================================
 def cargo_workbench():
-    """Bancada pesada de arrombamento de Cargo (~1.85 x 0.90 x 1.35 m) com upgrades incrementais."""
+    """Heavy workbench for breaking into Cargo (~1.85 x 0.90 x 1.35 m) with incremental upgrades."""
     reset_scene()
     steel_d = local_mat("cwb_steel_dark", "2d3136", rough=0.72, metal=0.55)
     steel_top = local_mat("cwb_steel_top", "4c5259", rough=0.58, metal=0.62)
@@ -1036,7 +1036,7 @@ def cargo_workbench():
     rubber = local_mat("cwb_rubber", "1d1f21", rough=0.88)
 
     W, D, TOP_Z = 1.84, 0.86, 0.880
-    # --- MÓDULO 1: base_frame (pernas reforçadas, prateleira inferior, travessas) ---
+    # --- MODULE 1: base_frame (reinforced legs, bottom shelf, crossbars) ---
     leg_h = TOP_Z - 0.055
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -1044,47 +1044,47 @@ def cargo_workbench():
             ly = sy * (D * 0.5 - 0.075)
             box(f"leg_{sx}_{sy}", (0.068, 0.068, leg_h - 0.018), (lx, ly, 0.018 + (leg_h - 0.018) * 0.5), steel_d)
             box(f"footpad_{sx}_{sy}", (0.098, 0.098, 0.018), (lx, ly, 0.009), rubber)
-    # Travessas superiores sob o tampo
+    # Upper crossbars under the top
     for sy in (-1, 1):
         box(f"rail_top_x_{sy}", (W - 0.16, 0.048, 0.068), (0.0, sy * (D * 0.5 - 0.075), leg_h - 0.034), steel_d)
     for sx in (-1, 1):
         box(f"rail_top_y_{sx}", (0.048, D - 0.16, 0.068), (sx * (W * 0.5 - 0.075), 0.0, leg_h - 0.034), steel_d)
-        # Travessas laterais inferiores + diagonal
+        # Lower side crossbars + diagonal
         box(f"rail_bot_y_{sx}", (0.044, D - 0.16, 0.044), (sx * (W * 0.5 - 0.075), 0.0, 0.22), steel_d)
-    # Prateleira inferior reforçada em z=0.22
+    # Reinforced bottom shelf at z=0.22
     box("lower_shelf", (W - 0.18, D - 0.18, 0.032), (0.0, 0.0, 0.22), steel_m)
     box("lower_shelf_lip_f", (W - 0.18, 0.022, 0.048), (0.0, (D - 0.18) * 0.5, 0.244), steel_d)
-    # Contraventamento traseiro em X
+    # X-shaped back bracing
     strut("brace_b1", (-0.82, -0.355, 0.24), (0.82, -0.355, 0.78), 0.026, 0.026, steel_d)
     strut("brace_b2", ( 0.82, -0.355, 0.24), (-0.82, -0.355, 0.78), 0.026, 0.026, steel_d)
     finish_module("base_frame")
 
-    # --- MÓDULO 2: base_top (tampo de aço espesso com zona central plana livre em z=0.880 m) ---
+    # --- MODULE 2: base_top (thick steel top with a clear flat centre area at z=0.880 m) ---
     box("steel_top", (W, D, 0.055), (0.0, 0.0, TOP_Z - 0.0275), steel_top)
-    # Bordo frontal reforçado com cantos amarelos industriais
+    # Reinforced front edge with yellow industrial corners
     box("top_bumper_mid", (W - 0.30, 0.020, 0.046), (0.0, D * 0.5 + 0.010, TOP_Z - 0.028), steel_d)
     for sx in (-1, 1):
         box(f"top_bumper_caut_{sx}", (0.15, 0.022, 0.048),
             (sx * (W * 0.5 - 0.075), D * 0.5 + 0.011, TOP_Z - 0.028), caution_y)
-    # Placa central de apoio (rente ao tampo, marca subtil da zona livre para pousar Cargo)
+    # Central support plate (flush with the top, subtle mark of the clear area for placing Cargo)
     box("cargo_pad_outline_f", (0.76, 0.016, 0.004), (0.0, 0.28, TOP_Z + 0.002), caution_y)
     box("cargo_pad_outline_b", (0.76, 0.016, 0.004), (0.0, -0.18, TOP_Z + 0.002), caution_y)
     finish_module("base_top")
 
-    # --- MÓDULO 3: base_light (pórtico traseiro e barra de iluminação de suporte em z≈1.33 m) ---
+    # --- MODULE 3: base_light (back frame and support light bar at z≈1.33 m) ---
     by = -D * 0.5 + 0.055
     for sx in (-0.86, 0.86):
         box(f"gantry_post_{sx:.2f}", (0.045, 0.045, 0.45), (sx, by, TOP_Z + 0.225), steel_d)
         strut(f"gantry_arm_{sx:.2f}", (sx, by, TOP_Z + 0.445), (sx, by + 0.26, TOP_Z + 0.455), 0.036, 0.036, steel_d)
     box("gantry_top_bar", (1.765, 0.042, 0.038), (0.0, by, TOP_Z + 0.445), steel_d)
-    # Travessa frontal contínua que liga os 2 braços e sustenta a luminária (zero partes flutuantes!)
+    # Continuous front crossbar joining the 2 arms and supporting the lamp (no floating parts!)
     box("gantry_front_bar", (1.765, 0.036, 0.034), (0.0, by + 0.26, TOP_Z + 0.455), steel_d)
-    # Luminária industrial de trabalho fixada diretamente sob a travessa frontal
+    # Industrial work lamp fixed directly under the front crossbar
     box("work_lamp_hood", (1.05, 0.13, 0.046), (0.0, by + 0.26, TOP_Z + 0.422), steel_d)
     box("work_lamp_tube", (0.94, 0.065, 0.020), (0.0, by + 0.26, TOP_Z + 0.395), lamp_glow)
     finish_module("base_light")
 
-    # --- MÓDULO 4: upgrade_01_vise (torno industrial grande na lateral esquerda do tampo) ---
+    # --- MODULE 4: upgrade_01_vise (large industrial vice on the left side of the top) ---
     vx, vy, vz = -0.68, 0.16, TOP_Z
     cyl("vise_swivel", 0.125, 0.026, (vx, vy - 0.02, vz + 0.013), steel_d, verts=8)
     box("vise_body", (0.15, 0.22, 0.155), (vx, vy - 0.04, vz + 0.102), vise_blue)
@@ -1098,42 +1098,42 @@ def cargo_workbench():
     rbox("vise_handle", (0.26, 0.020, 0.020), (vx, vy + 0.252, vz + 0.102), chrome, rot=(0.0, 0.38, 0.0))
     finish_module("upgrade_01_vise")
 
-    # --- MÓDULO 5: upgrade_02_saw (serra circular / rebarbadora em braço articulado à direita) ---
+    # --- MODULE 5: upgrade_02_saw (circular saw / grinder on a jointed arm on the right) ---
     sx, sy, sz = 0.67, 0.02, TOP_Z
     box("saw_base", (0.34, 0.34, 0.032), (sx, sy, sz + 0.016), steel_d)
     box("saw_fence", (0.26, 0.026, 0.075), (sx, sy - 0.10, sz + 0.068), steel_m)
-    # Suporte traseiro + articulação + braço inclinado
+    # Back mount + joint + sloped arm
     box("saw_pivot_post", (0.095, 0.085, 0.165), (sx + 0.04, sy - 0.12, sz + 0.114), steel_d)
     cyl("saw_pivot_pin", 0.026, 0.12, (sx + 0.04, sy - 0.12, sz + 0.185), chrome, verts=6, rot=(0.0, HALF_PI, 0.0))
     strut("saw_arm", (sx + 0.04, sy - 0.12, sz + 0.185), (sx, sy + 0.04, sz + 0.295), 0.055, 0.062, steel_d)
-    # Motor + guarda superior + disco metálico de corte bem visível!
+    # Motor + top guard + clearly visible metal cutting disc!
     cyl("saw_motor", 0.068, 0.155, (sx + 0.095, sy + 0.03, sz + 0.295), saw_orange, verts=8, rot=(0.0, HALF_PI, 0.0))
     cyl("saw_guard_outer", 0.148, 0.042, (sx - 0.015, sy + 0.04, sz + 0.295), saw_orange, verts=10, rot=(0.0, HALF_PI, 0.0))
     cyl("saw_disc", 0.142, 0.010, (sx - 0.015, sy + 0.06, sz + 0.245), chrome, verts=12, rot=(0.0, HALF_PI, 0.0))
     cyl("saw_disc_hub", 0.036, 0.022, (sx - 0.015, sy + 0.06, sz + 0.245), steel_d, verts=8, rot=(0.0, HALF_PI, 0.0))
-    # Punho ergonómico frontal
+    # Ergonomic front grip
     strut("saw_grip", (sx, sy + 0.14, sz + 0.30), (sx, sy + 0.26, sz + 0.25), 0.030, 0.032, rubber)
     finish_module("upgrade_02_saw")
 
-    # --- MÓDULO 6: upgrade_03_locksmith (painel traseiro, ferramentas, maçarico, lupa, portátil) ---
-    # Painel traseiro perfurado entre os pilares do pórtico
+    # --- MODULE 6: upgrade_03_locksmith (back panel, tools, torch, magnifier, laptop) ---
+    # Perforated back panel between the frame posts
     box("lock_pegboard", (1.66, 0.024, 0.39), (0.0, by, TOP_Z + 0.22), steel_m)
     py = by + 0.024
-    # Conjunto de ferramentas de arrombamento penduradas
+    # Set of hanging lockpicking tools
     box("tool_prybar", (0.026, 0.016, 0.28), (-0.52, py, TOP_Z + 0.24), saw_orange)
     box("tool_pry_tip", (0.065, 0.018, 0.026), (-0.50, py, TOP_Z + 0.37), chrome)
     for i, tx in enumerate((-0.34, -0.28, -0.22, -0.16)):
         box(f"lockpick_{i}", (0.014, 0.010, 0.16 + 0.02 * (i % 2)), (tx, py, TOP_Z + 0.24), chrome)
-    # Estetoscópio de arrombamento de cofres (arco + disco)
+    # Safe-cracking stethoscope (arch + disc)
     rod("steth_l", (-0.02, py, TOP_Z + 0.34), (-0.07, py, TOP_Z + 0.23), 0.008, rubber, verts=5)
     rod("steth_r", (-0.02, py, TOP_Z + 0.34), ( 0.03, py, TOP_Z + 0.23), 0.008, rubber, verts=5)
     cyl("steth_disc", 0.026, 0.014, (-0.02, py + 0.008, TOP_Z + 0.17), chrome, verts=8, rot=(HALF_PI, 0.0, 0.0))
-    # Berbequim/aparafusadora pendurado
+    # Hanging drill/screwdriver
     box("drill_body", (0.14, 0.044, 0.056), (0.16, py + 0.018, TOP_Z + 0.30), caution_y)
     box("drill_grip", (0.040, 0.036, 0.115), (0.14, py + 0.018, TOP_Z + 0.22), rubber)
     cyl("drill_chuck", 0.016, 0.055, (0.255, py + 0.018, TOP_Z + 0.30), chrome, verts=6, rot=(0.0, HALF_PI, 0.0))
 
-    # Maçarico com botija pequena de gás (esquerda-traseira do tampo)
+    # Torch with a small gas bottle (back left of the top)
     tx, ty = -0.58, -0.22
     cyl("torch_bottle", 0.052, 0.22, (tx, ty, TOP_Z + 0.11), red_tank, verts=8)
     cone("torch_shoulder", 0.052, 0.018, 0.045, (tx, ty, TOP_Z + 0.242), red_tank, verts=8)
@@ -1141,13 +1141,13 @@ def cargo_workbench():
     rod("torch_nozzle", (tx, ty, TOP_Z + 0.295), (tx + 0.11, ty + 0.06, TOP_Z + 0.32), 0.009, brass, verts=5)
     cone("torch_tip", 0.014, 0.006, 0.030, (tx + 0.125, ty + 0.068, TOP_Z + 0.325), chrome, verts=6, rot=(0.0, 1.35, 0.45))
 
-    # Lupa articulada de precisão presa no painel
+    # Jointed precision magnifier attached to the panel
     strut("mag_arm_1", (-0.32, by + 0.02, TOP_Z + 0.36), (-0.28, -0.14, TOP_Z + 0.42), 0.016, 0.016, chrome)
     strut("mag_arm_2", (-0.28, -0.14, TOP_Z + 0.42), (-0.20, -0.02, TOP_Z + 0.34), 0.014, 0.014, chrome)
     cyl("mag_rim", 0.068, 0.018, (-0.18, 0.02, TOP_Z + 0.32), steel_d, verts=10, rot=(0.35, 0.15, 0.0))
     cyl("mag_lens", 0.056, 0.008, (-0.18, 0.02, TOP_Z + 0.32), glass_m, verts=10, rot=(0.35, 0.15, 0.0))
 
-    # Portátil robusto de decodificação bem legível no centro-direita-traseiro (virado para +Y)
+    # Rugged decoding laptop, clearly readable at the back right-centre (facing +Y)
     lx, ly = 0.25, -0.20
     rbox("laptop_base", (0.28, 0.20, 0.022), (lx, ly, TOP_Z + 0.011), rubber, rot=(0.0, 0.0, -0.18))
     rbox("laptop_keys", (0.23, 0.11, 0.008), (lx, ly + 0.01, TOP_Z + 0.024), steel_d, rot=(0.0, 0.0, -0.18))
@@ -1160,7 +1160,7 @@ def cargo_workbench():
 
 
 def grow_table():
-    """Mesa hidropónica / estufa de cultivo (~1.90 x 0.95 x 1.75 m) com 4 slots de plantas + UV."""
+    """Hydroponic table / grow tent (~1.90 x 0.95 x 1.75 m) with 4 plant slots + UV."""
     reset_scene()
     frame_m = local_mat("grow_frame", "4e545b", rough=0.62, metal=0.58)
     dark_m = mat("metal_dark", "metal_dark", rough=0.72, metal=0.45)
@@ -1179,14 +1179,14 @@ def grow_table():
     W, D, TRAY_Z = 1.88, 0.92, 0.80
     GANTRY_Z = 1.73
 
-    # --- MÓDULO 1: base_frame (estrutura metálica + pórtico superior em arco) ---
+    # --- MODULE 1: base_frame (metal frame + arched top frame) ---
     for sx in (-1, 1):
         for sy in (-1, 1):
             lx = sx * (W * 0.5 - 0.06)
             ly = sy * (D * 0.5 - 0.06)
             box(f"gleg_{sx}_{sy}", (0.052, 0.052, TRAY_Z - 0.016), (lx, ly, 0.016 + (TRAY_Z - 0.016) * 0.5), frame_m)
             box(f"gfoot_{sx}_{sy}", (0.080, 0.080, 0.016), (lx, ly, 0.008), rubber)
-    # Travessas sob tabuleiro e prateleira do reservatório
+    # Crossbars under the tray and tank shelf
     for sy in (-1, 1):
         box(f"grail_hi_x_{sy}", (W - 0.12, 0.042, 0.048), (0.0, sy * (D * 0.5 - 0.06), TRAY_Z - 0.024), frame_m)
         box(f"grail_lo_x_{sy}", (W - 0.12, 0.036, 0.036), (0.0, sy * (D * 0.5 - 0.06), 0.16), frame_m)
@@ -1195,43 +1195,43 @@ def grow_table():
         box(f"grail_lo_y_{sx}", (0.036, D - 0.12, 0.036), (sx * (W * 0.5 - 0.06), 0.0, 0.16), frame_m)
     box("hydro_shelf", (W - 0.18, D - 0.22, 0.024), (0.0, 0.0, 0.16), dark_m)
 
-    # Pórtico superior em arco metálico nas extremidades (-X e +X) + barra de topo
+    # Metal arched top frame at the ends (-X and +X) + top bar
     for sx in (-1, 1):
         px = sx * (W * 0.5 - 0.055)
         for sy in (-1, 1):
             py = sy * (D * 0.5 - 0.075)
-            # Sobe reto até z=1.52 e afunila em arco até z=1.73 no centro Y
+            # Goes straight up to z=1.52 and tapers in an arc to z=1.73 at the Y centre
             strut(f"arch_lo_{sx}_{sy}", (px, py, TRAY_Z), (px, py, 1.54), 0.036, 0.036, frame_m)
             strut(f"arch_hi_{sx}_{sy}", (px, py, 1.54), (px, sy * 0.12, GANTRY_Z), 0.034, 0.034, frame_m)
         strut(f"arch_top_{sx}", (px, -0.12, GANTRY_Z), (px, 0.12, GANTRY_Z), 0.036, 0.036, frame_m)
         box(f"arch_brace_{sx}", (0.030, D - 0.18, 0.030), (px, 0.0, 1.52), frame_m)
-    # Barra longitudinal superior ligando os dois arcos
+    # Lengthwise top bar joining the two arches
     box("gantry_ridge", (W - 0.08, 0.040, 0.040), (0.0, 0.0, GANTRY_Z), frame_m)
     finish_module("base_frame")
 
-    # --- MÓDULO 2: base_tray (tabuleiro impermeável com canais de drenagem) ---
+    # --- MODULE 2: base_tray (watertight tray with drainage channels) ---
     box("tray_bottom", (W - 0.04, D - 0.04, 0.030), (0.0, 0.0, TRAY_Z + 0.015), tray_m)
     for sy in (-1, 1):
         box(f"tray_wall_x_{sy}", (W - 0.02, 0.035, 0.105), (0.0, sy * (D * 0.5 - 0.035), TRAY_Z + 0.0525), tray_m)
     for sx in (-1, 1):
         box(f"tray_wall_y_{sx}", (0.035, D - 0.06, 0.105), (sx * (W * 0.5 - 0.035), 0.0, TRAY_Z + 0.0525), tray_m)
-    # Canais longitudinais no fundo do tabuleiro
+    # Lengthwise channels in the bottom of the tray
     for ry in (-0.24, -0.08, 0.08, 0.24):
         box(f"tray_rib_{ry:.2f}", (W - 0.16, 0.022, 0.012), (0.0, ry, TRAY_Z + 0.034), dark_m)
     finish_module("base_tray")
 
-    # --- MÓDULO 3: base_hydro (reservatório de água/nutrientes, bomba, tubagens e válvulas) ---
+    # --- MODULE 3: base_hydro (water/nutrient tank, pump, pipes and valves) ---
     box("hydro_tank", (0.86, 0.54, 0.40), (-0.18, 0.0, 0.372), tank_m)
     box("hydro_tank_lid", (0.90, 0.58, 0.032), (-0.18, 0.0, 0.588), dark_m)
-    # Visor de nível de água na frente do reservatório (+Y)
+    # Water level sight glass on the front of the tank (+Y)
     box("water_sight_bg", (0.055, 0.018, 0.28), (-0.18, 0.275, 0.38), dark_m)
     box("water_sight_lvl", (0.032, 0.022, 0.20), (-0.18, 0.278, 0.34), water_m)
-    # Bomba externa + garrafão de nutrientes à direita do tanque
+    # External pump + nutrient jug to the right of the tank
     box("hydro_pump", (0.24, 0.18, 0.18), (0.48, 0.04, 0.262), pump_m)
     cyl("pump_motor", 0.065, 0.16, (0.48, 0.04, 0.275), dark_m, verts=8, rot=(0.0, HALF_PI, 0.0))
     box("nutrient_jug", (0.18, 0.16, 0.28), (0.48, -0.18, 0.312), local_mat("jug_amber", "b07a32", rough=0.72))
     cyl("nutrient_cap", 0.026, 0.028, (0.48, -0.18, 0.466), dark_m, verts=6)
-    # Tubagens PVC de alimentação e retorno ligando reservatório <-> bomba <-> tabuleiro
+    # PVC supply and return pipes linking tank <-> pump <-> tray
     rod("pipe_tank_pump", (0.24, 0.04, 0.26), (0.37, 0.04, 0.26), 0.018, pipe_m, verts=6)
     rod("pipe_supply_up", (0.48, 0.04, 0.35), (0.48, 0.04, TRAY_Z + 0.01), 0.016, pipe_m, verts=6)
     rod("pipe_drain_dn", (-0.50, -0.12, TRAY_Z + 0.01), (-0.50, -0.12, 0.58), 0.020, pipe_m, verts=6)
@@ -1239,7 +1239,7 @@ def grow_table():
     box("valve_handle", (0.075, 0.016, 0.014), (0.51, 0.04, 0.56), local_mat("valve_red", "9c3029", rough=0.72))
     finish_module("base_hydro")
 
-    # --- MÓDULOS 4..7: slot_plant_01 .. slot_plant_04 (4 vasos lado a lado de -X para +X) ---
+    # --- MODULES 4..7: slot_plant_01 .. slot_plant_04 (4 pots side by side from -X to +X) ---
     slot_specs = [
         ("slot_plant_01", -0.63,  0.01, 0.68, 0.15),
         ("slot_plant_02", -0.21, -0.02, 0.72, 1.40),
@@ -1252,18 +1252,18 @@ def grow_table():
                                 with_stakes=False, dense=False)
         finish_module(slot_name)
 
-    # --- MÓDULO 8: upgrade_uv_lights (barra LED/UV roxo-rosado suspensa + ventoinha + temporizador) ---
+    # --- MODULE 8: upgrade_uv_lights (hanging pink-purple LED/UV bar + fan + timer) ---
     lz = 1.54
-    # Refletor metálico trapezoidal escuro + 2 barras LED/UV roxo-rosado + friso UV visível em 3/4
+    # Dark trapezoidal metal reflector + 2 pink-purple LED/UV bars + UV trim visible in 3/4 view
     tbox("uv_reflector", (1.52, 0.34), (1.36, 0.18), 0.082, (0.0, 0.0, lz), hood_m)
     box("uv_led_strip_f", (1.46, 0.024, 0.028), (0.0,  0.168, lz + 0.002), uv_led)
     box("uv_led_strip_b", (1.46, 0.024, 0.028), (0.0, -0.168, lz + 0.002), uv_led)
     box("uv_led_panel", (1.42, 0.24, 0.018), (0.0, 0.0, lz - 0.008), uv_led)
-    # 2 hastes de suspensão do pórtico até ao refletor (otimizado em tris)
+    # 2 hanging rods from the frame to the reflector (optimised for tris)
     for sx in (-0.64, 0.64):
         box(f"uv_hanger_{sx:.2f}", (0.014, 0.014, GANTRY_Z - (lz + 0.07)),
             (sx, 0.0, 0.5 * (GANTRY_Z + lz + 0.07)), dark_m)
-    # Ventoinha de circulação montada no poste direito (+X)
+    # Circulation fan mounted on the right post (+X)
     fx, fy, fz = W * 0.5 - 0.075, 0.16, 1.32
     box("fan_clamp", (0.06, 0.08, 0.06), (fx + 0.02, fy, fz), dark_m)
     cyl("fan_cage", 0.105, 0.042, (fx - 0.05, fy, fz), dark_m, verts=8, rot=(0.0, 1.35, -0.25))
@@ -1273,7 +1273,7 @@ def grow_table():
         rbox(f"fan_blade_{k}", (0.012, 0.082, 0.030),
              (fx - 0.055, fy + math.cos(ang) * 0.044, fz + math.sin(ang) * 0.044),
              frame_m, rot=(ang, 0.35, -0.25))
-    # Caixa de temporizador/controlador digital no poste esquerdo (-X)
+    # Timer/digital controller box on the left post (-X)
     tx, ty, tz = -W * 0.5 + 0.055, 0.24, 1.18
     box("timer_body", (0.075, 0.12, 0.16), (tx, ty, tz), timer_m)
     box("timer_screen", (0.010, 0.075, 0.045), (tx - 0.038, ty, tz + 0.032), dark_m)
@@ -1285,17 +1285,17 @@ def grow_table():
 
 
 # ===========================================================================
-# C) 2 EDIFÍCIOS DE BASE EVOLUÍVEL (Tier 1 e Tier 3 — cutaway completo)
+# C) 2 UPGRADABLE BASE BUILDINGS (Tier 1 and Tier 3 — full cutaway)
 # ===========================================================================
 def _add_wheel(prefix, x, y, z_center, r_tire, width, tire_m, rim_m, hub_m):
-    """Roda de reboque com eixo em Y (pneu assenta em z = z_center - r_tire)."""
+    """Trailer wheel with its axle along Y (tyre rests at z = z_center - r_tire)."""
     cyl(f"{prefix}_tire", r_tire, width, (x, y, z_center), tire_m, verts=12, rot=(HALF_PI, 0.0, 0.0))
     cyl(f"{prefix}_rim", r_tire * 0.58, width + 0.016, (x, y, z_center), rim_m, verts=10, rot=(HALF_PI, 0.0, 0.0))
     cyl(f"{prefix}_hub", r_tire * 0.22, width + 0.034, (x, y, z_center), hub_m, verts=6, rot=(HALF_PI, 0.0, 0.0))
 
 
 def trailer_base():
-    """Base Tier 1 (~8.2 x 3.8 x 3.2 m): rulote/caravana sobrevivente sobre 2 eixos + 4 macacos."""
+    """Tier 1 base (~8.2 x 3.8 x 3.2 m): survivor caravan on 2 axles + 4 jacks."""
     reset_scene()
     chassis_m = mat("metal_dark", "metal_dark", rough=0.78, metal=0.45)
     tire_m = mat("tire", "tire", rough=0.90)
@@ -1318,9 +1318,9 @@ def trailer_base():
     propane_m = local_mat("propane_tank", "9fa19b", rough=0.75, metal=0.25)
     amber = local_mat("trailer_amber", "c47a28", rough=0.38, emission="ffb84d", emission_strength=0.6)
 
-    # Cabina: x ∈ [-3.00, +3.90] (L=6.90 m, centro x=+0.45), y ∈ [-1.52, +1.52] (W=3.04 m)
-    # Lança de reboque em -X: x = -3.00 .. -4.22 → comprimento total X ≈ 8.12 m
-    # Porta frontal centrada em x = 0.0 na fachada +Y (largura limpa = 1.08 m >= 1.0 m)
+    # Cabin: x ∈ [-3.00, +3.90] (L=6.90 m, centre x=+0.45), y ∈ [-1.52, +1.52] (W=3.04 m)
+    # Tow hitch at -X: x = -3.00 .. -4.22 → total X length ≈ 8.12 m
+    # Front door centred at x = 0.0 on the +Y front (clear width = 1.08 m >= 1.0 m)
     X0, X1 = -3.00, 3.90
     CX = 0.5 * (X0 + X1)
     L_CAB = X1 - X0
@@ -1330,16 +1330,16 @@ def trailer_base():
     WALL_H = 2.08
     TOP_Z = BASE_Z + WALL_H  # 2.66 m
 
-    # --- 1) CHASSIS, 2 EIXOS / 4 RODAS, 4 MACACOS ESTABILIZADORES, LANÇA DE REBOQUE (-X) ---
-    # Longarinas e travessas de aço
+    # --- 1) CHASSIS, 2 AXLES / 4 WHEELS, 4 STABILISER JACKS, TOW HITCH (-X) ---
+    # Steel side beams and crossbars
     for sy in (-1.05, 1.05):
         box(f"chassis_beam_{sy:.2f}", (L_CAB - 0.25, 0.12, 0.16), (CX, sy, BASE_Z - 0.09), chassis_m)
     for cx_b in (-2.75, -0.75, 1.15, 3.60):
         box(f"chassis_cross_{cx_b:.2f}", (0.12, W_CAB - 0.22, 0.12), (cx_b, 0.0, BASE_Z - 0.09), chassis_m)
-    # Sub-chassis / fundo metálico
+    # Sub-chassis / metal underside
     box("chassis_underpan", (L_CAB - 0.04, W_CAB - 0.04, 0.05), (CX, 0.0, BASE_Z - 0.025), chassis_m)
 
-    # 2 eixos tandem + 4 rodas (r=0.33 m, tocam z=0.000, posicionados livres dos degraus da porta!)
+    # 2 tandem axles + 4 wheels (r=0.33 m, touch z=0.000, clear of the door steps!)
     r_wheel = 0.33
     for i, ax in enumerate((1.12, 2.02)):
         cyl(f"chassis_axle_{i}", 0.042, W_CAB - 0.24, (ax, 0.0, r_wheel), chassis_m, verts=6, rot=(HALF_PI, 0.0, 0.0))
@@ -1347,7 +1347,7 @@ def trailer_base():
             _add_wheel(f"chassis_wheel_{i}_{tag}", ax, sy * (HY - 0.10), r_wheel, r_wheel, 0.22,
                        tire_m, rim_m, chassis_m)
 
-    # 4 macacos estabilizadores nos 4 cantos assentes em z = 0.000
+    # 4 stabiliser jacks at the 4 corners resting on z = 0.000
     for jx in (X0 + 0.32, X1 - 0.32):
         for jy in (-HY + 0.22, HY - 0.22):
             box(f"chassis_jack_pad_{jx:.1f}_{jy:.1f}", (0.18, 0.18, 0.026), (jx, jy, 0.013), chassis_m)
@@ -1356,23 +1356,23 @@ def trailer_base():
             box(f"chassis_jack_top_{jx:.1f}_{jy:.1f}", (0.12, 0.12, 0.08),
                 (jx, jy, BASE_Z - 0.06), chassis_m)
 
-    # Lança de reboque em A à frente (-X) + roda/pé de apoio + 2 botijas de propano
+    # A-frame tow hitch at the front (-X) + support wheel/foot + 2 propane bottles
     strut("chassis_tongue_l", (X0 + 0.05, -0.78, BASE_Z - 0.10), (-4.18, -0.04, 0.42), 0.075, 0.10, chassis_m)
     strut("chassis_tongue_r", (X0 + 0.05,  0.78, BASE_Z - 0.10), (-4.18,  0.04, 0.42), 0.075, 0.10, chassis_m)
     box("chassis_coupler", (0.20, 0.14, 0.10), (-4.20, 0.0, 0.42), chassis_m)
-    # Pé/macaco da lança a tocar z=0
+    # Hitch foot/jack touching z=0
     cyl("chassis_jockey_post", 0.028, 0.64, (-3.92, 0.0, 0.34), chrome, verts=6)
     box("chassis_jockey_pad", (0.14, 0.14, 0.022), (-3.92, 0.0, 0.011), chassis_m)
     box("chassis_jockey_crank", (0.12, 0.025, 0.025), (-3.92, 0.05, 0.67), rim_m)
-    # Tabuleiro + 2 botijas de propano na lança
+    # Tray + 2 propane bottles on the hitch
     box("chassis_gas_tray", (0.42, 0.78, 0.04), (-3.34, 0.0, 0.48), chassis_m)
     for py in (-0.19, 0.19):
         cyl(f"chassis_propane_{py:.2f}", 0.145, 0.48, (-3.34, py, 0.74), propane_m, verts=10)
         cyl(f"chassis_propane_cap_{py:.2f}", 0.070, 0.09, (-3.34, py, 1.02), rim_m, verts=8)
 
-    # --- 2) DEGRAUS METÁLICOS EXTERIORES (stair_ext_*) NA PORTA +Y (x = 0.0) ---
+    # --- 2) OUTSIDE METAL STEPS (stair_ext_*) AT THE +Y DOOR (x = 0.0) ---
     step_w = 1.24
-    # 3 degraus metálicos abertos de z=0.0 até z=0.58 em frente à porta
+    # 3 open metal steps from z=0.0 to z=0.58 in front of the door
     steps = [
         (HY + 0.56, 0.16),
         (HY + 0.34, 0.34),
@@ -1382,91 +1382,91 @@ def trailer_base():
     for sy_s, sz_s in steps:
         _append_box(sv, sf, 0.0, sy_s, sz_s, step_w, 0.22, 0.042)
     make_mesh("stair_ext_steps", sv, sf, mat_ref=trim_m)
-    # Longarinas inclinadas a tocar z=0.000
+    # Sloped side beams touching z=0.000
     for sx_s in (-step_w * 0.5 + 0.03, step_w * 0.5 - 0.03):
         strut(f"stair_ext_stringer_{sx_s:.2f}",
               (sx_s, HY + 0.64, 0.02), (sx_s, HY + 0.02, BASE_Z - 0.02),
               0.042, 0.085, chassis_m)
         box(f"stair_ext_foot_{sx_s:.2f}", (0.07, 0.12, 0.022), (sx_s, HY + 0.64, 0.011), chassis_m)
-    # Corrimão lateral direito de entrada (+X)
+    # Right side entrance handrail (+X)
     rx = step_w * 0.5 - 0.03
     strut("stair_ext_rail_post_lo", (rx, HY + 0.60, 0.16), (rx, HY + 0.60, 0.98), 0.034, 0.034, chrome)
     strut("stair_ext_rail_post_hi", (rx, HY + 0.06, 0.54), (rx, HY + 0.06, 1.40), 0.034, 0.034, chrome)
     strut("stair_ext_handrail", (rx, HY + 0.60, 0.98), (rx, HY + 0.02, 1.40), 0.032, 0.032, chrome)
 
-    # --- 3) PISO INTERIOR (floor_trailer) E MOBILIÁRIO INTERIOR (interior_*) ---
+    # --- 3) INTERIOR FLOOR (floor_trailer) AND INTERIOR FURNITURE (interior_*) ---
     box("floor_trailer", (L_CAB - 0.24, W_CAB - 0.24, 0.04), (CX, 0.0, BASE_Z + 0.02), floor_m)
     fz = BASE_Z + 0.04  # 0.62 m
 
-    # Tapete gasto à entrada (centro livre para andar!)
+    # Worn mat at the entrance (clear centre for walking!)
     box("interior_rug", (1.28, 0.85, 0.014), (0.0, 0.62, fz + 0.007), blanket_m)
 
-    # Extremo esquerdo (-X, x ∈ [-2.84, -1.62]): cama estreita encostada ao fundo
+    # Left end (-X, x ∈ [-2.84, -1.62]): narrow bed against the back wall
     box("interior_bed_base", (1.16, 2.15, 0.34), (-2.24, -0.26, fz + 0.17), wood_d)
     box("interior_bed_mattress", (1.12, 2.10, 0.14), (-2.24, -0.26, fz + 0.41), pillow_m)
     box("interior_bed_blanket", (1.15, 1.42, 0.16), (-2.24, 0.06, fz + 0.43), blanket_m)
     box("interior_bed_pillow", (0.76, 0.36, 0.13), (-2.24, -1.04, fz + 0.53), pillow_m)
-    # Pequena divisória baixa junto aos pés da cama
+    # Small low divider by the foot of the bed
     box("interior_divider_bed", (0.09, 1.25, 1.12), (-1.58, -0.74, fz + 0.56), wood_m)
 
-    # Extremo direito (+X, x ∈ [+2.45, +3.75]): balcão/armário de cozinha compacto
+    # Right end (+X, x ∈ [+2.45, +3.75]): compact kitchen counter/cabinet
     box("interior_counter_base", (1.18, 0.68, 0.82), (3.12, -1.02, fz + 0.41), wood_m)
     box("interior_counter_top", (1.22, 0.72, 0.05), (3.12, -1.02, fz + 0.845), trim_m)
     box("interior_sink", (0.44, 0.38, 0.04), (2.86, -1.02, fz + 0.875), chrome)
     box("interior_stove", (0.42, 0.36, 0.03), (3.42, -1.02, fz + 0.875), chassis_m)
-    # Armário vertical / frigorífico pequeno na parede direita +X
+    # Tall cabinet / small fridge on the right wall +X
     box("interior_cabinet_tall", (0.64, 0.84, 1.56), (3.42, 0.62, fz + 0.78), wood_d)
     box("interior_cabinet_door", (0.03, 0.74, 1.42), (3.09, 0.62, fz + 0.78), wood_m)
-    # Mesinha dobrável + banco pequeno encostados à parede traseira -Y (centro super livre!)
+    # Folding table + small bench against the back wall -Y (centre very clear!)
     box("interior_wall_desk", (1.30, 0.46, 0.05), (0.55, -1.14, fz + 0.76), wood_m)
     for dx in (0.05, 1.05):
         box(f"interior_desk_leg_{dx:.2f}", (0.05, 0.05, 0.74), (dx, -0.96, fz + 0.37), wood_d)
     box("interior_stool_top", (0.36, 0.36, 0.05), (0.55, -0.82, fz + 0.44), wood_d)
     box("interior_stool_base", (0.28, 0.28, 0.42), (0.55, -0.82, fz + 0.21), chassis_m)
 
-    # --- 4) PAREDES EXTERIORES BICOLOR CANELADAS (wall_ext_*) ---
+    # --- 4) TWO-COLOUR CORRUGATED OUTER WALLS (wall_ext_*) ---
     wt = 0.14
     h_lo = 0.92
     h_hi = WALL_H - h_lo
     z_lo_mid = BASE_Z + h_lo * 0.5
     z_hi_mid = BASE_Z + h_lo + h_hi * 0.5
 
-    # Parede frontal (+Y) com vão limpo de porta em x=0.0 (door_w=1.08 m, door_h=1.90 m)
+    # Front wall (+Y) with a clear door opening at x=0.0 (door_w=1.08 m, door_h=1.90 m)
     door_w, door_h = 1.08, 1.90
     fy = HY - wt * 0.5
-    # Lado esquerdo da porta (x ∈ [X0, -0.54])
+    # Left side of the door (x ∈ [X0, -0.54])
     lw = (-door_w * 0.5) - X0
     lx_c = 0.5 * (X0 - door_w * 0.5)
     box("wall_ext_f_lo_l", (lw, wt, h_lo), (lx_c, fy, z_lo_mid), body_bot)
     box("wall_ext_f_hi_l", (lw, wt, h_hi), (lx_c, fy, z_hi_mid), body_top)
-    # Lado direito da porta (x ∈ [+0.54, X1])
+    # Right side of the door (x ∈ [+0.54, X1])
     rw = X1 - (door_w * 0.5)
     rx_c = 0.5 * (door_w * 0.5 + X1)
     box("wall_ext_f_lo_r", (rw, wt, h_lo), (rx_c, fy, z_lo_mid), body_bot)
     box("wall_ext_f_hi_r", (rw, wt, h_hi), (rx_c, fy, z_hi_mid), body_top)
-    # Verga acima da porta
+    # Lintel above the door
     box("wall_ext_f_lintel", (door_w, wt, WALL_H - door_h), (0.0, fy, BASE_Z + door_h + (WALL_H - door_h) * 0.5), body_top)
 
-    # Parede traseira (-Y) e topo/laterais (-X, +X) bicolor
+    # Two-colour back wall (-Y) and top/sides (-X, +X)
     box("wall_ext_b_lo", (L_CAB, wt, h_lo), (CX, -fy, z_lo_mid), body_bot)
     box("wall_ext_b_hi", (L_CAB, wt, h_hi), (CX, -fy, z_hi_mid), body_top)
     for tag, wx_c in (("l", X0 + wt * 0.5), ("r", X1 - wt * 0.5)):
         box(f"wall_ext_{tag}_lo", (wt, W_CAB - wt * 2, h_lo), (wx_c, 0.0, z_lo_mid), body_bot)
         box(f"wall_ext_{tag}_hi", (wt, W_CAB - wt * 2, h_hi), (wx_c, 0.0, z_hi_mid), body_top)
 
-    # Faixa horizontal de contraste + nervuras metálicas caneladas exteriores
+    # Contrasting horizontal band + outer corrugated metal ribs
     stripe_z = BASE_Z + h_lo
     rv, rf = [], []
-    # Faixa traseira e laterais
+    # Back and side bands
     _append_box(rv, rf, CX, -HY - 0.012, stripe_z, L_CAB + 0.04, 0.024, 0.11)
     _append_box(rv, rf, X0 - 0.012, 0.0, stripe_z, 0.024, W_CAB + 0.04, 0.11)
     _append_box(rv, rf, X1 + 0.012, 0.0, stripe_z, 0.024, W_CAB + 0.04, 0.11)
-    # Faixa frontal dividida pela porta
+    # Front band split by the door
     _append_box(rv, rf, lx_c, HY + 0.012, stripe_z, lw + 0.02, 0.024, 0.11)
     _append_box(rv, rf, rx_c, HY + 0.012, stripe_z, rw + 0.02, 0.024, 0.11)
     make_mesh("wall_ext_stripe", rv, rf, mat_ref=stripe_m)
 
-    # Frisos canelados finos (horizontais) na frente e trás
+    # Thin horizontal corrugated trims on the front and back
     cv, cf = [], []
     for rz in (BASE_Z + 0.30, BASE_Z + 0.62, BASE_Z + 1.32, BASE_Z + 1.88):
         _append_box(cv, cf, CX, -HY - 0.008, rz, L_CAB - 0.10, 0.016, 0.028)
@@ -1474,16 +1474,16 @@ def trailer_base():
         _append_box(cv, cf, rx_c, HY + 0.008, rz, rw - 0.08, 0.016, 0.028)
     make_mesh("wall_ext_ribs", cv, cf, mat_ref=trim_m)
 
-    # Cavas de roda metálicas sobre as rodas (+Y e -Y)
+    # Metal wheel arches over the wheels (+Y and -Y)
     for tag, sy in (("b", -1.0), ("f", 1.0)):
         box(f"wall_ext_fender_{tag}", (1.76, 0.09, 0.12), (1.57, sy * (HY + 0.04), BASE_Z + 0.18), trim_m)
 
-    # Porta exterior de caravana em +Y (x = 0.0) com janelinha e luz exterior
+    # Caravan outer door at +Y (x = 0.0) with a small window and outside light
     panel_door("wall_ext_door", 0.0, HY, BASE_Z, 0.98, 1.86, +1.0,
                body_top, trim_m, chrome, glass_m=glass, lintel_m=trim_m)
     box("wall_ext_porch_lamp", (0.11, 0.07, 0.13), (0.72, HY + 0.035, BASE_Z + 1.72), amber)
 
-    # Janelas horizontais de caravana com moldura metálica
+    # Horizontal caravan windows with metal frames
     detailed_window("wall_ext_win_f_l", -1.78, HY, BASE_Z + 1.34, 1.18, 0.68, "X", +1.0,
                     glass, trim_m, muntins="v")
     detailed_window("wall_ext_win_f_r", 2.15, HY, BASE_Z + 1.34, 1.32, 0.68, "X", +1.0,
@@ -1494,13 +1494,13 @@ def trailer_base():
                     glass, trim_m, muntins="multi")
     detailed_window("wall_ext_win_end_r", X1, 0.0, BASE_Z + 1.34, 1.25, 0.68, "Y", +1.0,
                     glass, trim_m, muntins="v")
-    # Janela frontal (-X) com proteção de pedra inclinada
+    # Front window (-X) with a sloped stone guard
     detailed_window("wall_ext_win_nose", X0, 0.0, BASE_Z + 1.36, 1.35, 0.62, "Y", -1.0,
                     glass, trim_m, muntins="v")
     rbox("wall_ext_stone_guard", (0.04, 1.48, 0.56), (X0 - 0.16, 0.0, BASE_Z + 1.68),
          trim_m, rot=(0.0, -0.52, 0.0))
 
-    # Toldo estendido na fachada frontal (+Y) com listras e 2 escoras diagonais
+    # Extended awning on the front (+Y) with stripes and 2 diagonal supports
     aw_x0, aw_x1 = -1.15, 3.35
     aw_cx = 0.5 * (aw_x0 + aw_x1)
     aw_w = aw_x1 - aw_x0
@@ -1517,7 +1517,7 @@ def trailer_base():
               (sx_a, HY + 0.04, BASE_Z + 0.88), (sx_a, HY + 0.84, TOP_Z - 0.32),
               0.028, 0.028, chrome)
 
-    # Roda sobresselente e escada traseira no topo +X
+    # Spare wheel and rear ladder at the top +X
     cyl("wall_ext_spare_tire", 0.31, 0.20, (X1 + 0.12, -0.76, BASE_Z + 0.68), tire_m, verts=10, rot=(0.0, HALF_PI, 0.0))
     cyl("wall_ext_spare_rim", 0.17, 0.22, (X1 + 0.12, -0.76, BASE_Z + 0.68), rim_m, verts=8, rot=(0.0, HALF_PI, 0.0))
     for ly in (0.72, 1.12):
@@ -1525,8 +1525,8 @@ def trailer_base():
     for rz in (0.82, 1.18, 1.54, 1.90, 2.26):
         box(f"wall_ext_ladder_rung_{rz:.2f}", (0.028, 0.40, 0.028), (X1 + 0.12, 0.92, rz), chrome)
 
-    # --- 5) TEJADILHO (roof_*) COM PERFIL ABAULADO, AC, CLARABOIA E ANTENA ---
-    # Tejadilho metálico ligeiramente abaulado (extrudido ao longo de X)
+    # --- 5) ROOF (roof_*) WITH A CURVED PROFILE, AC, SKYLIGHT AND ANTENNA ---
+    # Slightly curved metal roof (extruded along X)
     roof_pts = [
         (-HY - 0.08, TOP_Z - 0.02),
         ( HY + 0.08, TOP_Z - 0.02),
@@ -1536,18 +1536,18 @@ def trailer_base():
         (-HY - 0.02, TOP_Z + 0.14),
     ]
     profile_x("roof_shell", roof_pts, L_CAB + 0.18, x_center=CX, mat_ref=roof_m)
-    # Frisos laterais do tejadilho
+    # Side trims of the roof
     for sy in (-1, 1):
         box(f"roof_drip_{sy}", (L_CAB + 0.20, 0.06, 0.06), (CX, sy * (HY + 0.06), TOP_Z), trim_m)
-    # Unidade AC de tejadilho (caravana clássica)
+    # Roof AC unit (classic caravan)
     box("roof_ac_base", (1.06, 0.82, 0.10), (0.72, 0.0, TOP_Z + 0.24), trim_m)
     tbox("roof_ac_hood", (1.02, 0.78), (0.86, 0.64), 0.24, (0.72, 0.0, TOP_Z + 0.29), ac_m)
     box("roof_ac_grille", (0.48, 0.04, 0.14), (0.72, 0.36, TOP_Z + 0.39), chassis_m)
-    # Claraboia/respiradouro + chaminé pequena do fogão
+    # Skylight/vent + small stove flue
     tbox("roof_vent", (0.52, 0.52), (0.44, 0.44), 0.12, (-1.65, 0.0, TOP_Z + 0.20), ac_m)
     cyl("roof_flue", 0.065, 0.30, (2.85, -0.58, TOP_Z + 0.32), trim_m, verts=8)
     cone("roof_flue_cap", 0.12, 0.02, 0.08, (2.85, -0.58, TOP_Z + 0.49), trim_m, verts=8)
-    # Antena de TV/rádio no tejadilho (altura final ≈ 3.22 m)
+    # TV/radio antenna on the roof (final height ≈ 3.22 m)
     cyl("roof_ant_mast", 0.022, 0.42, (-0.55, -0.75, TOP_Z + 0.39), chrome, verts=6)
     box("roof_ant_boom", (0.68, 0.024, 0.024), (-0.55, -0.75, TOP_Z + 0.58), chrome)
     for dx in (-0.28, 0.0, 0.28):
@@ -1559,7 +1559,7 @@ def trailer_base():
 
 
 def mansion_base():
-    """Base Tier 3 (~15.0 x 12.5 x 7.6 m): mansão fortificada de 2 pisos com garagem e solares."""
+    """Tier 3 base (~15.0 x 12.5 x 7.6 m): fortified 2-storey mansion with garage and solar panels."""
     reset_scene()
     stone_d = local_mat("mansion_stone_d", "3a3e44", rough=0.88)
     stone_m = local_mat("mansion_stone_m", "585d63", rough=0.86)
@@ -1580,13 +1580,13 @@ def mansion_base():
     amber = local_mat("mansion_amber", "c47a28", rough=0.35, emission="ffbe55", emission_strength=0.7)
     beacon_r = local_mat("comm_beacon", "c42d27", rough=0.30, emission="e0342d", emission_strength=1.2)
 
-    # Layout em planta:
-    # - Ala principal 2 pisos: x ∈ [-5.80, +3.40] (W=9.20 m, centro x=-1.20), y ∈ [-4.80, +4.40] (D=9.20 m, centro y=-0.20)
-    #   Entrada principal centrada em x = 0.0 na fachada +Y (y = +4.40), vão duplo limpo = 1.80 m (>= 1.6 m!)
-    # - Garagem integrada em +X: x ∈ [+3.40, +7.60] (W=4.20 m, centro x=+5.50), y ∈ [-4.40, +3.80] (D=8.20 m, centro y=-0.30)
-    # - Escada exterior lateral em -X: x ∈ [-7.20, -5.80] (largura 1.40 m) → X total = 14.80 m
-    # - Alpendre/escada frontal +Y: y = +4.40..+6.25, varanda/pátio traseiro -Y: y = -4.80..-5.80 → Y total ≈ 12.1 m
-    # - Alturas: soco z=0.30, Piso 1 z=0.30..3.60 (H1=3.30), Piso 2 z=3.60..6.35 (H2=2.75), cobertura+antena z≈7.55 m
+    # Floor plan layout:
+    # - Main 2-storey wing: x ∈ [-5.80, +3.40] (W=9.20 m, centre x=-1.20), y ∈ [-4.80, +4.40] (D=9.20 m, centre y=-0.20)
+    #   Main entrance centred at x = 0.0 on the +Y front (y = +4.40), clear double opening = 1.80 m (>= 1.6 m!)
+    # - Garage built into +X: x ∈ [+3.40, +7.60] (W=4.20 m, centre x=+5.50), y ∈ [-4.40, +3.80] (D=8.20 m, centre y=-0.30)
+    # - Outside side stairs at -X: x ∈ [-7.20, -5.80] (width 1.40 m) → total X = 14.80 m
+    # - Front porch/steps +Y: y = +4.40..+6.25, back balcony/patio -Y: y = -4.80..-5.80 → total Y ≈ 12.1 m
+    # - Heights: base z=0.30, Floor 1 z=0.30..3.60 (H1=3.30), Floor 2 z=3.60..6.35 (H2=2.75), roof+antenna z≈7.55 m
     MX0, MX1 = -5.80, 3.40
     MY0, MY1 = -4.80, 4.40
     MW, MD = MX1 - MX0, MY1 - MY0
@@ -1602,28 +1602,28 @@ def mansion_base():
     TOP_Z = 6.35
     WT = 0.30
 
-    # --- 1) FUNDAÇÕES / SOCO E PISOS (foundation_* e floor_*) ---
+    # --- 1) FOUNDATIONS / BASE AND FLOORS (foundation_* and floor_*) ---
     box("foundation_main", (MW + 0.36, MD + 0.36, BASE_Z), (MCX, MCY, BASE_Z * 0.5), stone_d)
     box("foundation_garage", (GW + 0.24, GD + 0.24, 0.14), (GCX, GCY, 0.07), stone_d)
-    # Rampa de acesso à garagem a tocar z=0
+    # Garage access ramp touching z=0
     tbox("foundation_garage_ramp", (3.50, 0.72), (3.50, 0.06), 0.14,
          (GCX, GY1 + 0.36, 0.0), conc_floor, top_offset=(0.0, -0.33))
-    # Terraço traseiro de pedra
+    # Stone back terrace
     box("foundation_patio_b", (7.40, 1.05, 0.22), (MCX, MY0 - 0.525, 0.11), stone_m)
-    # Plataforma do alpendre frontal centrado em x=0.0
+    # Front porch platform centred at x=0.0
     box("foundation_porch", (4.30, 1.45, BASE_Z), (0.0, MY1 + 0.725, BASE_Z * 0.5), stone_m)
 
-    # Pisos interiores (floor_* reconhecido pelo motor!)
+    # Interior floors (floor_* recognised by the engine!)
     box("floor_mansion", (MW - 0.44, MD - 0.44, 0.04), (MCX, MCY, BASE_Z + 0.02), wood_floor)
     box("floor_garage", (GW - 0.36, GD - 0.36, 0.04), (GCX, GCY, 0.16), conc_floor)
     fz = BASE_Z + 0.04
 
-    # --- 2) ESCADAS EXTERIORES (stair_ext_*) ---
-    # 2a) Degraus frontais largos do alpendre em +Y (centrados em x=0.0)
+    # --- 2) OUTSIDE STAIRS (stair_ext_*) ---
+    # 2a) Wide front porch steps at +Y (centred at x=0.0)
     box("stair_ext_front_1", (2.90, 0.42, 0.15), (0.0, MY1 + 1.66, 0.075), stone_d)
     box("stair_ext_front_2", (2.60, 0.34, 0.24), (0.0, MY1 + 1.42, 0.12), stone_m)
 
-    # 2b) Escada exterior lateral em -X (x ∈ [-7.12, -5.82]) do chão z=0 até patamar 2º piso z=3.60
+    # 2b) Outside side stairs at -X (x ∈ [-7.12, -5.82]) from ground z=0 to the 2nd floor landing z=3.60
     sx_st = -6.48
     st_w = 1.18
     n_steps = 15
@@ -1636,7 +1636,7 @@ def mansion_base():
         sz_i = (i + 1) * (rise_z / n_steps) - 0.04
         _append_box(sv, sf, sx_st, sy_i, sz_i, st_w, abs(run_y / n_steps) + 0.03, 0.08)
     make_mesh("stair_ext_side_steps", sv, sf, mat_ref=stone_m)
-    # Longarinas, pilares de suporte até z=0 e guarda-corpos da escada lateral
+    # Side beams, support posts down to z=0 and side stair railings
     for side_x in (-st_w * 0.5 + 0.04, st_w * 0.5 - 0.04):
         strut(f"stair_ext_stringer_{side_x:.2f}",
               (sx_st + side_x, y_bot + 0.10, 0.06),
@@ -1650,14 +1650,14 @@ def mansion_base():
             pz_k = rise_z * frac
             box(f"stair_ext_post_{side_x:.2f}_{k}", (0.048, 0.048, 0.94),
                 (sx_st + side_x, py_k, pz_k + 0.47), metal_d)
-    # Patamar do 2º piso + pilares até z=0 + guarda-corpos
+    # 2nd floor landing + posts down to z=0 + railings
     ly_c = -3.28
     ld_y = 1.56
     box("stair_ext_landing", (st_w + 0.14, ld_y, 0.14), (sx_st, ly_c, F2_Z - 0.07), stone_d)
     for py_p in (ly_c - ld_y * 0.44, ly_c + ld_y * 0.44):
         box(f"stair_ext_support_{py_p:.2f}", (0.14, 0.14, F2_Z - 0.10),
             (sx_st - st_w * 0.46, py_p, (F2_Z - 0.10) * 0.5), stone_d)
-    # Guarda-corpos do patamar superior
+    # Upper landing railings
     gv, gf = [], []
     gx_out = sx_st - st_w * 0.5 - 0.02
     gy_back = ly_c - ld_y * 0.5 + 0.04
@@ -1668,17 +1668,17 @@ def mansion_base():
         _append_box(gv, gf, px_g, py_g, F2_Z + 0.48, 0.06, 0.06, 0.98)
     make_mesh("stair_ext_landing_guard", gv, gf, mat_ref=metal_d)
 
-    # --- 3) INTERIOR ESPAÇOSO DO PISO TÉRREO (interior_*) ---
-    # Grande corredor central/hall limpo para montar múltiplas estações de base!
+    # --- 3) SPACIOUS GROUND FLOOR INTERIOR (interior_*) ---
+    # Large central corridor/hall, clear for placing multiple base stations!
     box("interior_hall_rug", (2.20, 4.40, 0.016), (0.0, 1.35, fz + 0.008), rug_m)
-    # Arco/divisória baixa estrutural separando zona lounge (-X) do hall central aberto (sem sobreposição coplanar!)
+    # Structural arch/low divider separating the lounge area (-X) from the open central hall (no flicker from overlapping faces!)
     box("interior_arch_pillar_a", (0.28, 0.36, 2.58), (-2.35, 1.40, fz + 1.29), plaster_d)
     box("interior_arch_pillar_b", (0.28, 0.36, 2.58), (-2.35, -1.60, fz + 1.29), plaster_d)
     box("interior_arch_beam", (0.30, 3.36, 0.34), (-2.35, -0.10, fz + 2.75), wood_walnut)
     box("interior_low_wall_f", (0.18, 2.10, 1.05), (-2.35, 2.85, fz + 0.525), plaster_d)
     box("interior_low_wall_cap", (0.24, 2.14, 0.06), (-2.35, 2.85, fz + 1.08), wood_walnut)
 
-    # Zona lounge à esquerda (-X, x ∈ [-5.3, -2.7])
+    # Lounge area on the left (-X, x ∈ [-5.3, -2.7])
     box("interior_sofa_base", (0.90, 2.40, 0.42), (-4.95, -0.35, fz + 0.21), sofa_m)
     box("interior_sofa_back", (0.22, 2.40, 0.52), (-5.28, -0.35, fz + 0.62), sofa_m)
     box("interior_sofa_l", (1.35, 0.85, 0.42), (-4.28, -1.12, fz + 0.21), sofa_m)
@@ -1686,26 +1686,26 @@ def mansion_base():
     for tx in (-4.10, -3.50):
         for ty in (-0.48, 0.58):
             box(f"interior_ct_leg_{tx:.1f}_{ty:.1f}", (0.06, 0.06, 0.38), (tx, ty, fz + 0.19), metal_d)
-    # Estante/armário contra a parede traseira-esquerda
+    # Bookshelf/cabinet against the back left wall
     box("interior_bookshelf", (1.85, 0.44, 1.95), (-4.20, -4.25, fz + 0.975), wood_walnut)
 
-    # Balcão de comando / arrumação encostado à parede traseira central (-Y)
+    # Command/storage counter against the central back wall (-Y)
     box("interior_cmd_counter", (3.20, 0.66, 0.90), (-0.40, -4.12, fz + 0.45), wood_walnut)
     box("interior_cmd_top", (3.26, 0.72, 0.06), (-0.40, -4.12, fz + 0.93), stone_m)
-    # Divisória parcial entre hall e garagem com passagem larga aberta (2.2 m!)
+    # Partial divider between the hall and garage with a wide open passage (2.2 m!)
     box("interior_gar_div_f", (0.24, 2.45, 2.95), (3.40, 2.75, fz + 1.475), plaster_d)
     box("interior_gar_div_b", (0.24, 2.45, 2.95), (3.40, -3.05, fz + 1.475), plaster_d)
     box("interior_gar_lintel", (0.24, 3.36, 0.42), (3.40, -0.15, fz + 2.75), stone_m)
-    # Estante industrial dentro da garagem contra a parede +X (deixando o centro livre!)
+    # Industrial shelf inside the garage against the +X wall (leaving the centre clear!)
     box("interior_gar_rack", (0.55, 2.80, 1.85), (7.02, -0.40, 0.18 + 0.925), metal_d)
     for sz in (0.65, 1.25, 1.85):
         box(f"interior_gar_shelf_{sz:.2f}", (0.52, 2.74, 0.04), (7.02, -0.40, sz), wood_floor)
 
-    # --- 4) PAREDES EXTERIORES (wall_ext_*) — 2 PISOS + GARAGEM + ALPENDRE + MURO BAIXO ---
+    # --- 4) OUTER WALLS (wall_ext_*) — 2 FLOORS + GARAGE + PORCH + LOW WALL ---
     H_FULL = TOP_Z - BASE_Z  # 6.05 m
     H_GAR = F2_Z - 0.14      # 3.46 m
 
-    # Parede frontal principal (+Y em y = MY1 - WT/2) com vão duplo largo em x=0.0 (door_w=1.80 m!)
+    # Main front wall (+Y at y = MY1 - WT/2) with a wide double opening at x=0.0 (door_w=1.80 m!)
     fy = MY1 - WT * 0.5
     door_w, door_h = 1.80, 2.40
     lw = (-door_w * 0.5) - MX0
@@ -1717,14 +1717,14 @@ def mansion_base():
     box("wall_ext_main_f_above", (door_w, WT, H_FULL - door_h),
         (0.0, fy, BASE_Z + door_h + (H_FULL - door_h) * 0.5), plaster)
 
-    # Parede traseira (-Y) e laterais (-X, +X 2º piso) da ala principal
+    # Back wall (-Y) and sides (-X, +X 2nd floor) of the main wing
     box("wall_ext_main_b", (MW, WT, H_FULL), (MCX, MY0 + WT * 0.5, BASE_Z + H_FULL * 0.5), plaster)
     box("wall_ext_main_l", (WT, MD - WT * 2, H_FULL), (MX0 + WT * 0.5, MCY, BASE_Z + H_FULL * 0.5), plaster)
-    # Parede +X da ala principal: 2º piso inteiro (acima do terraço da garagem)
+    # +X wall of the main wing: whole 2nd floor (above the garage terrace)
     box("wall_ext_main_r_2f", (WT, MD - WT * 2, TOP_Z - F2_Z),
         (MX1 - WT * 0.5, MCY, F2_Z + (TOP_Z - F2_Z) * 0.5), plaster)
 
-    # Pilastras angulares em pedra/betão escuro + cintas de piso vazadas (cutaway limpo!)
+    # Flat corner columns in dark stone/concrete + open floor bands (clear cutaway!)
     for sx in (MX0 + 0.14, MX1 - 0.14):
         for sy in (MY0 + 0.14, MY1 - 0.14):
             box(f"wall_ext_pilaster_{sx:.1f}_{sy:.1f}", (0.38, 0.38, H_FULL + 0.04),
@@ -1733,17 +1733,17 @@ def mansion_base():
     perimeter_band("wall_ext_floor_band", (MW + 0.28, MD + 0.28, 0.24), (MCX, MCY, F2_Z), stone_d)
     perimeter_band("wall_ext_eave_band", (MW + 0.24, MD + 0.24, 0.18), (MCX, MCY, TOP_Z - 0.09), trim_d)
 
-    # Garagem acoplada em +X (1 piso, paredes exteriores + portão basculante em +Y)
+    # Garage attached at +X (1 floor, outer walls + up-and-over door at +Y)
     g_wt = 0.26
     box("wall_ext_gar_r", (g_wt, GD, H_GAR), (GX1 - g_wt * 0.5, GCY, 0.14 + H_GAR * 0.5), plaster_d)
     box("wall_ext_gar_b", (GW - g_wt, g_wt, H_GAR), (GCX - g_wt * 0.5, GY0 + g_wt * 0.5, 0.14 + H_GAR * 0.5), plaster_d)
-    # Frente da garagem com abertura de portão basculante (3.10 x 2.45 m)
+    # Garage front with an up-and-over door opening (3.10 x 2.45 m)
     gd_w, gd_h = 3.10, 2.45
     g_side_w = (GW - gd_w) * 0.5
     box("wall_ext_gar_f_l", (g_side_w, g_wt, H_GAR), (GX0 + g_side_w * 0.5, GY1 - g_wt * 0.5, 0.14 + H_GAR * 0.5), plaster_d)
     box("wall_ext_gar_f_r", (g_side_w, g_wt, H_GAR), (GX1 - g_side_w * 0.5, GY1 - g_wt * 0.5, 0.14 + H_GAR * 0.5), plaster_d)
     box("wall_ext_gar_f_top", (gd_w, g_wt, H_GAR - gd_h), (GCX, GY1 - g_wt * 0.5, 0.14 + gd_h + (H_GAR - gd_h) * 0.5), plaster_d)
-    # Portão basculante seccionado com frisos horizontais e janela superior
+    # Sectional up-and-over door with horizontal trims and a top window
     box("wall_ext_garage_door", (gd_w - 0.04, 0.09, gd_h - 0.02), (GCX, GY1 - 0.10, 0.14 + gd_h * 0.5), garage_door_m)
     for k in range(4):
         box(f"wall_ext_gar_rib_{k}", (gd_w - 0.10, 0.03, 0.045),
@@ -1751,12 +1751,12 @@ def mansion_base():
     for gx_l in (GCX - 0.96, GCX - 0.32, GCX + 0.32, GCX + 0.96):
         wall_quad(f"wall_ext_gar_lite_{gx_l:.2f}", gx_l, GY1 - 0.042, 0.14 + gd_h - 0.32, 0.48, 0.28, "X", +1.0, glass)
 
-    # Alpendre frontal elegante (4 colunas de pedra) + varanda do 2º piso acima da entrada
+    # Elegant front porch (4 stone columns) + 2nd floor balcony above the entrance
     for cx_p in (-1.92, -0.98, 0.98, 1.92):
         box(f"wall_ext_porch_col_{cx_p:.2f}", (0.26, 0.26, F2_Z - BASE_Z),
             (cx_p, MY1 + 1.24, BASE_Z + (F2_Z - BASE_Z) * 0.5), stone_d)
         box(f"wall_ext_porch_base_{cx_p:.2f}", (0.36, 0.36, 0.36), (cx_p, MY1 + 1.24, BASE_Z + 0.18), stone_m)
-    # Laje da varanda frontal do 2º piso + guarda-corpos metálicos (wall_ext_ para desvanecer no cutaway!)
+    # Front balcony slab on the 2nd floor + metal railings (wall_ext_ so it fades in the cutaway!)
     box("wall_ext_balcony_f_slab", (4.40, 1.52, 0.22), (0.0, MY1 + 0.76, F2_Z), stone_d)
     for hz in (F2_Z + 0.50, F2_Z + 0.98):
         box(f"wall_ext_balc_f_bar_{hz:.2f}", (4.30, 0.06, 0.06), (0.0, MY1 + 1.46, hz), trim_d)
@@ -1765,7 +1765,7 @@ def mansion_base():
     for bx_p in (-2.12, -1.06, 0.0, 1.06, 2.12):
         box(f"wall_ext_balc_post_{bx_p:.1f}", (0.07, 0.07, 0.98), (bx_p, MY1 + 1.46, F2_Z + 0.52), trim_d)
 
-    # Guarda-corpos do terraço do 2º piso por cima da garagem (+X)
+    # 2nd floor terrace railings above the garage (+X)
     for hz in (F2_Z + 0.50, F2_Z + 0.98):
         box(f"wall_ext_terr_r_{hz:.2f}", (0.06, GD - 0.24, 0.06), (GX1 - 0.12, GCY, hz), trim_d)
         box(f"wall_ext_terr_f_{hz:.2f}", (GW - 0.20, 0.06, 0.06), (GCX, GY1 - 0.12, hz), trim_d)
@@ -1773,29 +1773,29 @@ def mansion_base():
     for ty_p in (GY0 + 0.12, -1.6, 1.0, GY1 - 0.12):
         box(f"wall_ext_terr_post_{ty_p:.1f}", (0.07, 0.07, 0.98), (GX1 - 0.12, ty_p, F2_Z + 0.52), trim_d)
 
-    # Muro baixo fortificado + pilares flanqueando o jardim frontal (+Y)
+    # Reinforced low wall + pillars flanking the front garden (+Y)
     box("wall_ext_lowwall_l", (3.55, 0.24, 0.78), (-3.95, MY1 + 1.25, 0.39), stone_m)
     box("wall_ext_lowwall_cap_l", (3.65, 0.30, 0.08), (-3.95, MY1 + 1.25, 0.82), stone_d)
     box("wall_ext_lowwall_post_l", (0.38, 0.38, 1.05), (-5.70, MY1 + 1.25, 0.525), stone_d)
     box("wall_ext_lowwall_post_lamp", (0.16, 0.16, 0.18), (-5.70, MY1 + 1.25, 1.14), amber)
 
-    # Porta principal dupla em +Y (x = 0.0) + candeeiros de fachada
+    # Double main door at +Y (x = 0.0) + front wall lamps
     panel_door("wall_ext_main_door", 0.0, MY1, BASE_Z, 1.72, 2.34, +1.0,
                wood_walnut, stone_d, chrome, glass_m=glass, lintel_m=stone_m, double=True)
     for sx in (-1.22, 1.22):
         box(f"wall_ext_sconce_b_{sx:.1f}", (0.12, 0.10, 0.22), (sx, MY1 + 0.05, BASE_Z + 1.98), trim_d)
         box(f"wall_ext_sconce_g_{sx:.1f}", (0.10, 0.10, 0.16), (sx, MY1 + 0.09, BASE_Z + 1.96), amber)
-    # Porta do 2º piso para a varanda frontal (+Y) e para a escada exterior (-X)
+    # 2nd floor doors to the front balcony (+Y) and outside stairs (-X)
     panel_door("wall_ext_door_2f_front", 0.0, MY1, F2_Z, 1.44, 2.15, +1.0,
                trim_d, stone_d, chrome, glass_m=glass, lintel_m=stone_m, double=True)
-    # Porta lateral do 2º piso ligada ao patamar da escada exterior (-X)
+    # 2nd floor side door connected to the outside stair landing (-X)
     box("wall_ext_door_2f_side", (0.12, 1.02, 2.08), (MX0 - 0.02, ly_c, F2_Z + 1.04), wood_walnut)
     box("wall_ext_door_2f_frame", (0.14, 1.18, 2.18), (MX0 - 0.04, ly_c, F2_Z + 1.09), stone_d)
-    # Porta deslizante do 2º piso para o terraço da garagem (+X)
+    # 2nd floor sliding door to the garage terrace (+X)
     detailed_window("wall_ext_door_terrace", MX1, 0.20, F2_Z + 1.15, 1.95, 2.05, "Y", +1.0,
                     glass, trim_d, sill_m=stone_d, lintel_m=stone_d, muntins="v")
 
-    # Grandes janelas modernas com moldura de pedra escura nos 2 pisos
+    # Large modern windows with dark stone frames on both floors
     for z_f in (BASE_Z + 1.72, F2_Z + 1.42):
         detailed_window(f"wall_ext_win_f_l_{z_f:.1f}", -3.75, MY1, z_f, 1.95, 1.38, "X", +1.0,
                         glass, trim_d, sill_m=stone_d, lintel_m=stone_d, muntins="multi")
@@ -1804,7 +1804,7 @@ def mansion_base():
         for wx_b in (-3.65, -0.95, 1.65):
             detailed_window(f"wall_ext_win_b_{z_f:.1f}_{wx_b:.1f}", wx_b, MY0, z_f, 1.55, 1.32, "X", -1.0,
                             glass, trim_d, sill_m=stone_d, lintel_m=stone_d, muntins="v")
-    # Janelas na lateral -X (longe da porta do patamar) e lateral da garagem +X
+    # Windows on the -X side (away from the landing door) and +X garage side
     detailed_window("wall_ext_win_l_1f", MX0, 1.20, BASE_Z + 1.72, 1.65, 1.32, "Y", -1.0,
                     glass, trim_d, sill_m=stone_d, lintel_m=stone_d, muntins="v")
     detailed_window("wall_ext_win_l_2f", MX0, 1.40, F2_Z + 1.42, 1.65, 1.28, "Y", -1.0,
@@ -1815,21 +1815,21 @@ def mansion_base():
                     glass, trim_d, sill_m=stone_d, lintel_m=stone_d, muntins="v")
     box("wall_ext_gar_meter", (0.45, 0.14, 0.58), (GX1 - 0.85, GY0 - 0.07, 1.25), trim_d)
 
-    # --- 5) COBERTURAS (roof_*) — TELHADO MODERNO + TERRAÇO GARAGEM + SOLARES + HVAC + ANTENA ---
-    # Laje do terraço por cima da garagem como roof_* para o cutaway mostrar o interior da garagem!
+    # --- 5) ROOFS (roof_*) — MODERN ROOF + GARAGE TERRACE + SOLAR PANELS + HVAC + ANTENNA ---
+    # Terrace slab above the garage as roof_* so the cutaway shows the garage interior!
     flat_roof("roof_garage_deck", GW + 0.16, GD + 0.16, 0.22, F2_Z - 0.11, stone_m, loc=(GCX, GCY))
 
-    # Telhado moderno inclinado de 2 águas suaves sobre a ala principal (cumeeira em X)
+    # Modern gently pitched two-sided roof over the main wing (ridge along X)
     peak_h = 0.80
     gable_roof(
         "roof_main", MW, MD, TOP_Z, peak_h=peak_h, overhang_x=0.45, overhang_y=0.48,
         thick=0.16, roof_m=roof_slate, gable_m=plaster_d, trim_m=trim_d, gutter_m=metal_d,
         center=(MCX, MCY), along_x=True,
     )
-    # Pala moderna acima da varanda frontal
+    # Modern canopy above the front balcony
     box("roof_porch_canopy", (4.60, 1.65, 0.16), (0.0, MY1 + 0.82, TOP_Z + 0.04), trim_d)
 
-    # 2 bancos de painéis solares na água frontal (+Y) do telhado
+    # 2 rows of solar panels on the front roof slope (+Y)
     slope_ang = math.atan(peak_h / (MD * 0.5))
     for i, sx_p in enumerate((-3.15, 0.55)):
         py_s = MCY + 2.25
@@ -1842,7 +1842,7 @@ def mansion_base():
             rbox(f"roof_solar_bar_{i}_{gx_s:.1f}", (0.035, 1.60, 0.05),
                  (sx_p + gx_s, py_s + 0.01, pz_s + 0.035), chrome, rot=(-slope_ang, 0.0, 0.0))
 
-    # Unidade HVAC robusta na água traseira / plataforma de serviço
+    # Sturdy HVAC unit on the back slope / service platform
     hx, hy = -3.45, MCY - 2.15
     hz = TOP_Z + peak_h - (2.15 * (peak_h / (MD * 0.5))) + 0.18
     box("roof_hvac_pad", (1.85, 1.25, 0.36), (hx, hy, hz - 0.12), stone_d)
@@ -1851,7 +1851,7 @@ def mansion_base():
         cyl(f"roof_hvac_fan_{dx:.2f}", 0.32, 0.08, (hx + dx, hy, hz + 0.70), trim_d, verts=10)
     box("roof_hvac_duct", (0.36, 0.42, 0.32), (hx + 0.98, hy, hz + 0.24), trim_d)
 
-    # Antena de comunicações do Black Market (assente sobre o telhado, parabólica livre, topo z ≈ 7.75 m)
+    # Black Market communications antenna (resting on the roof, satellite dish clear, top z ≈ 7.75 m)
     ax, ay = 1.65, MCY - 1.95
     z_roof_at_a = TOP_Z + peak_h - (1.95 * (peak_h / (MD * 0.5))) + 0.16
     box("roof_comm_mount", (0.58, 0.58, 0.34), (ax, ay, z_roof_at_a - 0.08), stone_d)
@@ -1862,12 +1862,12 @@ def mansion_base():
         strut(f"roof_comm_guy_{k}",
               (ax + math.cos(ka) * 0.38, ay + math.sin(ka) * 0.38, az_top - 0.06),
               (ax, ay, az_top + 0.42), 0.022, 0.022, metal_d)
-    # Antena parabólica completamente acima do telhado!
+    # Satellite dish completely above the roof!
     cone("roof_comm_dish", 0.36, 0.07, 0.14, (ax + 0.16, ay + 0.14, az_top + 0.46),
          plaster, verts=12, rot=(0.95, 0.0, -0.75))
     rod("roof_comm_lnb", (ax + 0.16, ay + 0.14, az_top + 0.46),
         (ax + 0.34, ay + 0.32, az_top + 0.58), 0.015, metal_d, verts=5)
-    # Barra cruzada de dipolos + farol vermelho no topo (z ≈ 7.76 m)
+    # Crossed dipole bar + red beacon on top (z ≈ 7.76 m)
     box("roof_comm_cross_1", (0.82, 0.028, 0.028), (ax, ay, az_top + 0.62), chrome)
     box("roof_comm_cross_2", (0.028, 0.82, 0.028), (ax, ay, az_top + 0.70), chrome)
     cyl("roof_comm_beacon", 0.042, 0.075, (ax, ay, az_top + 0.78), beacon_r, verts=8)
@@ -1877,7 +1877,7 @@ def mansion_base():
 
 
 # ===========================================================================
-# Ponto de entrada com filtro CLI após "--"
+# Entry point with CLI filter after "--"
 # ===========================================================================
 BUILDERS = [
     ("cargo_weed_plant",  cargo_weed_plant),
@@ -1901,7 +1901,7 @@ def main():
     known = {name for name, _ in BUILDERS}
     unknown = wanted - known
     if unknown:
-        raise SystemExit(f"Modelos desconhecidos: {sorted(unknown)}. Disponíveis: {sorted(known)}")
+        raise SystemExit(f"Unknown models: {sorted(unknown)}. Available: {sorted(known)}")
     for name, fn in BUILDERS:
         if wanted and name not in wanted:
             continue

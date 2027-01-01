@@ -1,11 +1,11 @@
-"""Gera os 5 veículos da Zona Morta:
+"""Generates the 5 vehicles for Fallow:
     blender --background --python blender/world/gen_vehicles.py
 
-Convenções:
-- Frente do veículo virada para +Y em Blender (-Z em glTF).
-- Origem no centro da base, z = 0 na base das rodas.
-- Nenhum objeto tem nome a começar por "roof" (evita cutaway de edifícios).
-- Low-poly flat shading, paleta sombria em lib.py, sem texturas externas.
+Conventions:
+- Vehicle front faces +Y in Blender (-Z in glTF).
+- Origin at the centre of the base, z = 0 at the bottom of the wheels.
+- No object has a name starting with "roof" (this avoids the building cutaway).
+- Low-poly flat shading, dark palette in lib.py, no external textures.
 """
 import math
 import os
@@ -32,10 +32,10 @@ HALF_PI = math.pi / 2.0
 
 
 # ---------------------------------------------------------------------------
-# Auxiliares de geometria automóvel e ferroviária
+# Car and train geometry helpers
 # ---------------------------------------------------------------------------
 def strut(name, p1, p2, wx, wy, mat_ref):
-    """Barra prismática orientada entre dois pontos 3D (pilares A/B/C, barras, etc.)."""
+    """Prismatic bar between two 3D points (A/B/C pillars, bars, etc.)."""
     v1 = Vector(p1)
     v2 = Vector(p2)
     d = v2 - v1
@@ -63,10 +63,10 @@ def strut(name, p1, p2, wx, wy, mat_ref):
 
 def car_wheel(prefix, x, y, r, width, side, tire_m, rim_m, hub_m,
               verts=10, z_center=None, rim_ratio=0.58):
-    """Roda detalhada: pneu com cava exterior reentrante, jante metálica e cubo central.
+    """Detailed wheel: tyre with a recessed outer groove, metal rim and centre hub.
 
-    side = -1 para roda esquerda (-X), +1 para roda direita (+X).
-    Base do pneu assenta exatamente em z = 0 quando z_center é None.
+    side = -1 for the left wheel (-X), +1 for the right wheel (+X).
+    The bottom of the tyre sits exactly at z = 0 when z_center is None.
     """
     zc = r if z_center is None else z_center
     hw = width * 0.5
@@ -99,7 +99,7 @@ def car_wheel(prefix, x, y, r, width, side, tire_m, rim_m, hub_m,
         f_tire.append((2 * n + i, 2 * n + j, 3 * n + j, 3 * n + i))
     make_mesh(f"{prefix}_tire", v_tire, f_tire, mat_ref=tire_m, triangulate_ngons=True)
 
-    # Jante reentrante metálica
+    # Recessed metal wheel rim
     x_rim = x_rec + side * 0.004
     r_dish = r_rim * 0.98
     v_rim = [(x_rim, y + r_dish * sin_a[i], zc + r_dish * cos_a[i]) for i in range(n)]
@@ -119,7 +119,7 @@ def car_wheel(prefix, x, y, r, width, side, tire_m, rim_m, hub_m,
     bpy.context.collection.objects.link(o_rim)
     o_rim.data.materials.append(rim_m)
 
-    # Cubo central hexagonal saliente
+    # Raised six-sided centre hub
     x_hub_in = x_rec + side * 0.003
     x_hub_out = x_rec + side * 0.026
     r_hub = r * 0.22
@@ -138,7 +138,7 @@ def car_wheel(prefix, x, y, r, width, side, tire_m, rim_m, hub_m,
 
 def fender_arch(name, x_center, y_center, z_bot, z_top, ry_half, width_x,
                 thick, mat_ref):
-    """Guarda-lamas / cava trapezoidal saliente sobre uma roda."""
+    """Raised trapezoidal wheel arch over a wheel."""
     ry_t = ry_half * 0.56
     pts = [
         (y_center - ry_half, z_bot),
@@ -154,7 +154,7 @@ def fender_arch(name, x_center, y_center, z_bot, z_top, ry_half, width_x,
 
 
 def add_side_mirror(prefix, x_attach, y, z, side, stalk_m, body_m, tall=False):
-    """Espelho retrovisor lateral com haste curta."""
+    """Side mirror with a short stem."""
     stalk_x = x_attach + side * 0.032
     box(f"{prefix}_stalk", (0.065, 0.038, 0.034), (stalk_x, y, z), stalk_m)
     if tall:
@@ -165,10 +165,10 @@ def add_side_mirror(prefix, x_attach, y, z, side, stalk_m, body_m, tall=False):
 
 def train_wheel(name, x_tread, y, r_tread, r_flange, w_tread, w_flange,
                 side, mat_ref, verts=8):
-    """Roda ferroviária metálica com piso + flange cónico interior, base exata em z = 0.
+    """Metal train wheel with tread + inner tapered flange, exact bottom at z = 0.
 
-    x_tread = posição X do centro do piso (±0.70 m para bitola 1.40 m de src/world.ts).
-    side = -1 (lado -X, flange para +X) ou +1 (lado +X, flange para -X).
+    x_tread = X position of the tread centre (±0.70 m for the 1.40 m track from src/world.ts).
+    side = -1 (-X side, flange toward +X) or +1 (+X side, flange toward -X).
     """
     zc = r_flange
     x_out = x_tread + side * (w_tread * 0.5)
@@ -194,7 +194,7 @@ def train_wheel(name, x_tread, y, r_tread, r_flange, w_tread, w_flange,
 
 
 def train_buffer(name, x, y_base, z, sy, mat_ref, verts=8):
-    """Tampão de choque ferroviário em peça única escalonada (haste + prato)."""
+    """One-piece stepped train buffer (stem + plate)."""
     y0 = y_base
     y1 = y_base + sy * 0.21
     y2 = y_base + sy * 0.28
@@ -215,7 +215,7 @@ def train_buffer(name, x, y_base, z, sy, mat_ref, verts=8):
 
 
 def ring_y(name, cx, y_center, cz, r_in, r_out, thick_y, mat_ref, verts=8):
-    """Anel oco no plano XZ (volante de travão ferroviário)."""
+    """Hollow ring in the XZ plane (train hand brake wheel)."""
     y0 = y_center - thick_y * 0.5
     y1 = y_center + thick_y * 0.5
     angles = [2.0 * math.pi * i / verts for i in range(verts)]
@@ -237,8 +237,8 @@ def ring_y(name, cx, y_center, cz, r_in, r_out, thick_y, mat_ref, verts=8):
 
 
 # ---------------------------------------------------------------------------
-# 1. car_sedan — Sedan dos anos 90 (azul-acinzentado gasto)
-#    Pegada alvo: ~1.95 x 4.50 m, altura ~1.48 m
+# 1. car_sedan — 1990s sedan (faded blue-grey)
+#    Target footprint: ~1.95 x 4.50 m, height ~1.48 m
 # ---------------------------------------------------------------------------
 def car_sedan():
     reset_scene()
@@ -349,8 +349,8 @@ def car_sedan():
 
 
 # ---------------------------------------------------------------------------
-# 2. car_pickup — Pick-up rural verde-musgo gasta
-#    Pegada alvo: ~2.00 x 5.10 m, altura ~1.65 m
+# 2. car_pickup — Faded moss-green rural pickup
+#    Target footprint: ~2.00 x 5.10 m, height ~1.65 m
 # ---------------------------------------------------------------------------
 def car_pickup():
     reset_scene()
@@ -382,7 +382,7 @@ def car_pickup():
     ]
     profile_x("front_body", front_pts, 1.84, x_center=0.0, mat_ref=paint)
 
-    # Caixa de carga aberta com fundo rebaixado e nervuras
+    # Open cargo bed with a recessed floor and ribs
     box("bed_floor", (1.68, 2.32, 0.14), (0.0, -1.24, 0.65), bed_liner)
     for rx in (-0.34, 0.34):
         box(f"bed_rib_{rx:.2f}", (0.07, 2.20, 0.025), (rx, -1.24, 0.73), trim)
@@ -447,13 +447,13 @@ def car_pickup():
         box(f"handle_{sx}", (0.04, 0.14, 0.04), (sx * 0.935, 0.25, 0.93), bumper_m)
         box(f"step_bar_{sx}", (0.12, 1.36, 0.06), (sx * 0.92, 0.40, 0.34), trim)
 
-    # Arco de proteção (rollbar) atrás da cabina + escoras inclinadas para a caixa
+    # Roll bar behind the cab + slanted braces to the bed
     for sx in (-1, 1):
         strut(f"rollbar_post_{sx}", (sx * 0.76, -0.18, 1.04), (sx * 0.68, -0.18, 1.62), 0.065, 0.065, bumper_m)
         strut(f"rollbar_brace_{sx}", (sx * 0.68, -0.18, 1.58), (sx * 0.78, -0.92, 1.07), 0.055, 0.055, bumper_m)
     box("rollbar_top", (1.42, 0.065, 0.065), (0.0, -0.18, 1.60), bumper_m)
 
-    # Frente: grelha, faróis, piscas, para-choques + bullbar assente no topo do para-choques
+    # Front: grille, headlights, indicators, bumpers + bull bar on top of the bumper
     box("grille_bg", (1.02, 0.05, 0.25), (0.0, 2.39, 0.81), interior)
     for gz in (0.76, 0.86):
         box(f"grille_bar_{gz:.2f}", (1.00, 0.04, 0.03), (0.0, 2.415, gz), chrome_m)
@@ -467,7 +467,7 @@ def car_pickup():
     box("bull_top", (0.98, 0.055, 0.055), (0.0, 2.48, 0.96), trim)
     box("bull_mid", (0.96, 0.05, 0.05), (0.0, 2.48, 0.77), trim)
 
-    # Traseira: farolins verticais, para-choques, matrícula e engate de reboque
+    # Rear: vertical tail lights, bumpers, number plate and tow hitch
     box("bumper_r", (1.94, 0.18, 0.20), (0.0, -2.44, 0.48), bumper_m)
     box("plate_r", (0.36, 0.025, 0.10), (0.0, -2.535, 0.48), plate_m)
     for sx in (-1, 1):
@@ -486,8 +486,8 @@ def car_pickup():
 
 
 # ---------------------------------------------------------------------------
-# 3. car_van — Carrinha comercial / sobrevivência branco-sujo
-#    Pegada alvo: ~2.00 x 5.00 m, altura ~2.05 m
+# 3. car_van — Dirty-white commercial / survival van
+#    Target footprint: ~2.00 x 5.00 m, height ~2.05 m
 # ---------------------------------------------------------------------------
 def car_van():
     reset_scene()
@@ -504,7 +504,7 @@ def car_van():
     tail_m = mat("taillight", "red_cross", rough=0.38)
     plate_m = mat("plate", "concrete", rough=0.68)
 
-    # Corpo inferior com capô curto inclinado e cavas de roda (y = +1.55 e -1.52)
+    # Lower body with a short sloped bonnet and wheel arches (y = +1.55 and -1.52)
     lower_pts = [
         (2.40, 0.38),
         (2.42, 0.90),
@@ -522,8 +522,8 @@ def car_van():
     ]
     profile_x("body_lower", lower_pts, 1.88, x_center=0.0, mat_ref=paint)
 
-    # Caixa superior de carga: APENAS atrás do pilar B (y ∈ [-2.41, +0.90])!
-    # Deixa as janelas laterais da cabina (y ∈ [+0.90, +1.94]) completamente livres!
+    # Upper cargo box: ONLY behind the B pillar (y ∈ [-2.41, +0.90])!
+    # Leaves the cab side windows (y ∈ [+0.90, +1.94]) completely clear!
     tbox(
         "body_upper_cargo",
         bottom_size=(1.86, 3.31),
@@ -534,7 +534,7 @@ def car_van():
         top_offset=(0.0, 0.02),
     )
 
-    # Cabina frontal: núcleo de vidro reentrante (para-brisas inclinado + janelas laterais)
+    # Front cab: recessed glass core (sloped windscreen + side windows)
     tbox(
         "cab_glass",
         bottom_size=(1.76, 1.06),
@@ -545,7 +545,7 @@ def car_van():
         top_offset=(0.0, -0.22),
     )
 
-    # Tejadilho da cabina (liga o topo do para-brisas à caixa de carga; NUNCA roof*)
+    # Cab roof (joins the top of the windscreen to the cargo box; NEVER roof*)
     tbox(
         "cabin_top",
         bottom_size=(1.72, 0.70),
@@ -556,7 +556,7 @@ def car_van():
         top_offset=(0.0, -0.02),
     )
 
-    # Pilares A e B, retrovisores e puxadores dianteiros
+    # A and B pillars, mirrors and front door handles
     for sx in (-1, 1):
         strut(f"pillar_a_{sx}", (sx * 0.90, 1.94, 1.12), (sx * 0.82, 1.50, 1.86), 0.075, 0.08, paint)
         strut(f"pillar_b_{sx}", (sx * 0.90, 0.90, 1.12), (sx * 0.82, 0.89, 1.86), 0.08, 0.09, paint)
@@ -565,7 +565,7 @@ def car_van():
 
     box("underbody", (1.30, 4.44, 0.34), (0.0, 0.0, 0.45), interior)
 
-    # Friso/saia lateral escura + cavas de roda
+    # Dark side trim/skirt + wheel arches
     for sx in (-1, 1):
         box(f"side_skirt_{sx}", (0.04, 2.02, 0.20), (sx * 0.945, 0.02, 0.45), trim)
         for wy in (-1.52, 1.55):
@@ -581,12 +581,12 @@ def car_van():
                 mat_ref=trim,
             )
 
-    # Porta lateral deslizante (+X): relevo, calha e puxador
+    # Sliding side door (+X): panel relief, rail and handle
     box("sliding_door_panel", (0.032, 1.24, 1.30), (0.945, 0.16, 1.18), paint)
     box("sliding_track", (0.05, 1.52, 0.05), (0.955, -1.22, 1.14), trim)
     box("sliding_handle", (0.04, 0.045, 0.13), (0.965, 0.66, 1.00), bumper_m)
 
-    # Portas traseiras duplas com linha central, dobradiças, janelas e farolins verticais
+    # Double rear doors with a centre seam, hinges, windows and vertical tail lights
     box("rear_seam", (0.03, 0.04, 1.32), (0.0, -2.415, 1.22), trim)
     for sx in (-1, 1):
         box(f"rear_win_{sx}", (0.58, 0.05, 0.42), (sx * 0.44, -2.37, 1.54), glass)
@@ -595,13 +595,13 @@ def car_van():
         box(f"taillight_amber_{sx}", (0.14, 0.05, 0.10), (sx * 0.85, -2.42, 1.10), amber_m)
     box("plate_r", (0.36, 0.025, 0.10), (0.0, -2.505, 0.46), plate_m)
 
-    # Escada traseira discreta na porta esquerda (-X)
+    # Small rear ladder on the left door (-X)
     for lx in (-0.64, -0.34):
         box(f"rear_ladder_rail_{lx:.2f}", (0.035, 0.04, 1.24), (lx, -2.455, 1.30), trim)
     for lz in (0.86, 1.20, 1.54, 1.84):
         box(f"rear_ladder_rung_{lz:.2f}", (0.32, 0.035, 0.03), (-0.49, -2.46, lz), trim)
 
-    # Frente: grelha, faróis, piscas, para-choques e matrícula
+    # Front: grille, headlights, indicators, bumper and number plate
     box("bumper_f", (1.94, 0.18, 0.22), (0.0, 2.40, 0.44), bumper_m)
     box("bumper_r", (1.94, 0.18, 0.22), (0.0, -2.40, 0.44), bumper_m)
     box("grille_bg", (0.96, 0.05, 0.22), (0.0, 2.41, 0.78), interior)
@@ -612,7 +612,7 @@ def car_van():
         box(f"headlight_{sx}", (0.28, 0.05, 0.16), (sx * 0.66, 2.42, 0.80), light_m)
         box(f"blinker_f_{sx}", (0.12, 0.06, 0.15), (sx * 0.86, 2.40, 0.80), amber_m)
 
-    # Grade de tejadilho (cabin_rack — NUNCA roof*) + respiradouro traseiro
+    # Roof rack (cabin_rack — NEVER roof*) + rear vent
     for sx in (-1, 1):
         box(f"cabin_rack_rail_{sx}", (0.045, 3.04, 0.05), (sx * 0.74, -0.52, 2.02), trim)
         for fy in (-1.86, 0.82):
@@ -629,8 +629,8 @@ def car_van():
 
 
 # ---------------------------------------------------------------------------
-# 4. car_wreck — Carcaça enferrujada / pilhada de sedan
-#    Pegada alvo: ~2.00–2.15 x 4.50 m, altura ~1.45 m
+# 4. car_wreck — Rusted / stripped sedan wreck
+#    Target footprint: ~2.00–2.15 x 4.50 m, height ~1.45 m
 # ---------------------------------------------------------------------------
 def car_wreck():
     reset_scene()
@@ -649,7 +649,7 @@ def car_wreck():
     conc_m = mat("concrete", "concrete", rough=0.95)
     seat_m = mat("seat", "wood_dark", rough=0.95)
 
-    # Corpo principal de trás até ao corta-fogo (y ∈ [-2.16, +0.92]) — sem z-fighting no cofre!
+    # Main body from the rear to the firewall (y ∈ [-2.16, +0.92]) — no flicker from overlapping faces in the engine bay!
     rear_body_pts = [
         (0.92, 0.23),
         (0.92, 0.86),
@@ -664,7 +664,7 @@ def car_wreck():
     ]
     profile_x("body_rear", rear_body_pts, 1.80, x_center=0.0, mat_ref=rust)
 
-    # Guarda-lamas dianteiros laterais (emolduram o cofre do motor com cavas de roda limpas)
+    # Front side wings (frame the engine bay with clean wheel arches)
     front_wing_pts = [
         (2.14, 0.34),
         (2.16, 0.70),
@@ -678,7 +678,7 @@ def car_wreck():
         profile_x(f"front_wing_{sx}", front_wing_pts, 0.19, x_center=sx * 0.805,
                   mat_ref=rust_m if sx < 0 else rust)
 
-    # Frente (radiador + travessa frontal) + interior do cofre do motor
+    # Front (radiator + front crossmember) + inside of the engine bay
     box("front_nose", (1.44, 0.18, 0.36), (0.0, 2.06, 0.51), rust)
     box("engine_bay_floor", (1.44, 1.08, 0.08), (0.0, 1.46, 0.44), interior)
     box("engine_block", (0.56, 0.58, 0.32), (0.0, 1.46, 0.65), metal_d)
@@ -686,7 +686,7 @@ def car_wreck():
     box("radiator", (1.08, 0.10, 0.26), (0.0, 1.92, 0.62), rust_l)
     box("battery_box", (0.28, 0.20, 0.20), (-0.50, 1.24, 0.60), soot)
 
-    # Capô aberto e empenado, articulado exatamente no corta-fogo (y = 0.90, z = 0.87)
+    # Open, bent bonnet hinged exactly at the firewall (y = 0.90, z = 0.87)
     hood_len = 1.12
     pitch = math.radians(23.0)
     hood_y = 0.90 + (hood_len * 0.5) * math.cos(pitch)
@@ -696,7 +696,7 @@ def car_wreck():
 
     box("underbody", (1.26, 3.88, 0.30), (0.0, -0.02, 0.40), interior)
 
-    # Cavas de roda salientes
+    # Raised wheel arches
     for sx in (-1, 1):
         for wy in (-1.34, 1.34):
             fender_arch(
@@ -711,7 +711,7 @@ def car_wreck():
                 mat_ref=rust_m if (sx < 0 and wy > 0) else rust,
             )
 
-    # Interior da cabina (bancos, tablier e volante visíveis pelos vidros partidos)
+    # Cab interior (seats, dashboard and steering wheel visible through broken glass)
     box("cabin_floor_dark", (1.54, 1.88, 0.16), (0.0, -0.18, 0.84), interior)
     box("seat_driver", (0.48, 0.42, 0.42), (-0.40, -0.04, 1.05), seat_m)
     box("seat_pass", (0.48, 0.42, 0.42), (0.40, -0.04, 1.05), seat_m)
@@ -719,7 +719,7 @@ def car_wreck():
     cyl("steering_wheel", 0.14, 0.04, (-0.40, 0.56, 1.04), soot, verts=8,
         rot=(math.radians(65.0), 0.0, 0.0))
 
-    # Tejadilho enferrujado (cabin_roof — NUNCA roof*) + manchas de chamuscado/ferrugem
+    # Rusty roof (cabin_roof — NEVER roof*) + burn/rust marks
     tbox(
         "cabin_roof",
         bottom_size=(1.42, 1.22),
@@ -732,14 +732,14 @@ def car_wreck():
     box("rust_patch_trunk", (0.86, 0.52, 0.018), (0.22, -1.68, 0.855), rust_l)
     box("rust_patch_side", (0.025, 0.88, 0.34), (0.905, -0.62, 0.62), rust_m)
 
-    # Pilares A, B, C
+    # A, B and C pillars
     for sx in (-1, 1):
         strut(f"pillar_a_{sx}", (sx * 0.83, 0.89, 0.85), (sx * 0.68, 0.36, 1.38), 0.065, 0.075, rust)
         strut(f"pillar_b_{sx}", (sx * 0.83, -0.15, 0.85), (sx * 0.68, -0.16, 1.38), 0.06, 0.075, soot)
         strut(f"pillar_c_{sx}", (sx * 0.83, -1.18, 0.85), (sx * 0.68, -0.73, 1.38), 0.07, 0.16, rust)
         strut(f"cabin_rail_{sx}", (sx * 0.685, 0.37, 1.37), (sx * 0.685, -0.75, 1.37), 0.06, 0.06, rust_m)
 
-    # Estilhaços triangulares de vidro coplanares ao plano exato do para-brisas (45°)
+    # Triangular glass shards in the exact windscreen plane (45°)
     make_mesh(
         "ws_shard_l",
         [(-0.79, 0.86, 0.87), (-0.34, 0.86, 0.87), (-0.72, 0.60, 1.13),
@@ -754,23 +754,23 @@ def car_wreck():
         [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)],
         mat_ref=shard_m,
     )
-    # Vidro traseiro parcialmente intacto + vidro lateral traseiro direito
+    # Partly intact rear window + right rear side window
     rbox("rw_glass_r", (0.72, 0.03, 0.46), (0.28, -0.96, 1.12), glass,
          rot=(math.radians(42.0), 0.0, 0.0))
     rbox("sw_glass_rr", (0.03, 0.68, 0.42), (0.76, -0.62, 1.12), glass,
          rot=(0.0, math.radians(-14.0), 0.0))
 
-    # Porta do condutor (-X) entreaberta, articulada junto ao pilar A (largura total ~2.09 m)
+    # Slightly open driver door (-X), hinged next to the A pillar (total width ~2.09 m)
     box("driver_door_gap", (0.06, 0.94, 0.52), (-0.885, 0.35, 0.59), interior)
     door_ang = math.radians(-11.0)
     door_len = 0.92
-    # Articulação na dobradiça frontal (-0.90, +0.83)
+    # Hinge point at the front hinge (-0.90, +0.83)
     dx_c = -0.90 + (door_len * 0.5) * math.sin(door_ang) - 0.025
     dy_c = 0.83 - (door_len * 0.5) * math.cos(door_ang)
     rbox("driver_door_ajar", (0.065, door_len, 0.52), (dx_c, dy_c, 0.58), rust_m,
          rot=(math.radians(-2.5), 0.0, door_ang))
 
-    # Para-choques dianteiro torto e caído de um lado
+    # Bent front bumper hanging down on one side
     rbox("bumper_f_bent", (1.84, 0.17, 0.19), (-0.04, 2.15, 0.34), soot,
          rot=(0.0, math.radians(6.5), math.radians(3.5)))
     box("bumper_r", (1.86, 0.17, 0.19), (0.0, -2.14, 0.40), soot)
@@ -779,7 +779,7 @@ def car_wreck():
         box(f"headlight_socket_{sx}", (0.30, 0.06, 0.13), (sx * 0.62, 2.14, 0.59), interior)
         box(f"taillight_socket_{sx}", (0.34, 0.05, 0.12), (sx * 0.68, -2.155, 0.66), soot)
 
-    # 3 rodas presentes + dianteira esquerda ausente (disco de travão + eixo + bloco de cimento)
+    # 3 wheels present + front left missing (brake disc + axle + concrete block)
     for sx, wy in ((-1, -1.34), (1, -1.34), (1, 1.34)):
         car_wheel(f"w_{sx}_{wy}", sx * 0.81, wy, 0.32, 0.23, sx, tire_m, rim_m, hub_m, verts=10)
 
@@ -788,7 +788,7 @@ def car_wreck():
     cyl("hub_fl", 0.075, 0.08, (-0.82, 1.34, 0.29), metal_m, verts=6, rot=(0.0, HALF_PI, 0.0))
     box("cinder_block", (0.22, 0.34, 0.24), (-0.76, 1.00, 0.12), conc_m, rot_z=0.18)
 
-    # Pequenos destroços encostados ao carro (largura <= 2.12 m)
+    # Small debris leaning against the car (width <= 2.12 m)
     rbox("debris_panel", (0.28, 0.40, 0.045), (-0.86, 1.78, 0.0225), rust_l, rot=(0.0, 0.0, 0.30))
     cyl("debris_hubcap", 0.15, 0.04, (0.84, -1.94, 0.02), metal_m, verts=8)
 
@@ -796,14 +796,14 @@ def car_wreck():
 
 
 # ---------------------------------------------------------------------------
-# 5. train_wagon — Vagão de carga industrial enferrujado/cinzento
-#    Pegada alvo: ~3.10 x 12.60 m, altura ~4.10 m
-#    CRÍTICO: rodas em x = ±0.70 m (bitola 1.40 m de src/world.ts)
-#    Orçamento: máx. 1500 tris
+# 5. train_wagon — Rusty grey industrial freight wagon
+#    Target footprint: ~3.10 x 12.60 m, height ~4.10 m
+#    CRITICAL: wheels at x = ±0.70 m (1.40 m track from src/world.ts)
+#    Budget: max. 1500 tris
 # ---------------------------------------------------------------------------
 def train_wagon():
     reset_scene()
-    # Paleta industrial sóbria: corpo cinzento/ferrugem escura, portas e nervuras oxidadas
+    # Muted industrial palette: grey/dark rust body, rusty doors and ribs
     body_m = mat("body", "roof_rust", rough=0.90)
     body_d = mat("body_dark", "rust_dark", rough=0.92)
     top_m = mat("wagon_top_m", "concrete_dark", rough=0.86)
@@ -814,7 +814,7 @@ def train_wagon():
     interior = mat("interior", "interior_dark", rough=0.98)
     wood_m = mat("wood_floor", "wood", rough=0.90)
 
-    # --- Bogies realistas alinhados à bitola 1.40 m (x = ±0.70 m) ---
+    # --- Realistic bogies aligned to the 1.40 m track (x = ±0.70 m) ---
     sideframe_pts = [
         (-1.16, 0.56), (-1.16, 0.35), (-0.54, 0.35), (0.54, 0.35),
         (1.16, 0.35),  (1.16, 0.56),  (0.54, 0.72),  (-0.54, 0.72),
@@ -845,7 +845,7 @@ def train_wagon():
                     verts=8,
                 )
 
-    # --- Chassis em vigas de aço + reservatório cilíndrico de travão a ar ---
+    # --- Steel beam chassis + cylindrical air brake tank ---
     for sx in (-1, 1):
         box(f"chassis_rail_{sx}", (0.18, 12.04, 0.28), (sx * 1.18, 0.0, 1.06), steel_d)
     box("chassis_center_sill", (0.42, 12.04, 0.26), (0.0, 0.0, 1.06), steel_d)
@@ -855,7 +855,7 @@ def train_wagon():
         verts=8, rot=(HALF_PI, 0.0, 0.0))
     box("brake_valve", (0.36, 0.56, 0.24), (0.46, 0.40, 0.80), steel_d)
 
-    # --- Caixa de carga com porta entreaberta, interior escuro e soalho de madeira visível ---
+    # --- Cargo box with a slightly open door, dark interior and visible wooden floor ---
     box("hull_back_half", (2.92, 4.70, 2.54), (0.0, -3.55, 2.47), body_m)
     box("hull_front_half", (2.92, 4.70, 2.54), (0.0, 3.55, 2.47), body_m)
     box("hull_center_left", (1.60, 2.40, 2.54), (-0.66, 0.0, 2.47), body_m)
@@ -866,7 +866,7 @@ def train_wagon():
     box("sill_bottom", (3.00, 11.86, 0.14), (0.0, 0.0, 1.27), steel_d)
     box("sill_top", (3.00, 11.86, 0.14), (0.0, 0.0, 3.67), steel_d)
 
-    # Nervuras / pilares verticais regulares nas laterais (6 por lado) e topos (2 por topo)
+    # Regular vertical ribs / pillars on the sides (6 per side) and ends (2 per end)
     for sx in (-1, 1):
         for ry in (-5.62, -3.45, -1.24, 1.24, 3.45, 5.62):
             box(f"rib_s_{sx}_{ry:.2f}", (0.09, 0.14, 2.44), (sx * 1.485, ry, 2.47), body_d)
@@ -874,7 +874,7 @@ def train_wagon():
         for rx in (-0.82, 0.82):
             box(f"rib_e_{sy}_{rx:.2f}", (0.13, 0.09, 2.44), (rx, sy * 5.925, 2.47), body_d)
 
-    # Portas deslizantes sobre calhas superior e inferior (direita entreaberta ~0.95 m)
+    # Sliding doors on top and bottom rails (right door slightly open ~0.95 m)
     for sx in (-1, 1):
         box(f"door_track_t_{sx}", (0.09, 5.20, 0.07), (sx * 1.505, 0.35, 3.55), steel_d)
         box(f"door_track_b_{sx}", (0.09, 5.20, 0.07), (sx * 1.505, 0.35, 1.33), steel_d)
@@ -884,20 +884,20 @@ def train_wagon():
     box("door_r", (0.09, 2.46, 2.18), (1.505, 1.00, 2.44), body_d)
     box("door_r_bar", (0.05, 2.42, 0.10), (1.55, 1.00, 2.44), steel_d)
 
-    # --- Tejadilho abaulado / duas águas baixas (wagon_top — NUNCA roof*) ---
+    # --- Curved / shallow two-sided roof (wagon_top — NEVER roof*) ---
     top_pts = [
         (-1.54, 3.74), (-1.54, 3.80), (-0.75, 3.90), (0.0, 3.95),
         (0.75, 3.90),  (1.54, 3.80),  (1.54, 3.74),
     ]
     profile_y("wagon_top", top_pts, 11.96, y_center=0.0, mat_ref=top_m)
 
-    # Passadiço central longitudinal (catwalk) + respiradouros
+    # Central lengthwise walkway (catwalk) + vents
     box("wagon_catwalk_base", (0.44, 11.50, 0.06), (0.0, 0.0, 3.96), steel_d)
     box("wagon_catwalk", (0.56, 11.72, 0.045), (0.0, 0.0, 4.01), steel_m)
     for vy in (-3.2, 3.2):
         box(f"wagon_vent_{vy:.1f}", (0.46, 0.56, 0.14), (0.76, vy, 3.98), steel_d)
 
-    # --- Topo +Y: escada metálica vertical + volante de travão manual (anel oco + raios) ---
+    # --- +Y end: vertical metal ladder + hand brake wheel (hollow ring + spokes) ---
     for lx in (-1.24, -0.82):
         box(f"end_ladder_rail_{lx:.2f}", (0.045, 0.05, 2.66), (lx, 5.98, 2.52), steel_d)
     for lz in (1.46, 1.98, 2.50, 3.02, 3.54):
@@ -908,7 +908,7 @@ def train_wagon():
     box("brake_wheel_spoke_h", (0.38, 0.035, 0.038), (0.98, 6.03, 3.14), steel_d)
     box("brake_wheel_spoke_v", (0.038, 0.035, 0.38), (0.98, 6.03, 3.14), steel_d)
 
-    # --- Tampões de choque duplos e engate central nos dois extremos ---
+    # --- Double buffers and central coupling at both ends ---
     for sy in (-1, 1):
         for sx in (-1, 1):
             train_buffer(f"buffer_{sy}_{sx}", sx * 0.86, sy * 6.02, 1.06, sy, chrome_m, verts=6)
@@ -921,4 +921,4 @@ def train_wagon():
 if __name__ == "__main__":
     for fn in (car_sedan, car_pickup, car_van, car_wreck, train_wagon):
         fn()
-    print("[zm] veículos concluídos")
+    print("[zm] vehicles finished")

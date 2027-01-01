@@ -1,4 +1,4 @@
-"""Mobília doméstica. Sem filtro gera o lote inteiro, ou usar -- fridge stove."""
+"""Home furniture. Without a filter, builds the whole set; or use -- fridge stove."""
 
 import sys
 from itertools import pairwise
@@ -146,7 +146,7 @@ def stove():
 
 
 def basin(key, x, y, levels, oval=False, ring=False, inset=False):
-    """Perfil fechado da base exterior ao fundo interior, com secções de 16 lados."""
+    """Closed profile from the outer base to the inner bottom, with 16-sided sections."""
     verts = []
     for level, (w, d, z) in enumerate(levels):
         for i in range(16):
