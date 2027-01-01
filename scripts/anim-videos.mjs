@@ -6,8 +6,22 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const require = createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/');
-const { chromium } = require('playwright');
+// Use the local Playwright package first, then fall back to the global install on this machine.
+function loadPlaywright() {
+  const loaders = [
+    () => createRequire(import.meta.url)('playwright'),
+    () => createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/')('playwright'),
+  ];
+  for (const load of loaders) {
+    try {
+      return load();
+    } catch {
+      // Try the next location.
+    }
+  }
+  throw new Error('Playwright not found. Run npm ci and npx playwright install chromium.');
+}
+const { chromium } = loadPlaywright();
 
 const outDir = resolve(process.argv[2] || '/tmp/opencode/zm-anim-videos');
 mkdirSync(outDir, { recursive: true });

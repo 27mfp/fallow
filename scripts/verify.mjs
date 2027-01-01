@@ -5,8 +5,22 @@ import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const require = createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/');
-const { chromium } = require('playwright');
+// Use the local Playwright package first, then fall back to the global install on this machine.
+function loadPlaywright() {
+  const loaders = [
+    () => createRequire(import.meta.url)('playwright'),
+    () => createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/')('playwright'),
+  ];
+  for (const load of loaders) {
+    try {
+      return load();
+    } catch {
+      // Try the next location.
+    }
+  }
+  throw new Error('Playwright not found. Run npm ci and npx playwright install chromium.');
+}
+const { chromium } = loadPlaywright();
 
 const html = resolve(process.argv[2] || 'dist/index.html');
 if (!existsSync(html)) throw new Error(`Falta o build: ${html}. Corre npm run build primeiro.`);

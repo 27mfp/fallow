@@ -1,13 +1,27 @@
 // Captura frame a frame para validar animações, movimentação e layout.
 // Uso: node scripts/capture.mjs [layout|walk|chase|motion|all|inventory] [outDir]
-// Usa o Playwright instalado com o playwright-cli do sistema.
+// Uses the local Playwright package, or the system install as a fallback.
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const require = createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/');
-const { chromium } = require('playwright');
+// Use the local Playwright package first, then fall back to the global install on this machine.
+function loadPlaywright() {
+  const loaders = [
+    () => createRequire(import.meta.url)('playwright'),
+    () => createRequire('/usr/lib/node_modules/@playwright/cli/node_modules/')('playwright'),
+  ];
+  for (const load of loaders) {
+    try {
+      return load();
+    } catch {
+      // Try the next location.
+    }
+  }
+  throw new Error('Playwright not found. Run npm ci and npx playwright install chromium.');
+}
+const { chromium } = loadPlaywright();
 
 const mode = process.argv[2] || 'all';
 const outDir = process.argv[3] || '/tmp/opencode/zm-frames';
