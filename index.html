@@ -9,6 +9,86 @@
 </head>
 <body>
 <div id="stage"></div>
+<div id="menu" hidden>
+  <div class="menu-shell">
+    <header class="menu-brand">
+      <p class="menu-kicker">Extraction survival</p>
+      <h1>Fallow</h1>
+      <p class="menu-tagline">Scavenge the rural zone. Survive the city. Get out alive.</p>
+    </header>
+    <section id="menu-home" class="menu-panel" aria-label="Main menu">
+      <div class="menu-actions">
+        <button id="menu-continue" type="button" class="menu-button menu-primary" disabled>
+          <span>Continue</span>
+          <small id="menu-continue-meta" class="menu-button-meta">No saves yet</small>
+        </button>
+        <button id="menu-new" type="button" class="menu-button">
+          <span>New Game</span>
+          <small class="menu-button-meta">Start a new survivor</small>
+        </button>
+        <button id="menu-load" type="button" class="menu-button">
+          <span>Load Game</span>
+          <small class="menu-button-meta">3 local slots</small>
+        </button>
+        <button id="menu-settings" type="button" class="menu-button">
+          <span>Settings</span>
+          <small class="menu-button-meta">Interface</small>
+        </button>
+      </div>
+    </section>
+    <section id="menu-new-panel" class="menu-panel" aria-labelledby="menu-new-title" hidden>
+      <header class="menu-panel-header">
+        <button class="menu-back" type="button" data-menu-back>Back</button>
+        <h2 id="menu-new-title">New Game</h2>
+      </header>
+      <div class="menu-field">
+        <span class="menu-label">Save slot</span>
+        <div id="menu-new-slots" class="slot-picker" role="group" aria-label="Save slot"></div>
+        <p id="menu-new-replace" class="menu-warning" role="status" hidden></p>
+      </div>
+      <div class="menu-field">
+        <label class="menu-label" for="menu-seed">Seed <span>(optional)</span></label>
+        <div class="seed-row">
+          <input id="menu-seed" type="number" min="0" step="1" inputmode="numeric" placeholder="Random" autocomplete="off">
+          <button id="menu-random-seed" type="button" class="menu-button menu-small">Random</button>
+        </div>
+        <p class="menu-note">Leave it empty for a random seed.</p>
+      </div>
+      <div class="menu-field">
+        <span class="menu-label">Survivor model</span>
+        <div class="menu-gender" role="group" aria-label="Survivor model">
+          <button id="menu-gender-male" type="button" aria-pressed="true">Male</button>
+          <button id="menu-gender-female" type="button" aria-pressed="false">Female</button>
+        </div>
+      </div>
+      <div class="menu-panel-actions">
+        <button id="menu-start" type="button" class="menu-button menu-primary">Start</button>
+      </div>
+    </section>
+    <section id="menu-load-panel" class="menu-panel" aria-labelledby="menu-load-title" hidden>
+      <header class="menu-panel-header">
+        <button class="menu-back" type="button" data-menu-back>Back</button>
+        <h2 id="menu-load-title">Load Game</h2>
+      </header>
+      <div id="menu-slots" class="slot-list"></div>
+    </section>
+    <section id="menu-settings-panel" class="menu-panel" aria-labelledby="menu-settings-title" hidden>
+      <header class="menu-panel-header">
+        <button class="menu-back" type="button" data-menu-back>Back</button>
+        <h2 id="menu-settings-title">Settings</h2>
+      </header>
+      <div class="settings-list menu-settings">
+        <button id="menu-setting-minimap" type="button" data-setting="minimap"><span>Minimap</span><strong></strong></button>
+        <button id="menu-setting-moodles" type="button" data-setting="moodles"><span>Moodles</span><strong></strong></button>
+        <button id="menu-setting-scanlines" type="button" data-setting="scanlines"><span>Scanlines</span><strong></strong></button>
+        <button id="menu-setting-motion" type="button" data-setting="motion"><span>Reduce motion</span><strong></strong></button>
+      </div>
+      <button id="menu-settings-reset" type="button" class="menu-button menu-small menu-reset">Reset settings</button>
+      <p class="menu-note">Settings are saved in this browser.</p>
+    </section>
+    <p class="menu-footer">Progress is saved in this browser · 3 local slots</p>
+  </div>
+</div>
 <div id="hud" hidden>
   <div id="damage" aria-hidden="true"></div>
   <div id="damage-direction" aria-hidden="true"></div>
@@ -32,6 +112,7 @@
       <button id="inventory-toggle" type="button" aria-label="Inventory" title="Inventory" aria-controls="inventory" aria-expanded="false"><kbd>Tab</kbd></button>
       <button id="crafting-toggle" type="button" aria-label="Crafting" title="Crafting" aria-controls="inventory" aria-expanded="false"><kbd>C</kbd></button>
       <button id="help-toggle" type="button" aria-label="Help and settings" title="Help · H" aria-controls="help" aria-expanded="false"><kbd>H</kbd></button>
+      <button id="quit-menu" type="button" aria-label="Save and quit to menu" title="Save &amp; quit to menu"><kbd>Menu</kbd></button>
     </div>
   </div>
   <section id="inventory" aria-label="Inventory" tabindex="-1" hidden>
