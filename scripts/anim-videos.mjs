@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { serveDirectory } from './static-server.mjs';
 import { execFileSync } from 'node:child_process';
 
 // Use the local Playwright package first, then fall back to the global install on this machine.
@@ -39,7 +40,9 @@ function findChromium() {
   return undefined;
 }
 
-const url = 'file://' + resolve('dist/index.html') + '#debug&pause=1&x=2&z=6&zoom=5';
+const server = await serveDirectory(resolve('dist'));
+const appUrl = server.url + '/index.html';
+const url = appUrl + '#debug&pause=1&x=2&z=6&zoom=5';
 const clip = { x: 390, y: 370, width: 420, height: 460 };
 const FPS = 24;
 const DT = 1 / FPS;
@@ -189,7 +192,7 @@ for (const [name, fps, tile] of [
 
 // Game screenshots: translucent occlusion and the hover tooltip over an item.
 const shots = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-await shots.goto('file://' + resolve('dist/index.html') + '#debug&pause=1&x=-17.5&z=12.5&zoom=6');
+await shots.goto(appUrl + '#debug&pause=1&x=-17.5&z=12.5&zoom=6');
 await shots.waitForFunction(() => window.__zm, null, { timeout: 20000 });
 await shots.evaluate(() => { window.__zm.setPos(-17.5, 12.5); window.__zm.step(0, 1); });
 await shots.screenshot({ path: join(outDir, 'oclusao-posto.png') });
@@ -204,6 +207,7 @@ await shots.screenshot({ path: join(outDir, 'dica-item.png') });
 await shots.close();
 
 await browser.close();
+await server.close();
 rmSync(framesRoot, { recursive: true, force: true });
 if (errors.length) throw new Error(`Console errors in the videos: ${errors.join('; ')}`);
 console.log(`Videos saved to ${outDir}`);

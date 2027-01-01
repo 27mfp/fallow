@@ -1,5 +1,5 @@
 import { scene } from '../scene';
-import { loadModels, getModel } from '../assets';
+import { loadModels, getModel, type Models } from '../assets';
 import { ACCESSORY_IDS, ITEM_IDS, ITEMS, type ItemId } from '../items';
 import { Pickups } from '../pickups';
 import { hasClearPath } from '../collision';
@@ -14,7 +14,28 @@ import { contains } from './geometry';
 import { validateLayout } from './layout';
 import { cutawayState, updateCutaway } from './cutaway';
 import { MODELS_USED } from './data';
+import { CONTAINER_KINDS } from '../containers';
 import { RAIL_Z, WORLD_LIMIT, type World, type Zone } from './types';
+
+const HUB_MODELS = [
+  'house_a', 'house_b', 'shop_small', 'gas_station', 'hideout_shack', 'farm_barn', 'train_station',
+  'car_sedan', 'car_pickup', 'car_van', 'car_wreck', 'train_wagon',
+  'dead_tree_a', 'dead_tree_b', 'lamp_post', 'fence_segment', 'barrel', 'crate', 'dumpster', 'bench',
+  'generator', 'water_collector', 'gpu_rig', 'workbench', 'garden_plot', 'radio', 'safe', 'chest', 'loot_bag',
+  'street_sign', 'campfire', 'bed', 'drug_lab', 'vending_machine', 'fire_hydrant', 'road_barrier', 'cardboard_boxes',
+  'survivor_male', 'survivor_female', 'trader', 'scavenger',
+  ...CONTAINER_KINDS,
+];
+
+const RAID_MODELS = [
+  'shop_small', 'house_b', 'train_station', 'train_wagon', 'car_pickup', 'car_sedan', 'car_wreck',
+  'dumpster', 'street_sign', 'fire_hydrant', 'lamp_post', 'bench', 'crate', 'barrel', 'fence_segment',
+  'dead_tree_a', 'dead_tree_b', 'loot_bag',
+  'zombie_a', 'zombie_b', 'zombie_c', 'raider', 'survivor_male', 'survivor_female',
+  ...CONTAINER_KINDS,
+];
+
+const WEAPON_MODELS = ITEM_IDS.filter(id => ITEMS[id].weapon).map(id => ITEMS[id].model);
 
 export interface BuildWorldOptions {
   zone?: Zone;
@@ -33,15 +54,22 @@ export async function buildWorld(
   const zone: Zone = options.zone ?? 'legacy';
   const seed = Number.isFinite(options.seed) ? Number(options.seed) : 1;
   const raidNumber = Number.isFinite(options.raidNumber) ? Number(options.raidNumber) : 0;
-  const accessories: readonly ItemId[] = ACCESSORY_IDS;
-  const required = ITEM_IDS.filter(id => !accessories.includes(id)).map(id => ITEMS[id].model);
-  const models = await loadModels([...new Set([...MODELS_USED, ...required])]);
-  await Promise.all(accessories.map(id => loadModels([ITEMS[id].model]).then(
-    loaded => loaded.forEach((asset, name) => models.set(name, asset)),
-    () => undefined, // The accessory has no model yet.
-  )));
-
   const raidLayout = zone === 'raid' ? generateRaidLayout(seed) : null;
+  const raidSpawns = zone === 'raid' && raidLayout ? raidPickupSpawns(raidLayout, seed, raidNumber) : [];
+  let models: Models;
+  if (zone === 'legacy') {
+    const accessories: readonly ItemId[] = ACCESSORY_IDS;
+    const required = ITEM_IDS.filter(id => !accessories.includes(id)).map(id => ITEMS[id].model);
+    models = await loadModels([...new Set([...MODELS_USED, ...required])]);
+    await Promise.all(accessories.map(id => loadModels([ITEMS[id].model]).then(
+      loaded => loaded.forEach((asset, name) => models.set(name, asset)),
+      () => undefined, // The accessory has no model yet.
+    )));
+  } else {
+    const pickupModels = raidSpawns.flatMap(spawn => spawn.stacks.map(stack => ITEMS[stack.id].model));
+    const zoneModels = zone === 'raid' ? RAID_MODELS : HUB_MODELS;
+    models = await loadModels([...new Set([...zoneModels, ...WEAPON_MODELS, ...pickupModels])]);
+  }
   if (zone === 'raid') buildRaidGround(); else buildGround();
   const builder = createWorldBuilder(
     models, stations,
@@ -88,8 +116,8 @@ export async function buildWorld(
     point, obstacles: colliders.filter(collider => collider.label !== point.kind),
   }));
   const pickupSaved = zone === 'raid' ? options.raidPickups : zone === 'legacy' ? savedPickups : undefined;
-  const pickupOptions = zone === 'raid' && raidLayout
-    ? { spawns: raidPickupSpawns(raidLayout, seed, raidNumber), includeDefaults: false }
+  const pickupOptions = zone === 'raid'
+    ? { spawns: raidSpawns, includeDefaults: false }
     : zone === 'hub' ? { includeDefaults: false, spawns: [] } : {};
   const pickups = new Pickups(
     models, colliders, limit, heightAt, pickupSaved, zone === 'legacy' ? seedStations : false,

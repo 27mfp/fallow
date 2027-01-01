@@ -5,6 +5,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { availableParallelism } from 'node:os';
+import { dirname } from 'node:path';
+import { serveDirectory } from './static-server.mjs';
 
 // Use the local Playwright package first, then fall back to the global install on this machine.
 function loadPlaywright() {
@@ -25,7 +27,9 @@ const { chromium } = loadPlaywright();
 
 const html = resolve(process.argv[2] || 'dist/index.html');
 if (!existsSync(html)) throw new Error(`Missing build: ${html}. Run npm run build first.`);
-const base = 'file://' + html + '#debug&pause=1';
+const server = await serveDirectory(dirname(html));
+const appUrl = `${server.url}/index.html`;
+const base = appUrl + '#debug&pause=1';
 
 function findChromium() {
   const dir = join(homedir(), '.cache/ms-playwright');
@@ -1056,7 +1060,7 @@ async function saveLoadCheck(browser) {
   const savedFridge = saved.containers.find(entry => entry.id === 'house_a:fridge-0');
   assert(savedFridge?.searched === true && savedFridge.items.length === 0, 'save/load: furniture state saved');
 
-  await page.goto('file://' + html);
+  await page.goto(appUrl);
   await page.waitForFunction(() => document.querySelector('#equipped')?.textContent === '9 mm pistol', null, { timeout: 20000 });
   assert((await page.locator('#ammo').innerText()) === '7 rounds', 'save/load: HUD reloads saved weapon and ammo');
   await page.keyboard.press('Tab');
@@ -1078,7 +1082,7 @@ async function saveLoadCheck(browser) {
     localStorage.removeItem('fallow_save_v1');
     localStorage.setItem('zona_morta_save_v1', JSON.stringify(data));
   }, saved);
-  await page.goto('file://' + html);
+  await page.goto(appUrl);
   await page.waitForFunction(() => document.querySelector('#equipped')?.textContent === '9 mm pistol', null, { timeout: 20000 });
   assert((await page.locator('#ammo').innerText()) === '7 rounds', 'save/load: legacy save key still loads');
   assert(await page.evaluate(() => localStorage.getItem('fallow_save_v1') !== null), 'save/load: legacy save migrates to the new key');
@@ -1590,7 +1594,7 @@ async function menuCheck(browser) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.goto('file://' + html);
+  await page.goto(appUrl);
   assert(await page.locator('#menu').isVisible() && await page.locator('#hud').isHidden(), 'menu: shown before a game starts');
   await page.locator('#menu-new').click();
   await page.locator('#menu-seed').fill('42');
@@ -1657,4 +1661,5 @@ try {
   console.log('VERIFICATION OK');
 } finally {
   await browser.close();
+  await server.close();
 }

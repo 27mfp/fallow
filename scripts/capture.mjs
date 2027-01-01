@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { serveDirectory } from './static-server.mjs';
 
 // Use the local Playwright package first, then fall back to the global install on this machine.
 function loadPlaywright() {
@@ -38,7 +39,8 @@ function findChromium() {
   return undefined;
 }
 
-const url = 'file://' + resolve(process.cwd(), 'dist/index.html') + '#debug&pause=1';
+const server = await serveDirectory(resolve(process.cwd(), 'dist'));
+const url = server.url + '/index.html#debug&pause=1';
 
 async function openPage(browser, hash = '', viewport = { width: 960, height: 600 }) {
   const page = await browser.newPage({ viewport });
@@ -214,4 +216,5 @@ try {
   if (mode === 'inventory') await inventory(browser);
 } finally {
   await browser.close();
+  await server.close();
 }

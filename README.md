@@ -27,7 +27,8 @@ Engine: Three.js + Vite + TypeScript, fixed isometric camera in the style of Pro
 ```sh
 bun install
 bun run dev
-bun run build
+bun run build          # split assets in dist/assets
+bun run build:single   # optional single inlined dist/index.html
 ```
 
 ## Model gallery
