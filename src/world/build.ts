@@ -1,3 +1,5 @@
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import scavengerUrl from '../../assets/models/scavenger.glb?url';
 import { scene } from '../scene';
 import { loadModels, getModel } from '../assets';
 import { ACCESSORY_IDS, ITEM_IDS, ITEMS, type ItemId } from '../items';
@@ -7,7 +9,7 @@ import type { Stations } from '../stations';
 import { createPlayer, attachWeapon, replacePlayerModel } from '../entities';
 import { createWorldBuilder } from './builder';
 import { buildGround, buildRaidGround } from './ground';
-import { placeBuildingsAndVehicles, placeLamps, placeProps, spawnMobs } from './content';
+import { placeBuildingsAndVehicles, placeHubCharacters, placeLamps, placeProps, spawnMobs } from './content';
 import { generateRaidLayout, placeRaidTown, raidPickupSpawns, spawnRaidMobs } from '../raid';
 
 import { contains } from './geometry';
@@ -40,6 +42,10 @@ export async function buildWorld(
     loaded => loaded.forEach((asset, name) => models.set(name, asset)),
     () => undefined, // The accessory has no model yet.
   )));
+  if (zone === 'hub' && !models.has('scavenger')) {
+    const gltf = await new GLTFLoader().loadAsync(scavengerUrl);
+    models.set('scavenger', { scene: gltf.scene, animations: gltf.animations });
+  }
 
   const raidLayout = zone === 'raid' ? generateRaidLayout(seed) : null;
   if (zone === 'raid') buildRaidGround(); else buildGround();
@@ -54,7 +60,10 @@ export async function buildWorld(
     placeBuildingsAndVehicles(builder);
     placeLamps(builder);
     placeProps(builder);
-    if (zone === 'hub') builder.addStationPoint('train_depart', 10, 14);
+    if (zone === 'hub') {
+      placeHubCharacters(builder);
+      builder.addStationPoint('train_depart', 10, 14);
+    }
   }
   const {
     colliders, footprints, containers, buildings, platforms, stationPoints, lamps, lampMaterials, interiorIssues, doors,
