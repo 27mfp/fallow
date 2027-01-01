@@ -11,6 +11,7 @@ export interface SaveData {
   containers: unknown[];
   quests?: unknown;
   market?: unknown;
+  production?: unknown;
 }
 
 export function loadSave(): Partial<SaveData> {

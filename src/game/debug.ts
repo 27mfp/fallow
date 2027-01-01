@@ -3,6 +3,7 @@ import type { AtmosphereController, Weather } from '../atmosphere';
 import { visibleOutfit, type Gender } from '../entities';
 import type { Inventory } from '../inventory';
 import { ITEMS, type ItemId } from '../items';
+import type { HideoutProduction } from '../hideout';
 import type { BlackMarket } from '../market';
 import type { QuestLog } from '../quests';
 import { camera } from '../scene';
@@ -46,6 +47,8 @@ interface DebugApi {
   };
   market: () => ReturnType<BlackMarket['snapshot']>;
   marketDay: (day: number) => void;
+  production: () => ReturnType<HideoutProduction['debugState']>;
+  productionAdvance: (ms: number) => void;
   craft: (id: string) => unknown;
   setTime: (hour: number) => void;
   setWeather: (weather: Weather) => void;
@@ -77,6 +80,7 @@ export interface DebugDeps {
   quests: QuestLog;
   atmosphere: AtmosphereController;
   market: BlackMarket;
+  production: HideoutProduction;
   craft: (id: string) => unknown;
   pickupNearest(): boolean;
   openNearestContainer(): boolean;
@@ -129,6 +133,8 @@ export function installDebug(deps: DebugDeps) {
     }),
     market: () => deps.market.snapshot(),
     marketDay: day => { deps.market.advanceToDay(day); deps.updateHud(0); },
+    production: () => deps.production.debugState(),
+    productionAdvance: ms => { deps.production.advance(ms); deps.refresh(); },
     craft: deps.craft,
     setTime: hour => { deps.atmosphere.setTimeOfDay(hour); deps.updateAtmosphere(0); deps.updateHud(0); },
     setWeather: weather => { deps.atmosphere.setWeather(weather); deps.updateAtmosphere(0); deps.updateHud(0); },

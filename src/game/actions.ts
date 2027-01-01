@@ -1,6 +1,7 @@
 import { audio } from '../audio';
 import type { Container } from '../containers';
 import type { Crafting } from '../crafting';
+import { isProductionStation, type HideoutProduction } from '../hideout';
 import type { Inventory, SlotRef, Stack } from '../inventory';
 import { ITEMS, type BodySlot, type ItemId } from '../items';
 import type { BlackMarket } from '../market';
@@ -22,6 +23,7 @@ export interface ActionDeps {
   crafting: Crafting;
   skills: SkillsState;
   market: BlackMarket;
+  production: HideoutProduction;
   hud: Hud;
   refresh(): void;
   persist(): void;
@@ -297,6 +299,18 @@ export function createActions(deps: ActionDeps) {
       deps.hud.openMarket();
       deps.updateHud(0);
     } else {
+      if (isProductionStation(kind)) {
+        const result = deps.production.claim(kind, inventory);
+        if (result.message) {
+          deps.hud.toast(result.message);
+          if (result.claimed > 0) {
+            playPickup(result.item);
+            deps.refresh();
+          } else {
+            audio.playError();
+          }
+        }
+      }
       deps.hud.open('crafting', STATION_TAB[kind]);
       deps.updateHud(0);
     }

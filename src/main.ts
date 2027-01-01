@@ -12,6 +12,9 @@ import { CONTAINER_KINDS } from './containers';
 import { audio } from './audio';
 import { AtmosphereController } from './atmosphere';
 import { STATION_ACTIONS, Stations } from './stations';
+import {
+  HideoutProduction, PRODUCTION_STATIONS, isProductionStation, offlineSummary, type OfflineReport,
+} from './hideout';
 import { Crafting } from './crafting';
 import { SKILL_NAMES, createSkillsState, deserializeSkills, gainSkillXp, serializeSkills } from './skills';
 import { BlackMarket } from './market';
@@ -37,6 +40,7 @@ const aim: Vec2 = { x: 0, z: -1 };
 const saved = loadSave();
 const inventory = new Inventory(saved.inventory);
 const stations = new Stations(saved.stations);
+const production = new HideoutProduction(stations, saved.production);
 const skills = deserializeSkills(typeof saved.skills === 'string' ? saved.skills : null) ?? createSkillsState();
 const quests = new QuestLog(saved.quests);
 const crafting = new Crafting(inventory, skills, stations);
@@ -67,7 +71,7 @@ for (const event of ['pointerdown', 'keydown']) {
 
 let hud!: Hud;
 const actions = createActions({
-  getWorld: () => world, pos, inventory, crafting, skills, market,
+  getWorld: () => world, pos, inventory, crafting, skills, market, production,
   get hud() { return hud; },
   refresh, persist, updateHud, questEvent: recordQuestEvent,
 });
@@ -120,7 +124,7 @@ function persist() {
     inventory: inventory.snapshot(), pickups: world.pickups.snapshot(),
     skills: serializeSkills(skills), stations: stations.snapshot(),
     accessories: world.pickups.seededAccessories, containers: world.containers.save(),
-    quests: quests.snapshot(), market: market.snapshot(),
+    quests: quests.snapshot(), market: market.snapshot(), production: production.snapshot(),
   });
   motion.saveTimer = 0;
 }
@@ -151,10 +155,13 @@ function setGender(next: Gender) {
 function updateHud(dt: number) {
   if (world) recordQuestEvent({ type: 'position', x: pos.x, z: pos.z });
   market.update(dt);
+  production.update(dt);
   const nearest = world?.pickups.update(dt, pos) ?? null;
   const nearby = world?.nearbyStations(pos) ?? [];
   const target = interactionTarget(world, pos, nearest, nearby[0]);
-  hud.update(target && promptFor(target), Math.min(1, motion.damageTimer * 2.8), atmosphere.getState(), audio.isMuted());
+  const pendingLabel = target?.kind === 'station' && isProductionStation(target.at.kind)
+    ? production.pendingLabel(target.at.kind) : null;
+  hud.update(target && promptFor(target, pendingLabel), Math.min(1, motion.damageTimer * 2.8), atmosphere.getState(), audio.isMuted());
   if (world) hud.updateMinimap(world, pos, aim);
   if (hud.isOpen && world) {
     hud.updatePanel(nearby, world.pickups.nearby(pos).map(entry => ({
@@ -209,6 +216,18 @@ function hoverWorld(x: number, y: number) {
   updateWorldTooltip(world, pos, hud, canvas, x, y);
 }
 
+function claimPendingOnLoad() {
+  for (const kind of PRODUCTION_STATIONS) {
+    if (production.pendingOf(kind) > 0) production.claim(kind, inventory);
+  }
+}
+
+function showOfflineSummary(report: OfflineReport) {
+  if (report.elapsedMs < 1000) return;
+  const leftover = PRODUCTION_STATIONS.reduce((total, kind) => total + production.pendingOf(kind), 0);
+  hud.toast(offlineSummary(report, leftover));
+}
+
 function attack() {
   if (!world || hud.isModalOpen || !inventory.vitals.hp || !motion.grounded) return;
   if (combat.attack(world, inventory, pos, aim, message => hud.toast(message),
@@ -221,9 +240,11 @@ async function start() {
   if (gender !== 'male') world.setPlayerGender(gender);
   atmosphere.registerLampPosts(world.lamps);
   if (inventory.migratedOverflow.length) actions.dropStacks(inventory.migratedOverflow);
+  const offline = production.takeOfflineReport();
+  claimPendingOnLoad();
   if (debug) {
     installDebug({
-      pos, aim, cam, setZoom, getWorld: () => world, hud, inventory, stations, atmosphere, quests, market,
+      pos, aim, cam, setZoom, getWorld: () => world, hud, inventory, stations, atmosphere, quests, market, production,
       craft: actions.craft, pickupNearest: actions.pickupNearest, openNearestContainer: actions.openNearestContainer,
       toggleInventory, updateAtmosphere: simulation.updateAtmosphere, updateHud,
       simulate: simulation.simulate, attack, refresh, setGender, getGender: () => gender,
@@ -234,6 +255,7 @@ async function start() {
   refresh();
   simulation.simulate(0);
   render();
+  if (offline) showOfflineSummary(offline);
 
   function frame(now: number) {
     requestAnimationFrame(frame);
